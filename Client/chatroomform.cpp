@@ -23,6 +23,10 @@ ChatroomForm::ChatroomForm(NetPeerList peers, NetChannelProxy* proxy, GameManage
 	ui->setupUi(this);
 	ui->ChallengeIcon->setPixmap(QPixmap("Data/Lobby/none.png"));
 
+	// These labels show text that contains other players' names and room data.
+	ui->ChallengeRulesLabel->setTextFormat(Qt::PlainText);
+	ui->ChallengeQuestionLabel->setTextFormat(Qt::PlainText);
+
 	foreach (NetPeer peer, peers) {
 		QListWidgetItem* item = new QListWidgetItem(peer.status == 0 ? statusIconAvailable : statusIconAway, peer.username);
 		ui->UserListWidget->addItem(item);
@@ -245,7 +249,7 @@ void ChatroomForm::urlClicked(QString url)
 		if (subitem.count() < 1)
 			continue;
 
-		if (subitem[0] == "roomName" && subitem.count() != 1)
+		if (subitem[0] == "roomName" && subitem.count() >= 3)
 			challenge.room = subitem[1] + ":" + subitem[2];
 	}
 
@@ -261,7 +265,7 @@ void ChatroomForm::userInfoReceived(QString msg) const
 	QListWidgetItem* item = ui->UserListWidget->currentItem();
 	if (items.count() > 0 && item && item->text() == items[0]) {
 		ui->UserInfoTextEdit->clear();
-		ui->UserInfoTextEdit->setText(msg);
+		ui->UserInfoTextEdit->setPlainText(msg);
 	}
 }
 
@@ -611,6 +615,7 @@ void ChatroomForm::reviewRulesDialog(ppvs::RuleSetInfo& rs)
 									.data(),
 		rs.marginTime, rs.targetPoint, rs.requiredChain, rs.initialFeverCount, rs.feverPower, rs.puyoToClear, rs.quickDrop, rs.numPlayers, rs.colors);
 	QMessageBox* msgBox = new QMessageBox(this);
+	msgBox->setTextFormat(Qt::PlainText);
 	msgBox->setText(ruleStr);
 	msgBox->setWindowTitle("Rules");
 	msgBox->show();
@@ -674,7 +679,7 @@ void ChatroomForm::getInvitation(QString invite) const
 #else
 	mes = mes.toHtmlEscaped();
 #endif
-	mes += "<a href=\"" + invite + "\"> " + tr("Click here to spectate.", "Messages:MatchSpectate") + "</a>";
+	mes += "<a href=\"" + invite.toHtmlEscaped() + "\"> " + tr("Click here to spectate.", "Messages:MatchSpectate").toHtmlEscaped() + "</a>";
 	appendLine(QString("<i>%1</i>").arg(mes));
 }
 
