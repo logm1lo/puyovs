@@ -90,6 +90,13 @@ add_subdirectory(Inputtest)
 add_subdirectory(Puyolib)
 add_subdirectory(PVS_ENet)
 
+# Tests
+option(PVS_BUILD_TESTS "Build the regression tests" ON)
+if(PVS_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(Tests)
+endif()
+
 # CPack support.
 set(CPACK_SET_DESTDIR                 ON)
 set(CPACK_PACKAGE_NAME                "puyovs")

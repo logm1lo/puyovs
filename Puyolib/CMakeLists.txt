@@ -1,4 +1,5 @@
 add_library(Puyolib STATIC
+    NetMessage.cpp
     tinyxmlparser.cpp
     tinyxmlerror.cpp
     tinyxml.cpp
