@@ -130,6 +130,7 @@ private slots:
 	void on_ActionSearch_triggered();
 
 private:
+	void startReleaseCheck();
 	void loggedIn() const;
 	void showError(QString message);
 	void startRankedMatch(bool tsu) const;

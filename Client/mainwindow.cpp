@@ -30,6 +30,9 @@
 #include "settingsdialog.h"
 #include "startupdialog.h"
 #include "telemetrydialog.h"
+#include "releasecheck.h"
+#include <QDesktopServices>
+#include <QRegularExpression>
 
 constexpr static Qt::ItemDataRole kRulesRole = static_cast<Qt::ItemDataRole>(Qt::UserRole + 1);
 constexpr static Qt::ItemDataRole kScoreRole = static_cast<Qt::ItemDataRole>(Qt::UserRole + 2);
@@ -123,6 +126,7 @@ MainWindow::MainWindow(QWidget* parent)
 
 	// Update server list
 	updateServerList();
+	startReleaseCheck();
 
 	assetManagerTemplate = new ppvs::AssetManager(nullptr, nullptr);
 	initAssetManagerTemplate();
@@ -995,6 +999,23 @@ void MainWindow::reviewRulesDialog(ppvs::RuleSetInfo& rs)
 	msgBox->show();
 }
 
+void MainWindow::startReleaseCheck()
+{
+	if (!pvsApp->settings().boolean("launcher", "checkreleases", true))
+		return;
+
+	auto* check = new ReleaseCheck(this);
+	connect(check, &ReleaseCheck::newReleaseAvailable, this, [this](const QString& tag, const QUrl& url) {
+		QMessageBox box(QMessageBox::Information, windowTitle(),
+			tr("A newer version of Puyo VS (%1) is available.\nOpen the download page?").arg(tag),
+			QMessageBox::Open | QMessageBox::Close, this);
+		box.setTextFormat(Qt::PlainText);
+		if (box.exec() == QMessageBox::Open)
+			QDesktopServices::openUrl(url); // checked to be https://github.com/<repo>/releases/...
+	});
+	check->start();
+}
+
 void MainWindow::updateServerList()
 {
 	// Download list from puyovs.com
@@ -1002,6 +1023,8 @@ void MainWindow::updateServerList()
 	QNetworkRequest request;
 	request.setUrl(QUrl("https://puyovs.com/files/servers.txt"));
 	request.setRawHeader("User-Agent", PUYOVS_USER_AGENT);
+	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+	request.setTransferTimeout(10000);
 	serverListReply = netMan->get(request);
 	connect(serverListReply, &QNetworkReply::finished, this, &MainWindow::getServerList);
 }
@@ -1137,22 +1160,28 @@ void MainWindow::on_CreateChatroomDialog_Finished(CreateChatroomDialog* createCh
 
 void MainWindow::getServerList() const
 {
-	QByteArray replyArray = serverListReply->readAll();
-	QString replyString = QString(replyArray);
+	QNetworkReply* reply = serverListReply;
+	if (!reply)
+		return;
+	reply->deleteLater();
+	if (reply->error() != QNetworkReply::NoError)
+		return;
 
-	// Parse
-	QStringList servers = replyString.split(
-		QRegExp("\n|\r\n|\r"),
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-		Qt::SkipEmptyParts
-#else
-		QString::SkipEmptyParts
-#endif
-	);
+	// Small plain-text list of host names, one per line. Anything else is ignored.
+	const QByteArray replyArray = reply->read(16 * 1024);
+	const QStringList lines = QString::fromUtf8(replyArray).split(QRegularExpression(QStringLiteral("\r\n|\n|\r")));
+	static const QRegularExpression hostPattern(QStringLiteral("^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$"));
 
-	foreach (QString server, servers) {
-		// Add to combo box
+	int added = 0;
+	for (const QString& line : lines) {
+		const QString server = line.trimmed();
+		if (server.isEmpty() || !hostPattern.match(server).hasMatch())
+			continue;
+		if (ui->ServerComboBox->findText(server, Qt::MatchFixedString) >= 0)
+			continue;
 		ui->ServerComboBox->addItem(server);
+		if (++added >= 32)
+			break;
 	}
 }
 

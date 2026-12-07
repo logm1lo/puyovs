@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
-project(puyovs)
+project(puyovs VERSION 32.0.0)
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/CMakeModules/" ${CMAKE_MODULE_PATH})
 
@@ -32,13 +32,14 @@ endif()
 add_definitions("-DPREFIX=\"${CMAKE_INSTALL_PREFIX}\"")
 
 # Options
-option(ENABLE_UPDATER "Enables the Puyo VS auto-updater" OFF)
+option(PVS_RELEASE_CHECK "Show a notice when a newer release of this fork is on GitHub (never downloads anything)" ON)
+set(PVS_RELEASE_REPO "logm1lo/puyovs" CACHE STRING "GitHub owner/repo used by the release check")
 option(ENABLE_ASAN "Enables AddressSanitizer" OFF)
 
-if(ENABLE_UPDATER)
-  message(STATUS "Enabling Puyo VS auto-updater")
-  add_definitions(-DPUYOVS_UPDATER_ENABLED=1)
+if(PVS_RELEASE_CHECK)
+  add_definitions(-DPUYOVS_RELEASE_CHECK=1 "-DPUYOVS_RELEASE_REPO=\"${PVS_RELEASE_REPO}\"")
 endif()
+add_definitions("-DPUYOVS_VERSION_STR=\"${PROJECT_VERSION}\"")
 
 if(ENABLE_ASAN)
   message(STATUS "Enabling ASAN")

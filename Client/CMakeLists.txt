@@ -39,9 +39,7 @@ add_executable(PuyoVS WIN32
     playlist.cpp
     musicplayer.cpp
     pvsapplication.cpp
-    updatedialog.cpp
-    updaterldb.cpp
-    updaterudb.cpp
+    releasecheck.cpp
     chatroomtextedit.cpp
     searchdialog.cpp
     passworddialog.cpp
@@ -79,9 +77,8 @@ add_executable(PuyoVS WIN32
     playlist.h
     musicplayer.h
     pvsapplication.h
-    updatedialog.h
-    updaterldb.h
-    updaterudb.h
+    releasecheck.h
+    version.h
     chatroomtextedit.h
     searchdialog.h
     passworddialog.h
@@ -99,7 +96,6 @@ add_executable(PuyoVS WIN32
     replaydialog.ui
     admindialog.ui
     startupdialog.ui
-    updatedialog.ui
     searchdialog.ui
     passworddialog.ui
     telemetrydialog.ui

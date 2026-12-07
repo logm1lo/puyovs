@@ -64,6 +64,10 @@ void SettingsDialog::load()
 	ui->SaveLogsCheckBox->setChecked(settings.boolean("launcher", "savechat", true));
 	ui->AutorejectCheckBox->setChecked(settings.boolean("launcher", "autoreject", true));
 	ui->AlertNameCheckBox->setChecked(settings.boolean("launcher", "alertname", true));
+	ui->CheckReleasesCheckBox->setChecked(settings.boolean("launcher", "checkreleases", true));
+#ifndef PUYOVS_RELEASE_CHECK
+	ui->CheckReleasesCheckBox->setVisible(false);
+#endif
 	ui->DefaultCharacterComboBox->setCurrentIndex(settings.integer("account", "defaultcharacter", 2));
 	ui->MusicVolumeHorizontalSlider->setSliderPosition(settings.integer("music", "musicvolume", 100));
 	ui->SoundVolumeHorizontalSlider->setSliderPosition(settings.integer("music", "soundvolume", 100));
@@ -132,6 +136,7 @@ void SettingsDialog::save()
 	settings.setBoolean("launcher", "savechat", ui->SaveLogsCheckBox->isChecked());
 	settings.setBoolean("launcher", "autoreject", ui->AutorejectCheckBox->isChecked());
 	settings.setBoolean("launcher", "alertname", ui->AlertNameCheckBox->isChecked());
+	settings.setBoolean("launcher", "checkreleases", ui->CheckReleasesCheckBox->isChecked());
 
 	settings.setInteger("account", "defaultcharacter", ui->DefaultCharacterComboBox->currentIndex());
 	settings.setInteger("music", "musicvolume", ui->MusicVolumeHorizontalSlider->sliderPosition());

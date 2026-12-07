@@ -14,9 +14,8 @@
 // Default username
 #define PUYOVS_DEFAULT_USERNAME "Name"
 // Default server
-#define PUYOVS_DEFAULT_SERVER "ds-net.jp"
-// User agent
-#define PUYOVS_USER_AGENT "Mozilla/5.0 (Windows NT 6.3; Trident/7.0; rv:11.0) like Gecko"
+#define PUYOVS_DEFAULT_SERVER "bayoen.fr" // ds-net.jp has not resolved since 2024
+#include "version.h"
 
 namespace ppvs {
 enum class Rules : int;

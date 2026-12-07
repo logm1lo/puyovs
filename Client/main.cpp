@@ -17,9 +17,7 @@
 #include "main.h"
 #include "mainwindow.h"
 #include "pvsapplication.h"
-#include "updatedialog.h"
 #include <QDebug>
-#include <QDesktopWidget>
 #include <QDir>
 #include <QSettings>
 #include <QTextCodec>
@@ -85,35 +83,6 @@ int main(int argc, char* argv[])
 	qDebug() << "Bin Path: " << binPath;
 	qDebug() << "Asset Path: " << assetsPath;
 #endif
-
-#ifdef PUYOVS_UPDATER_ENABLED
-	if (!args.contains("--no-update")) {
-		if (args.contains("--remove-cruft")) {
-			qSleep(500);
-			qDebug() << "Removing old files.";
-
-			char** arg = &argv[2];
-			while (*arg) {
-				QString file = *(arg++);
-
-				qDebug() << "Removing" << file;
-				QFile::remove(file);
-			}
-		} else {
-			UpdateDialog d(binPath);
-			QDesktopWidget* desktop = QApplication::desktop();
-			QRect screenGeom = desktop->screenGeometry(QCursor::pos());
-			QRect frame = d.frameGeometry();
-			frame.moveCenter(screenGeom.center());
-			d.move(frame.topLeft());
-			d.exec();
-		}
-	}
-#endif
-
-	if (args.contains("--update-only")) {
-		return 0;
-	}
 
 	MainWindow* w = new MainWindow();
 	w->showTelemetryPrompt();
