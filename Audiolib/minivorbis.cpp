@@ -3060,22 +3060,35 @@ static int start_decoder(vorb *f)
    for (i=0; i < 6; ++i) header[i] = get8(f);
    if (!vorbis_validate(header))                    return error(f, VORBIS_invalid_comment);
 
+   // Lengths and counts come straight from the file. Limit them before allocating:
+   // len + 1 used to wrap to 0 for 0xFFFFFFFF and getn() then copied the rest of the file into a
+   // zero-sized block.
+   const uint32 kMaxCommentLength = 64 * 1024;
+   const uint32 kMaxComments = 1024;
+
    // get vendor string
-   int vendor_string_len = get32(f);
-   f->vendor_string = (char *)malloc(vendor_string_len + 1);
-   memset(f->vendor_string, 0, vendor_string_len + 1);
-   getn(f, (uint8*)f->vendor_string, vendor_string_len);
+   uint32 vendor_string_len = get32(f);
+   if (vendor_string_len > kMaxCommentLength)       return error(f, VORBIS_invalid_comment);
+   f->vendor_string = (char *)calloc(vendor_string_len + 1, 1);
+   if (f->vendor_string == NULL)                    return error(f, VORBIS_outofmem);
+   if (vendor_string_len && !getn(f, (uint8*)f->vendor_string, (int) vendor_string_len))
+                                                    return error(f, VORBIS_invalid_comment);
 
    // get comments
-   f->num_comments = get32(f);
-   f->comments = (char **)malloc(sizeof(char *) * f->num_comments);
-   memset(f->comments, 0, sizeof(char *) * f->num_comments);
+   uint32 num_comments = get32(f);
+   if (num_comments > kMaxComments)                 return error(f, VORBIS_invalid_comment);
+   f->num_comments = 0;
+   f->comments = (char **)calloc(num_comments ? num_comments : 1, sizeof(char *));
+   if (f->comments == NULL)                         return error(f, VORBIS_outofmem);
 
-   for(i=0; i < f->num_comments; ++i) {
-       unsigned int comment_len = get32(f);
-       f->comments[i] = (char *) malloc(comment_len + 1);
-       memset(f->comments[i], 0, comment_len + 1);
-       getn(f, (uint8*)f->comments[i], comment_len);
+   for(uint32 c=0; c < num_comments; ++c) {
+       uint32 comment_len = get32(f);
+       if (comment_len > kMaxCommentLength)         return error(f, VORBIS_invalid_comment);
+       f->comments[c] = (char *) calloc(comment_len + 1, 1);
+       if (f->comments[c] == NULL)                  return error(f, VORBIS_outofmem);
+       f->num_comments = c + 1; // so cleanup frees exactly what was allocated
+       if (comment_len && !getn(f, (uint8*)f->comments[c], (int) comment_len))
+                                                    return error(f, VORBIS_invalid_comment);
    }
 
    f->f->seek(prev_loc, alib::BinaryStream::SeekOrigin::Beginning); // HACK
@@ -3590,6 +3603,12 @@ static void vorbis_deinit(stb_vorbis *p)
       setup_free(p, p->B[i]);
       setup_free(p, p->C[i]);
       setup_free(p, p->window[i]);
+      setup_free(p, p->bit_reverse[i]);
+   }
+
+   if (p->close_on_free && p->f) {
+      delete p->f;
+      p->f = NULL;
    }
 
    // comments are always dynamically allocated
@@ -3657,24 +3676,36 @@ unsigned int stb_vorbis_get_num_comments(stb_vorbis *f)
 
 char *stb_vorbis_get_comment(stb_vorbis *f, int n)
 {
-    if(n < 0 || n > f->num_comments) return NULL;
+    if(n < 0 || (unsigned int) n >= f->num_comments) return NULL;
     return f->comments[n];
 }
 
 char *stb_vorbis_get_comment_by_field(stb_vorbis *f, const char *field_name, const char *default_value)
 {
-    int i, j;
+    unsigned int i;
 
-    if(field_name == NULL) return NULL;
+    if(field_name == NULL) return (char *) default_value;
+    const size_t field_len = strlen(field_name);
 
     for(i=0; i < f->num_comments; ++i) {
         char *comment = f->comments[i];
-        j = strchr(comment, '=') - comment;
-        if(strncmp(comment, field_name, j) == 0)
+        if (comment == NULL) continue;
+        const char *eq = strchr(comment, '=');
+        if (eq == NULL) continue; // malformed comment: no '='
+        const size_t j = (size_t) (eq - comment);
+        // Field names are case-insensitive in Vorbis comments, and must match in full
+        // ("LOOP" must not match "LOOPSTART").
+        if (j != field_len) continue;
+        size_t k = 0;
+        for (; k < j; ++k) {
+            const unsigned char a = (unsigned char) comment[k], b = (unsigned char) field_name[k];
+            if ((a >= 'a' && a <= 'z' ? a - 32 : a) != (b >= 'a' && b <= 'z' ? b - 32 : b)) break;
+        }
+        if (k == j)
             return comment + j + 1;
     }
 
-    return NULL;
+    return (char *) default_value;
 }
 
 int stb_vorbis_get_error(stb_vorbis *f)

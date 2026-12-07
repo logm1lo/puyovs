@@ -1,3 +1,4 @@
+#include <climits>
 #include "vorbisreader.h"
 #include "resampler.h"
 #include "minivorbis.h"
@@ -79,9 +80,16 @@ struct VorbisReader::Priv
 		numSamples = strm->seekable() ? stb_vorbis_stream_length_in_samples(v) : 0;
 		sampleRate = info.sample_rate;
 
+		// Loop points come from the file's comments: no negatives, no int overflow.
+		if (loopStart < 0 || loopLen < 0)
+		{
+			loopStart = loopLen = 0;
+		}
+
 		if (loopLen > 0)
 		{
-			loopEnd = loopStart + loopLen;
+			const long long end = static_cast<long long>(loopStart) + loopLen;
+			loopEnd = end > INT_MAX ? INT_MAX : static_cast<int>(end);
 		}
 		else
 		{
