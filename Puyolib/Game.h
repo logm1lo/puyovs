@@ -31,6 +31,9 @@ enum class ReplayState {
 };
 
 constexpr int kReplayVersion = 3;
+// Limits for replay files, which are shared between players and therefore untrusted.
+constexpr std::streamoff kMaxReplayFileSize = 64LL * 1024 * 1024;
+constexpr int kMaxReplayVectorSize = 64 * 1024 * 1024;
 
 struct PVS_Client;
 

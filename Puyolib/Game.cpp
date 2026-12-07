@@ -2,6 +2,9 @@
 #include "../PVS_ENet/PVS_Channel.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "AssetBundle.h"
+#include "NetMessage.h"
+#include <memory>
+#include <vector>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
@@ -1100,7 +1103,8 @@ void Game::saveReplay() const
 		if (m_players.size() > 2) {
 			replayfolder += toString(m_players.size()) + "p/";
 		} else {
-			replayfolder += toString(m_players[1]->m_previousName) + "/";
+			// Opponent names come from the network: never let them shape the path.
+			replayfolder += net::sanitizeFileComponent(toString(m_players[1]->m_previousName)) + "/";
 		}
 	} else {
 		replayfolder += "Spectator/";
@@ -1125,7 +1129,8 @@ void Game::saveReplay() const
 	if (m_players.size() > 2)
 		playersname = std::string("(") + toString(m_activeAtStart) + "p)_";
 	else if (m_players.size() == 2) {
-		playersname = toString(m_players[0]->m_previousName) + "_vs_" + toString(m_players[1]->m_previousName) + "_";
+		playersname = net::sanitizeFileComponent(toString(m_players[0]->m_previousName)) + "_vs_"
+			+ net::sanitizeFileComponent(toString(m_players[1]->m_previousName)) + "_";
 	}
 	char ft[20];
 	strftime(ft, 20, "(%H%M%S)_", &timeInfo);
@@ -1268,12 +1273,25 @@ void Game::loadReplay(const std::string& filename)
 		return;
 	}
 
+	// Replay files are shared between players: every size and value in them is untrusted.
+	infile.seekg(0, std::ios::end);
+	const std::streamoff fileSize = infile.tellg();
+	infile.seekg(0, std::ios::beg);
+	if (fileSize <= 0 || fileSize > kMaxReplayFileSize) {
+		return;
+	}
+
 	// Read header
 	ReplayHeader rh {};
-	infile.read(reinterpret_cast<char*>(&rh), sizeof(ReplayHeader));
+	if (!infile.read(reinterpret_cast<char*>(&rh), sizeof(ReplayHeader))) {
+		return;
+	}
+	if (rh.mw[0] != 'R' || rh.mw[1] != 'P' || rh.mw[2] != 'V' || rh.mw[3] != 'S') {
+		return;
+	}
 
 	// Check version
-	if (kReplayVersion < rh.versionNumber) {
+	if (rh.versionNumber < 1 || kReplayVersion < rh.versionNumber) {
 		return;
 	}
 
@@ -1294,7 +1312,12 @@ void Game::loadReplay(const std::string& filename)
 	// Read rules header
 	ReplayRuleSetHeader rrh {};
 	infile.seekg(sizeof(ReplayHeader), std::ios::beg);
-	infile.read(reinterpret_cast<char*>(&rrh), sizeof(ReplayRuleSetHeader));
+	if (!infile.read(reinterpret_cast<char*>(&rrh), sizeof(ReplayRuleSetHeader))) {
+		return;
+	}
+	if (rrh.numPlayers < 1 || rrh.numPlayers > net::kMaxOnlinePlayers) {
+		return;
+	}
 
 	m_settings->ruleSetInfo.quickDrop = rrh.quickDrop;
 	m_settings->ruleSetInfo.ruleSetType = rrh.ruleSetType;
@@ -1323,73 +1346,87 @@ void Game::loadReplay(const std::string& filename)
 	if (rrh.numPlayers != static_cast<int>(m_players.size()))
 		return;
 
-	unsigned int sizePrevious = sizeof(ReplayHeader) + sizeof(ReplayRuleSetHeader);
+	std::streamoff sizePrevious = sizeof(ReplayHeader) + sizeof(ReplayRuleSetHeader);
 	for (const auto& player : m_players) {
+		player->m_controls.m_recordEvents.clear();
+		player->m_recordMessages.clear();
+
 		// Read player header
 		ReplayPlayerHeader rph {};
 		infile.seekg(sizePrevious, std::ios::beg);
-		infile.read(reinterpret_cast<char*>(&rph), sizeof(ReplayPlayerHeader));
+		if (!infile.read(reinterpret_cast<char*>(&rph), sizeof(ReplayPlayerHeader))) {
+			return;
+		}
+
+		// Sizes must be sane, and the compressed blocks must fit inside the file.
+		const int movSizeComp = rph.vectorSizeCompressedMovement;
+		const int mesSizeComp = rph.vectorSizeCompressedMessage;
+		if (rph.vectorSizeMovement < 0 || rph.vectorSizeMovement > kMaxReplayVectorSize
+			|| rph.vectorSizeMessage < 0 || rph.vectorSizeMessage > kMaxReplayVectorSize
+			|| movSizeComp < 0 || mesSizeComp < 0) {
+			return;
+		}
+		const std::streamoff dataStart = sizePrevious + static_cast<std::streamoff>(sizeof(ReplayPlayerHeader));
+		if (dataStart + movSizeComp + mesSizeComp > fileSize) {
+			return;
+		}
+		if (rph.playerType != HUMAN && rph.playerType != ONLINE && rph.playerType != CPU) {
+			return;
+		}
+		if (static_cast<int>(rph.character) >= kNumCharacters) {
+			return;
+		}
+
+		// The name field may not be NUL-terminated.
+		rph.name[sizeof(rph.name) - 1] = '\0';
 
 		// Update player
 		player->bindPlayer(rph.name, rph.onlineId, true);
 		player->m_wins = rph.currentWins;
 		player->setPlayerType(rph.playerType);
 		player->setCharacter(rph.character);
-		player->m_active = rph.active;
-		player->m_colors = static_cast<unsigned char>(rph.colors);
-		player->m_controls.m_recordEvents.clear();
-		player->m_recordMessages.clear();
+		player->m_active = rph.active != 0;
+		player->m_colors = net::clampInt(rph.colors, net::kMinColors, net::kMaxColors);
 
-		// Size of vectors
-		unsigned long movSize = rph.vectorSizeMovement;
-		unsigned long mesSize = rph.vectorSizeMessage;
-		const int movSizeComp = rph.vectorSizeCompressedMovement;
-		const int mesSizeComp = rph.vectorSizeCompressedMessage;
+		// Decompress into vectors. The destination size is the vector we allocated, never the
+		// size claimed by the file.
+		auto inflateBlock = [&](const std::streamoff offset, const int compSize, void* dest, const size_t destSize) -> bool {
+			if (destSize == 0) {
+				return true;
+			}
+			std::vector<unsigned char> compressed(static_cast<size_t>(compSize));
+			infile.seekg(offset, std::ios::beg);
+			if (compSize > 0 && !infile.read(reinterpret_cast<char*>(compressed.data()), compSize)) {
+				return false;
+			}
+			encode("pvs2424", reinterpret_cast<char*>(compressed.data()), compSize);
+			uLongf outLen = static_cast<uLongf>(destSize);
+			if (uncompress(static_cast<Bytef*>(dest), &outLen, compressed.data(), static_cast<uLong>(compSize)) != Z_OK) {
+				return false;
+			}
+			return outLen == destSize;
+		};
 
-		// Prepare vec
-		if (movSize > 0) {
-			player->m_controls.m_recordEvents.resize(movSize / sizeof(ControllerEvent));
-		}
-		if (mesSize > 0) {
-			player->m_recordMessages.resize(mesSize / sizeof(MessageEvent));
-		}
+		const size_t movCount = static_cast<size_t>(rph.vectorSizeMovement) / sizeof(ControllerEvent);
+		const size_t mesCount = static_cast<size_t>(rph.vectorSizeMessage) / sizeof(MessageEvent);
+		player->m_controls.m_recordEvents.resize(movCount);
+		player->m_recordMessages.resize(mesCount);
 
-		// Read compressed data
-		const auto movCompressed = new unsigned char[movSizeComp];
-		const auto mesCompressed = new unsigned char[mesSizeComp];
-		if (movSize > 0) {
-			infile.seekg(static_cast<std::ifstream::off_type>(sizePrevious + sizeof(ReplayPlayerHeader)), std::ios::beg);
-			infile.read(reinterpret_cast<char*>(movCompressed), movSizeComp);
-			encode("pvs2424", reinterpret_cast<char*>(movCompressed), movSizeComp);
-		}
-		if (mesSize > 0) {
-			infile.seekg(static_cast<std::ifstream::off_type>(sizePrevious + sizeof(ReplayPlayerHeader) + movSizeComp), std::ios::beg);
-			infile.read(reinterpret_cast<char*>(mesCompressed), mesSizeComp);
-			encode("pvs2424", reinterpret_cast<char*>(mesCompressed), mesSizeComp);
-		}
-
-		// Decompress into vectors
-		if (movSize > 0) {
-			uncompress(
-				reinterpret_cast<unsigned char*>(&player->m_controls.m_recordEvents[0]),
-				&movSize,
-				movCompressed, // Source buffer - the compressed data
-				movSizeComp); // Length of compressed data in bytes
-		}
-		if (mesSize > 0) {
-			uncompress(
-				reinterpret_cast<unsigned char*>(&player->m_recordMessages[0]),
-				&mesSize,
-				mesCompressed, // Source buffer - the compressed data
-				mesSizeComp); // Length of compressed data in bytes
+		const bool ok = inflateBlock(dataStart, movSizeComp, player->m_controls.m_recordEvents.data(), movCount * sizeof(ControllerEvent))
+			&& inflateBlock(dataStart + movSizeComp, mesSizeComp, player->m_recordMessages.data(), mesCount * sizeof(MessageEvent));
+		if (!ok) {
+			player->m_controls.m_recordEvents.clear();
+			player->m_recordMessages.clear();
+			return;
 		}
 
-		// Delete temporary buffer
-		delete[] movCompressed;
-		delete[] mesCompressed;
+		// Recorded messages are later turned into std::string: make sure they are terminated.
+		for (auto& me : player->m_recordMessages) {
+			me.message[sizeof(me.message) - 1] = '\0';
+		}
 
 		// Update size
-		sizePrevious += sizeof(ReplayPlayerHeader) + movSizeComp + mesSizeComp;
+		sizePrevious = dataStart + movSizeComp + mesSizeComp;
 	}
 	infile.close();
 }
