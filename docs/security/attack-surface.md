@@ -1,0 +1,103 @@
+# Attack surface
+
+Baseline: upstream `puyonexus/puyovs` commit `13b628c` (2026-05-17). Line numbers refer to that
+commit and will drift as fixes land. Items marked [inferred] were not confirmed by reading the code.
+
+## 1. Where external data enters
+
+| # | Source | Entry point | Parser / handler |
+|---|---|---|---|
+| N1 | ENet UDP from server (port 2424) | `PVS_ENet/PVS_Client.cpp` `receive()` | `PVS_ENet/PVS_Packet.cpp` `packetReader` (`getString` :398, `getValue`, `getChars`) |
+| N2 | Server messages, subchannels 0 to 11 (`Client/netclient.h:25-36`) | `Client/mainwindow.cpp:538-728` | `QString::split('|')` then indexed access |
+| N3 | Channel messages from other players (relayed by server) | `Client/gamemanager.cpp:361-700` | split on `|`, then `Puyolib/Player.cpp` `getUpdate` (:2484 `sscanf`), `s|`/`c|` (:1023, :1095), `Field.cpp:717-734`, `MovePuyo.cpp:1030` |
+| N4 | Channel/room descriptions written by any client | `Client/mainwindow.cpp:257-286` | `key:value|...` split, indexed `subitem[1]` |
+| N5 | Chat text, user names, room names | `Client/chatroomform.cpp`, `chatwindow.cpp` | Escaped for normal chat (`chatwindow.cpp:65`, `chatroomform.cpp:274`), not for the challenge link (:678) |
+| N6 | MOTD and kick text from server | `Client/startupdialog.cpp:9` (`setHtml`), `mainwindow.cpp:706` | Rich text; link clicks go to `QDesktopServices::openUrl` (:34) with any scheme |
+| N7 | HTTPS server list | `Client/mainwindow.cpp:986-990`, parsed :1123-1141 | Line split |
+| N8 | Updater HTTPS (`upd.puyovs.com`) | `Client/updatedialog.cpp:138-147, 274` | `updaterudb.cpp`, `updaterldb.cpp` (no signature, server-chosen write paths) |
+| N9 | Playlist URLs (http/https/any scheme) | `Client/playlist.cpp:37-66` `UrlDispatcher::openUrl` | Bytes go to the audio readers (F5) |
+| F1 | Replay files `.rvs` (shared between players) | `Puyolib/Game.cpp:1259-1395` `loadReplay` | Hand-rolled binary reader + zlib `uncompress` |
+| F2 | Character `animation.xml` (mod packs) | `Puyolib/Animation.cpp:33` `m_doc.LoadFile` | TinyXML 2.6.2 (`Puyolib/tinyxml*.cpp`) |
+| F3 | Image names inside `animation.xml` | `Puyolib/Animation.cpp:69-71` `newSprite(spriteName, imageName, ...)` | Path joined to the mod folder [inferred: no `..` check] |
+| F4 | Images (characters, backgrounds, puyo skins) | `Puyolib/AssetBundle.*`, `Client/fimagegl.cpp` | Qt image plugins / libspng [inferred split] |
+| F5 | Music and sound files | `Audiolib/readers/vgmreader.cpp:37`, `vorbisreader.cpp`, `pcmreader.cpp` | vgmstream (vendored, unversioned, ~290 C files), stb/libvorbis [inferred] |
+| F6 | Language JSON | `Client/language.cpp:21` | jsoncpp; strings later used as `asprintf` formats (`gamemanager.cpp:331,387,402,580,593`, `mainwindow.cpp:970`) |
+| F7 | `Settings.json` | `Client/settings.cpp:38` | jsoncpp |
+| F8 | `update.ldb` / `update.udb` | `Client/updaterldb.cpp:103-105`, `updaterudb.cpp:7-75` | Unbounded `malloc` from file length field |
+| E1 | Command-line arguments | `Client/main.cpp:89-112` | `--remove-cruft <paths>` deletes given files (updater only) |
+
+## 2. Network messages and handlers
+
+Packet layer (`PVS_ENet/PVS_Packet.h:10-25`): one type byte, big-endian ints, NUL-terminated strings.
+Types PT_CONNECT=1 to PT_CHANGESTATUS=16, all sent reliable on ENet channel 0.
+
+| Message | Handler | Fields read | Checks today |
+|---|---|---|---|
+| PT_MESSERVER login reply `ok:N`, `passfail`, `namefail`, `tempBanned|secs` | `mainwindow.cpp:538-591` | split tokens | partial |
+| Ranked count | `mainwindow.cpp:716-722` | `list[1..2]` | needs 3 tokens, not checked |
+| Match `match|room|opp|rating|dev|W|L|maxwins` | `gamemanager.cpp:649-700` | 8 tokens | count checked |
+| Channel game messages (`CHANNEL_GAME`=3): `select|`, `choice|`, `update|`, `spectate|`, `s|`, `c|`, moves | `gamemanager.cpp:435-532`, `Player.cpp:1023,1095,2484-2531`, `Field.cpp:717-734`, `MovePuyo.cpp:1030-1040` | indexes, counts, `%s` strings | mostly none |
+| Room description `key:value|...` | `mainwindow.cpp:257-286`, `common.cpp:101-102` (`Nplayers`) | `subitem[1]`, player count | none |
+| Peer join/leave, name change | `PVS_Client.cpp:380-440` | peer id, name | null deref on unknown name (:434-436) |
+
+## 3. Files read
+
+| Type | Loader | Size checked | Path checked |
+|---|---|---|---|
+| Replay `.rvs` | `Game.cpp:1259` | No (sizes trusted, :1351-1384) | n/a (user picks file) |
+| `animation.xml` | `Animation.cpp:33` | No | sprite image names not confined (F3) |
+| Images | AssetBundle / Qt | No max dimensions [inferred] | asset table, lowercase names (`AssetBundle.h:186-281`) |
+| Music / sounds | Audiolib readers | No | playlist entries can be URLs (N9) |
+| Language JSON, Settings.json | jsoncpp | No | fixed names |
+| `update.ldb` / `.udb` | updater | No | server-supplied paths |
+
+## 4. Files written, code loaded, processes started
+
+- Replays: `Game.cpp:1074-1128` `saveReplay`, file name built from opponent names (`m_previousName`), no sanitizing. Path traversal.
+- Chat logs: `chatroomform.cpp:56` writes under `applicationDirPath()+"/User/Logs/"`.
+- Settings: `settings.cpp:187`, `pvsapplication.cpp:36-37`.
+- Music folders created: `pvsapplication.cpp:43-45`.
+- Updater: writes server-named files (`updatedialog.cpp:222-224, 319-333`), self-elevates with `gksu`/`osascript` (`:44-105`), `QProcess::startDetached` (:261).
+- DLL load: `Inputlib/drivers/dinputdriver.cpp:162` `LoadLibraryW(L"DINPUT8.DLL")` (relative name, Windows search order applies).
+- Qt plugins (platforms, imageformats) located by Qt's default rules [inferred: no explicit plugin path].
+
+## 5. Trust boundaries
+
+```mermaid
+flowchart LR
+  subgraph Local machine
+    C[PuyoVS client]
+    M[(User/ mods, replays, music)]
+    S[(Settings.json, language JSON)]
+  end
+  SRV[Legacy server bayoen.fr / ds-net.jp<br/>ENet UDP 2424, no encryption]
+  P[Other players]
+  U[upd.puyovs.com<br/>updater, off by default]
+  L[puyovs.com servers.txt]
+  W[Any URL in a playlist]
+  P -- game, chat, names, room descriptions --> SRV
+  SRV -- relays everything, assigns nothing --> C
+  C -- login: user + unsalted MD5 --> SRV
+  U -- update.udb, files --> C
+  L -- server list --> C
+  W -- audio bytes --> C
+  M -- replays, animation.xml, images, audio --> C
+  S --> C
+```
+
+Players never talk directly: every game message goes through the server, which in the public
+`PVS_Server` code trusts the sender id written inside the packet (`PVS_Server.cpp:150-328`).
+Whether the closed server does the same is unknown.
+
+## 6. Ten riskiest locations
+
+1. `Puyolib/Player.cpp:2484-2504`: `sscanf("%s")` into 500-byte stack buffers from any peer's `spectate|` message. Stack overflow, likely code execution.
+2. `Puyolib/Player.cpp:1023,1095,1156-1160`: peer-sent spice index writes past `m_spice[5]`.
+3. `Puyolib/Game.cpp:1351-1384`: replay loader decompresses more bytes than it allocated. Heap overflow from a shared file.
+4. `PVS_ENet/PVS_Packet.cpp:398`: `strlen` before the NUL check, heap over-read on every string field.
+5. `Client/mainwindow.cpp:263-283`: unchecked `subitem[1]` on room descriptions any client can set. Crashes every lobby user.
+6. `Puyolib/Game.cpp:1103,1128`: replay file name from opponent names, path traversal on save.
+7. `Client/gamemanager.cpp:435-528` and `RuleSet.cpp:338`: unchecked token access and character id indexing `chainBonusNormal[24][24]`.
+8. `PVS_ENet/PVS_Client.cpp:298,358,489,434`: missing `break`s and null dereference on peer events.
+9. `Puyolib/Animation.cpp:33` + `tinyxml*`: TinyXML 2.6.2 with CVE-2021-42260 on mod pack XML.
+10. `Client/startupdialog.cpp:9,34`: server HTML with link opening of any scheme.

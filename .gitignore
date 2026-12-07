@@ -13,3 +13,6 @@ result-*
 .vs/
 .build/
 *.aps
+
+# Local build trees
+/.build-*/
