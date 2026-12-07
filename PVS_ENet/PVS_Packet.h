@@ -80,33 +80,23 @@ public:
 	void set(_ENetPacket* p);
 	void reset() { ppos = 0; }
 	// Read
+	// Copies n bytes from the current position. Fails without moving when fewer remain.
+	bool readRaw(void* out, size_t n);
+
 	template <class T>
 	bool getValue(T& in)
 	{
-		// Function to read a value from packet
-		struct _T_ENetPacket {
-			size_t referenceCount;
-			unsigned int flags;
-			unsigned char* data;
-			size_t dataLength;
-		};
-		_T_ENetPacket* t_packet = reinterpret_cast<_T_ENetPacket*>(packet);
-		// Already beyond packet length
-		if (ppos >= t_packet->dataLength)
+		// Bounds-checked, alignment-safe read of a value from the packet.
+		T value;
+		if (!readRaw(&value, sizeof(T)))
 			return false;
-		// Value doesn't fit in packet
-		if (ppos + sizeof(T) > t_packet->dataLength)
-			return false;
-
-		// Copy to input
-		in = *reinterpret_cast<T*>(t_packet->data + ppos);
+		in = value;
 
 		// Endianness
 		if (sizeof(in) == 2)
 			in = static_cast<T>(pvs_htons(in));
 		else if (sizeof(in) == 4)
 			in = static_cast<T>(pvs_htonl(in));
-		ppos += sizeof(T);
 		return true;
 	}
 	bool getString(std::string& in);

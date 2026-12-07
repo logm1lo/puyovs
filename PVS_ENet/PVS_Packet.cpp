@@ -280,13 +280,27 @@ bool packetReader::getString(std::string& in)
 	if (ppos >= packet->dataLength)
 		return false;
 
-	// Check string length, the string in the packet must contain a null terminator
-	if (strlen(reinterpret_cast<char*>(packet->data + ppos)) > packet->dataLength - ppos)
+	// The string must be NUL-terminated inside the packet. Look for the terminator within the
+	// remaining bytes only; never call strlen() on packet data.
+	const size_t remaining = packet->dataLength - ppos;
+	const void* nul = memchr(packet->data + ppos, '\0', remaining);
+	if (nul == nullptr)
 		return false;
 
-	// Copy string
-	in = (const char*)(packet->data + ppos);
-	ppos += in.length() + 1;
+	const size_t length = static_cast<const unsigned char*>(nul) - (packet->data + ppos);
+	in.assign(reinterpret_cast<const char*>(packet->data + ppos), length);
+	ppos += length + 1;
+	return true;
+}
+
+bool packetReader::readRaw(void* out, size_t n)
+{
+	if (!initialized || packet == nullptr)
+		return false;
+	if (ppos > packet->dataLength || n > packet->dataLength - ppos)
+		return false;
+	memcpy(out, packet->data + ppos, n);
+	ppos += n;
 	return true;
 }
 

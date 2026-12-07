@@ -1,4 +1,8 @@
 #include "PVS_Client.h"
+#include <memory>
+
+// Upper bound for the peer list in a channel join reply (the server allows 1000 clients).
+constexpr int N_MAXPEERSPERCHANNEL = 1000;
 #include <enet/enet.h>
 #include <string.h>
 
@@ -71,18 +75,21 @@ bool PVS_Client::initNetwork()
 // Connect to server
 bool PVS_Client::requestConnect(const char* serverAddress)
 {
-	enet_address_set_host(address, serverAddress);
+	if (enet_address_set_host(address, serverAddress) != 0)
+		return false;
 	serverPeer = enet_host_connect(host, address, N_CHANNELS, 0);
-	serverPeer->data = nullptr; // Use this as mark that connection is not yet acknowledged
 	if (!serverPeer) {
 		return false;
 	}
+	serverPeer->data = nullptr; // Use this as mark that connection is not yet acknowledged
 	return true;
 }
 
 // Returns PVS_Peer representing client
 PVS_Peer* PVS_Client::getPVS_Peer() const
 {
+	if (serverPeer == nullptr)
+		return nullptr;
 	return static_cast<PVS_Peer*>(serverPeer->data);
 }
 
@@ -99,9 +106,7 @@ void PVS_Client::requestName(const char* name)
 		return;
 
 	// Length of name is max 512 bytes (including null terminator)
-	char namecopy[512];
-	strcpy(namecopy, name);
-	namecopy[511] = 0;
+	std::string namecopy = name ? std::string(name).substr(0, 511) : std::string();
 	packetWriter pw(sizeof(unsigned char) + sizeof(unsigned int) + 512);
 	pw.writeValue(static_cast<unsigned char>(PT_NAME));
 	pw.writeValue(getID());
@@ -129,7 +134,7 @@ void PVS_Client::requestDisconnect()
 			disconnect();
 			return;
 		default:
-			enet_packet_destroy(event.packet);
+			// Only RECEIVE events carry a packet.
 			break;
 		}
 	}
@@ -219,6 +224,8 @@ void PVS_Client::disconnect()
 	}
 	// Clean server peer
 	delete getPVS_Peer();
+	if (serverPeer != nullptr)
+		serverPeer->data = nullptr;
 }
 void PVS_Client::receive(ENetEvent& event)
 {
@@ -295,6 +302,7 @@ void PVS_Client::receive(ENetEvent& event)
 			} else
 				currentPVS_PeerName = "could not find peer";
 		}
+		break;
 	}
 	case PT_RAWMESCHANNEL: {
 		// Get string from channel
@@ -355,6 +363,7 @@ void PVS_Client::receive(ENetEvent& event)
 				currentPVS_PeerName = "could not find peer";
 			}
 		}
+		break;
 	}
 
 	case PT_NAME: {
@@ -364,8 +373,11 @@ void PVS_Client::receive(ENetEvent& event)
 			return;
 
 		if (ok) {
-			pr.getString(getPVS_Peer()->name);
-			pr.getString(getPVS_Peer()->oldName);
+			PVS_Peer* self = getPVS_Peer();
+			if (self == nullptr)
+				return;
+			if (!pr.getString(self->name) || !pr.getString(self->oldName))
+				return;
 			onNameSet();
 		} else {
 			onNameDenied();
@@ -392,17 +404,20 @@ void PVS_Client::receive(ENetEvent& event)
 			}
 			int Npeers = 0;
 			pr.getValue(Npeers);
+			// The loop also stops as soon as the packet runs out of data.
+			if (Npeers > N_MAXPEERSPERCHANNEL)
+				Npeers = N_MAXPEERSPERCHANNEL;
 			for (int i = 0; i < Npeers; i++) {
 				// Client creates peers in channel
-				unsigned char status;
-				PVS_Peer* p = new PVS_Peer();
+				unsigned char status = 0;
+				std::unique_ptr<PVS_Peer> p = std::make_unique<PVS_Peer>();
 				if (!pr.getValue(p->id))
 					break;
 				if (!pr.getString(p->name))
 					break;
 				if (!pr.getValue(status))
 					break;
-				channelManager.addPeer(currentChannelName, p, status);
+				channelManager.addPeer(currentChannelName, p.release(), status);
 			}
 			onChannelJoined();
 		} else {
@@ -432,6 +447,8 @@ void PVS_Client::receive(ENetEvent& event)
 				onPeerJoinedChannel();
 			} else {
 				currentPVS_Peer = channelManager.getPeerInChannel(currentChannelName, currentPVS_PeerName);
+				if (currentPVS_Peer == nullptr)
+					break;
 				onPeerLeftChannel();
 				channelManager.removePeer(currentChannelName, currentPVS_Peer);
 			}
@@ -486,6 +503,7 @@ void PVS_Client::receive(ENetEvent& event)
 		if (!pr.getString(currentChannelDescription))
 			return;
 		onChannelDescription();
+		break;
 	}
 	case PT_CHANGESTATUS: { // Status got changed
 		unsigned int id = 0;
