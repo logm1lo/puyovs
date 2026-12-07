@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.21)
 project(puyovs VERSION 32.0.0)
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/CMakeModules/" ${CMAKE_MODULE_PATH})
@@ -35,6 +35,7 @@ add_definitions("-DPREFIX=\"${CMAKE_INSTALL_PREFIX}\"")
 option(PVS_RELEASE_CHECK "Show a notice when a newer release of this fork is on GitHub (never downloads anything)" ON)
 set(PVS_RELEASE_REPO "logm1lo/puyovs" CACHE STRING "GitHub owner/repo used by the release check")
 option(ENABLE_ASAN "Enables AddressSanitizer" OFF)
+include(Hardening)
 
 if(PVS_RELEASE_CHECK)
   add_definitions(-DPUYOVS_RELEASE_CHECK=1 "-DPUYOVS_RELEASE_REPO=\"${PVS_RELEASE_REPO}\"")
@@ -97,6 +98,14 @@ if(PVS_BUILD_TESTS)
   enable_testing()
   add_subdirectory(Tests)
 endif()
+
+# Hardening for our own targets only (ThirdParty keeps its flags).
+foreach(t PuyoVS Puyolib Inputlib Audiolib PVS_ENet
+          test_netmessage test_packet test_releasecheck test_formatmessage test_credentialstore)
+  if(TARGET ${t})
+    pvs_harden(${t})
+  endif()
+endforeach()
 
 # CPack support.
 set(CPACK_SET_DESTDIR                 ON)
