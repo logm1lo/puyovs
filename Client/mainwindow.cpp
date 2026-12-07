@@ -54,6 +54,9 @@ MainWindow::MainWindow(QWidget* parent)
 	// UI
 	languageManager->setLanguageFromFilename(settings.string("launcher", "language", ""));
 	ui->setupUi(this);
+	// Text that other players or the server control is never rendered as rich text.
+	ui->ChatroomDescriptionLabel->setTextFormat(Qt::PlainText);
+	ui->FriendlyMatchScore->setTextFormat(Qt::PlainText);
 	QPixmap titlePixmap;
 	if (titlePixmap.load("Data/Lobby/title2x.png")) {
 		titlePixmap.setDevicePixelRatio(2.0);

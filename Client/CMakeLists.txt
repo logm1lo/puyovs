@@ -43,6 +43,7 @@ add_executable(PuyoVS WIN32
     credentialstore.cpp
     formatmessage.cpp
     releasecheck.cpp
+    richtext.cpp
     chatroomtextedit.cpp
     searchdialog.cpp
     passworddialog.cpp
@@ -84,6 +85,7 @@ add_executable(PuyoVS WIN32
     credentialstore.h
     formatmessage.h
     releasecheck.h
+    richtext.h
     version.h
     chatroomtextedit.h
     searchdialog.h

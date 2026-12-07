@@ -1,21 +1,11 @@
 #include "startupdialog.h"
 #include "ui_startupdialog.h"
-#include <QRegularExpression>
-#include <QTextDocumentFragment>
+#include "richtext.h"
 
 namespace {
 
 // The MOTD comes from the server as HTML. Keep only its text, escape it, and turn plain
 // http(s) URLs back into links, so a server cannot inject markup or links to other schemes.
-QString sanitizeMotd(const QString& html)
-{
-	const QString text = QTextDocumentFragment::fromHtml(html.left(16 * 1024)).toPlainText();
-	QString out = text.toHtmlEscaped();
-	static const QRegularExpression url(QStringLiteral(R"((https?://[A-Za-z0-9._~:/?#\[\]@!$'()*+,;=%-]+))"));
-	out.replace(url, QStringLiteral(R"(<a href="\1">\1</a>)"));
-	out.replace(QLatin1Char('\n'), QStringLiteral("<br/>"));
-	return out;
-}
 
 }
 
