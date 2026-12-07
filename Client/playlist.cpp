@@ -1,4 +1,5 @@
 #include "playlist.h"
+#include "playlisturl.h"
 #include "common.h"
 #include <QApplication>
 #include <QDataStream>
@@ -7,62 +8,7 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QMimeData>
-#include <QNetworkReply>
-#include <QNetworkRequest>
-#include <QRegExp>
 #include <QTimer>
-
-QByteArray download(QString fn)
-{
-	QIODevice* file = UrlDispatcher::openUrl(UrlDispatcher::urlFromString(QString(), fn));
-
-	QByteArray data;
-	while (!file->atEnd()) {
-		char buffer[512] = { 0 };
-		file->read(buffer, 512);
-		data.append(buffer, 512);
-	}
-
-	delete file;
-
-	return data;
-}
-
-/******************************************************************************
- * UrlDispatcher implementation
- */
-
-QNetworkAccessManager* UrlDispatcher::manager = nullptr;
-
-QUrl UrlDispatcher::urlFromString(QString dir, QString path)
-{
-	QRegExp scheme("^[a-zA-Z0-9]{2,10}://");
-
-	if (dir.contains(scheme) || path.contains(scheme))
-		return QUrl(dir).resolved(QUrl::fromUserInput(path));
-
-	return QUrl::fromLocalFile(dir).resolved(QUrl::fromLocalFile(path));
-}
-
-QIODevice* UrlDispatcher::openUrl(QUrl url)
-{
-	if (!manager)
-		manager = new QNetworkAccessManager(qApp);
-
-	QNetworkRequest request;
-	request.setUrl(url);
-	request.setRawHeader("User-Agent", PUYOVS_USER_AGENT);
-	QIODevice* file = manager->get(request);
-
-	if (file->inherits("QNetworkReply")) {
-		QEventLoop loop;
-		QObject::connect(static_cast<QNetworkReply*>(file), &QNetworkReply::finished, &loop, &QEventLoop::quit);
-		QTimer::singleShot(10 * 1000, &loop, SLOT(quit())); // 10 sec timeout
-		loop.exec();
-	}
-
-	return file;
-}
 
 /******************************************************************************
  * CacheDB implementation
@@ -137,7 +83,7 @@ Playlist::Playlist(QString fn)
 	if (!QFile(fn).exists())
 		return;
 
-	QByteArray data = download(fn);
+	QByteArray data = readPlaylistFile(fn);
 	QList<QByteArray> entries = data.split('\n');
 
 	QString wd = QFileInfo(fn).dir().absolutePath() + "/";
@@ -150,7 +96,7 @@ Playlist::Playlist(QString fn)
 
 		PlaylistEntry ple(wd, fn);
 
-		if (mChildren.contains(ple))
+		if (!ple.isValid() || mChildren.contains(ple))
 			continue;
 
 		mChildren.append(ple);
@@ -297,7 +243,7 @@ PlaylistEntry::PlaylistEntry(QString dir, QString entry)
 		return;
 
 	QStringList parts = entry.split(",$");
-	url = UrlDispatcher::urlFromString(dir, parts.takeFirst());
+	url = playlistEntryUrl(dir, parts.takeFirst());
 
 	if (!parts.empty())
 		params = parts.takeFirst().split(',');

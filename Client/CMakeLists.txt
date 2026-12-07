@@ -37,6 +37,7 @@ add_executable(PuyoVS WIN32
     startupdialog.cpp
     telemetrydialog.cpp
     playlist.cpp
+    playlisturl.cpp
     musicplayer.cpp
     pvsapplication.cpp
     credentialstore.cpp
@@ -77,6 +78,7 @@ add_executable(PuyoVS WIN32
     admindialog.h
     startupdialog.h
     playlist.h
+    playlisturl.h
     musicplayer.h
     pvsapplication.h
     credentialstore.h

@@ -26,3 +26,8 @@ set_target_properties(test_credentialstore PROPERTIES AUTOMOC ON)
 target_link_libraries(test_credentialstore Qt5::Core JsonCpp::JsonCpp)
 target_compile_features(test_credentialstore PRIVATE cxx_std_17)
 add_test(NAME credentialstore COMMAND test_credentialstore)
+
+add_executable(test_playlisturl test_playlisturl.cpp ../Client/playlisturl.cpp)
+target_link_libraries(test_playlisturl Qt5::Core)
+target_compile_features(test_playlisturl PRIVATE cxx_std_17)
+add_test(NAME playlisturl COMMAND test_playlisturl)

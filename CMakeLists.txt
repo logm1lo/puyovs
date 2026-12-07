@@ -99,9 +99,15 @@ if(PVS_BUILD_TESTS)
   add_subdirectory(Tests)
 endif()
 
+# Fuzzing (clang only)
+option(PVS_FUZZ "Build libFuzzer targets in fuzz/" OFF)
+if(PVS_FUZZ)
+  add_subdirectory(fuzz)
+endif()
+
 # Hardening for our own targets only (ThirdParty keeps its flags).
 foreach(t PuyoVS Puyolib Inputlib Audiolib PVS_ENet
-          test_netmessage test_packet test_releasecheck test_formatmessage test_credentialstore)
+          test_netmessage test_packet test_releasecheck test_formatmessage test_credentialstore test_playlisturl)
   if(TARGET ${t})
     pvs_harden(${t})
   endif()
