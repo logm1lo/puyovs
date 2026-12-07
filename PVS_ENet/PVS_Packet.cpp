@@ -310,11 +310,8 @@ char* packetReader::getChars(unsigned int n)
 	if (!initialized)
 		return nullptr;
 
-	if (ppos >= packet->dataLength)
-		return nullptr;
-
-	// Check array length
-	if (ppos + n > packet->dataLength)
+	// Written so it cannot wrap on 32-bit size_t.
+	if (ppos > packet->dataLength || n > packet->dataLength - ppos)
 		return nullptr;
 
 	// Return pointer to char array

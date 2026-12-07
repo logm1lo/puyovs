@@ -128,8 +128,10 @@ void FeverCounter::setSecondsSprite(int t)
 PosVectorFloat FeverCounter::getPos() const
 {
 	PosVectorFloat pv;
-	pv.x = m_sprite[m_realCount].getX();
-	pv.y = m_sprite[m_realCount].getY();
+	// m_sprite has 7 entries; do not rely on callers to keep m_realCount below 7.
+	const int i = m_realCount < 0 ? 0 : (m_realCount > 6 ? 6 : m_realCount);
+	pv.x = m_sprite[i].getX();
+	pv.y = m_sprite[i].getY();
 	return pv;
 }
 

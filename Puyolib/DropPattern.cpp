@@ -664,7 +664,7 @@ int getVoicePattern(int chain, int predicted, bool fever)
 		return offs + num;
 	}
 
-	chain = min(chain, 6);
+	chain = max(0, min(chain, 6));
 	return voicePatternClassic[chain];
 }
 

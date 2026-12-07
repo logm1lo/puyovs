@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstring>
+
 #include <string>
 
 struct _ENetPacket;
@@ -52,12 +54,12 @@ public:
 		if (dynSize && ppos + sizeof(T) > arraySize)
 			return false;
 		// Endianness
-		if (sizeof(in) == 2)
-			in = static_cast<T>(pvs_htons(in));
-		else if (sizeof(in) == 4)
-			in = static_cast<T>(pvs_htonl(in));
-		// Put in array
-		*reinterpret_cast<T*>(charArray + ppos) = in;
+		if constexpr (sizeof(T) == 2)
+			in = static_cast<T>(pvs_htons(static_cast<unsigned short>(in)));
+		else if constexpr (sizeof(T) == 4)
+			in = static_cast<T>(pvs_htonl(static_cast<unsigned int>(in)));
+		// Put in array (memcpy: charArray + ppos is not aligned for T)
+		memcpy(charArray + ppos, &in, sizeof(T));
 		ppos += sizeof(T);
 		return true;
 	}
@@ -93,10 +95,10 @@ public:
 		in = value;
 
 		// Endianness
-		if (sizeof(in) == 2)
-			in = static_cast<T>(pvs_htons(in));
-		else if (sizeof(in) == 4)
-			in = static_cast<T>(pvs_htonl(in));
+		if constexpr (sizeof(T) == 2)
+			in = static_cast<T>(pvs_htons(static_cast<unsigned short>(in)));
+		else if constexpr (sizeof(T) == 4)
+			in = static_cast<T>(pvs_htonl(static_cast<unsigned int>(in)));
 		return true;
 	}
 	bool getString(std::string& in);

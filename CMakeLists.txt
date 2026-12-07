@@ -107,7 +107,7 @@ endif()
 
 # Hardening for our own targets only (ThirdParty keeps its flags).
 foreach(t PuyoVS Puyolib Inputlib Audiolib PVS_ENet
-          test_netmessage test_packet test_releasecheck test_formatmessage test_credentialstore test_playlisturl test_vorbis_comments)
+          test_netmessage test_packet test_releasecheck test_formatmessage test_credentialstore test_playlisturl test_vorbis_comments test_richtext)
   if(TARGET ${t})
     pvs_harden(${t})
   endif()

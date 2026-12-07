@@ -23,10 +23,12 @@ constexpr size_t kMaxFieldStringLength = 512;
 constexpr int kMinColors = 3;
 constexpr int kMaxColors = 5;
 constexpr int kMaxSpiceSelect = 4; // Player::m_spice has 5 entries
-constexpr int kMaxFeverCount = 7; // FeverCounter::m_sprite has 8 entries
+constexpr int kMaxFeverCount = 7; // 0..7; FeverCounter::getPos() clamps its index to its 7 sprites
 constexpr int kMaxChain = 99;
 constexpr int kMaxRngReplay = 100000; // upper bound for rngcalled / turns replay loops
 constexpr int kMaxPuyoColor = 4; // colors are 0..4
+constexpr int kMaxGarbageQueue = 100000; // nuisance counts; keeps gq + cq sums far from INT_MAX
+constexpr int kMaxMarginTimer = 60 * 60 * 60; // one hour of frames
 constexpr int kMaxOnlinePlayers = 50; // same limit as the room creation dialog
 
 // Splits msg on sep. Returns at most maxFields fields; anything beyond is dropped.

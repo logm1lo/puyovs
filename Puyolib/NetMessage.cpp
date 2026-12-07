@@ -162,11 +162,11 @@ bool parseSpectate(const std::string& msg, SpectateUpdate& out)
 	u.rngCalled = clampInt(intField(f, 7), 0, kMaxRngReplay);
 	u.turns = clampInt(intField(f, 8), 0, kMaxRngReplay);
 	u.colors = clampInt(intField(f, 9, 4), kMinColors, kMaxColors);
-	u.marginTimer = intField(f, 10);
+	u.marginTimer = clampInt(intField(f, 10), 0, kMaxMarginTimer);
 	u.chain = clampInt(intField(f, 11), 0, kMaxChain);
 	u.currentFeverChain = clampInt(intField(f, 12), 0, kMaxChain);
-	u.normalGQ = intField(f, 13);
-	u.feverGQ = intField(f, 14);
+	u.normalGQ = clampInt(intField(f, 13), 0, kMaxGarbageQueue);
+	u.feverGQ = clampInt(intField(f, 14), 0, kMaxGarbageQueue);
 	u.predictedChain = clampInt(intField(f, 15), 0, kMaxChain);
 	u.allClear = intField(f, 16) != 0 ? 1 : 0;
 

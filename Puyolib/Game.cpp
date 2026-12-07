@@ -1051,6 +1051,9 @@ std::string Game::sendUpdate() const
 	// 6[rng seed]7[fever rng called]8[turns]9[colors]
 	// 10[margintimer]11[chain]12[currentFeverChainAmount]13[normal GQ]14[fever GQ]
 	// 15[predictedchain]16[allclear]
+	// Only 15 values are written, but the receiver (net::parseSpectate) reads them by the
+	// positions above, so it stores predictedChain as fever GQ and allClear as predictedChain.
+	// That mismatch is what every released client does; change both sides together or neither.
 	std::string str = "spectate|";
 	Player* pl = m_players[0];
 	str += toString(static_cast<int>(pl->m_currentPhase)) + "|";

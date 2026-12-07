@@ -37,3 +37,9 @@ target_link_libraries(test_vorbis_comments Audiolib::Audiolib)
 target_compile_features(test_vorbis_comments PRIVATE cxx_std_17)
 add_test(NAME vorbis_comments COMMAND test_vorbis_comments
   ${PROJECT_SOURCE_DIR}/Assets/User/Sounds/Default/allclear.ogg ${CMAKE_CURRENT_BINARY_DIR})
+
+find_package(Qt5 COMPONENTS Gui REQUIRED)
+add_executable(test_richtext test_richtext.cpp ../Client/richtext.cpp)
+target_link_libraries(test_richtext Qt5::Gui)
+target_compile_features(test_richtext PRIVATE cxx_std_17)
+add_test(NAME richtext COMMAND test_richtext)

@@ -64,6 +64,30 @@ static void testUnalignedRead()
 	enet_packet_destroy(p);
 }
 
+static void testWriterRoundTrip()
+{
+	// The writer used to store through a misaligned T*; values must round-trip big-endian.
+	packetWriter pw(1 + 4 + 2 + 4);
+	CHECK(pw.writeValue(static_cast<unsigned char>(7)));
+	CHECK(pw.writeValue(static_cast<unsigned int>(0x01020304)));
+	CHECK(pw.writeValue(static_cast<unsigned short>(0x0506)));
+	CHECK(pw.writeValue(static_cast<int>(-2)));
+	CHECK(!pw.writeValue(static_cast<unsigned char>(1))); // full
+	const std::string bytes(pw.getArray(), static_cast<size_t>(pw.getLength()));
+	CHECK(bytes == std::string("\x07\x01\x02\x03\x04\x05\x06\xff\xff\xff\xfe", 11));
+
+	ENetPacket* p = makePacket(bytes);
+	packetReader pr(p);
+	unsigned char a = 0;
+	unsigned int b = 0;
+	unsigned short c = 0;
+	int d = 0;
+	CHECK(pr.getValue(a) && pr.getValue(b) && pr.getValue(c) && pr.getValue(d));
+	CHECK(a == 7 && b == 0x01020304 && c == 0x0506 && d == -2);
+	CHECK(pr.getChars(1) == nullptr);
+	enet_packet_destroy(p);
+}
+
 int main()
 {
 	if (enet_initialize() != 0) {
@@ -73,6 +97,7 @@ int main()
 	testStringOk();
 	testValueBounds();
 	testUnalignedRead();
+	testWriterRoundTrip();
 	enet_deinitialize();
 	TEST_MAIN_END();
 }

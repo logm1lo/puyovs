@@ -77,10 +77,13 @@ bool PVS_Client::requestConnect(const char* serverAddress)
 {
 	if (enet_address_set_host(address, serverAddress) != 0)
 		return false;
-	serverPeer = enet_host_connect(host, address, N_CHANNELS, 0);
-	if (!serverPeer) {
+	// Keep the old serverPeer if the connect fails (no free peer slot), so it is never NULL
+	// while still marked connected.
+	ENetPeer* peer = enet_host_connect(host, address, N_CHANNELS, 0);
+	if (!peer) {
 		return false;
 	}
+	serverPeer = peer;
 	serverPeer->data = nullptr; // Use this as mark that connection is not yet acknowledged
 	return true;
 }
@@ -219,8 +222,10 @@ void PVS_Client::disconnect()
 	onDisconnect();
 	// Leave all channels
 	while (!channelManager.globalChannelList.empty()) {
+		const size_t before = channelManager.globalChannelList.size();
 		leaveChannel(channelManager.globalChannelList.back()->name.c_str(), false);
-		break;
+		if (channelManager.globalChannelList.size() >= before)
+			break; // leaveChannel could not remove it; avoid looping forever
 	}
 	// Clean server peer
 	delete getPVS_Peer();
@@ -295,8 +300,6 @@ void PVS_Client::receive(ENetEvent& event)
 		if (channelManager.channelExists(currentChannelName)) {
 			// Find peer
 			if ((currentPVS_Peer = channelManager.getPeerInChannel(currentChannelName, id))) {
-				if (currentPVS_Peer == nullptr)
-					return;
 				currentPVS_PeerName = currentPVS_Peer->name;
 				onMessageChannelPeer();
 			} else

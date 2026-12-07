@@ -67,6 +67,13 @@ static void testSpectate()
 	CHECK(u.chain == 0);
 	CHECK(u.currentFeverChain == 0);
 	CHECK(u.predictedChain == 0);
+	// GQ and margin timer feed signed sums in updateTray(); keep them far from INT_MAX.
+	CHECK(parseSpectate(spectate("", "", "0|0|0|0|4|2147483647|0|0|2147483647|2147483647|0|"), u));
+	CHECK(u.marginTimer == kMaxMarginTimer);
+	CHECK(u.normalGQ == kMaxGarbageQueue);
+	CHECK(u.feverGQ == kMaxGarbageQueue);
+	CHECK(parseSpectate(spectate("", "", "0|0|0|0|4|-5|0|0|-5|-5|0|"), u));
+	CHECK(u.marginTimer == 0 && u.normalGQ == 0 && u.feverGQ == 0);
 	// Not a spectate message at all.
 	CHECK(!parseSpectate("spectat|10", u));
 	CHECK(!parseSpectate(std::string(kMaxMessageLength + 1, '1'), u));
