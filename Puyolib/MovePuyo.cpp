@@ -1,4 +1,5 @@
 #include "MovePuyo.h"
+#include "NetMessage.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "Game.h"
 #include "Player.h"
@@ -1027,17 +1028,22 @@ void MovePuyo::move()
 {
 	if (m_player->m_currentPhase == Phase::MOVE && m_player->getPlayerType() == ONLINE
 		&& !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'm') {
-		int t = 0;
-		int x1, x2, x3, x4, y1, y2, y3, y4;
-		int color, rotation;
-		int rotcounter, fallcounter, flipcounter;
-		int scoreval, trns, down;
-
 		// 0["m"]1[timestamp]2[posx1]3[posy1]4[posx2]5[posy2]6[posx3]7[posy3]8[posx4]9[posy4]10[bigcolor]
 		// 11[rotation]12[rotecounter]13[fallcounter]14[flipcounter]15[scoreVal]16[turns]17[button down]
-		// sscanf(currentMessageStr.c_str(),"m|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%f|%f|%f|%i|%i|%i",
-		sscanf(m_player->m_messages.front().c_str(), "m|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i",
-			&t, &x1, &y1, &x2, &y2, &x3, &y3, &x4, &y4, &color, &rotation, &rotcounter, &fallcounter, &flipcounter, &scoreval, &trns, &down);
+		// Field count and number format were checked in Player::addMessage().
+		const std::vector<std::string> f = net::splitFields(m_player->m_messages.front(), '|', 20);
+		const int x1 = net::intField(f, 2), y1 = net::intField(f, 3);
+		const int x2 = net::intField(f, 4), y2 = net::intField(f, 5);
+		const int x3 = net::intField(f, 6), y3 = net::intField(f, 7);
+		const int x4 = net::intField(f, 8), y4 = net::intField(f, 9);
+		const int color = net::clampInt(net::intField(f, 10), 0, net::kMaxPuyoColor);
+		const int rotation = net::clampInt(net::intField(f, 11), -3, 3); // local rotation uses %= 4, so -3..3
+		const int rotcounter = net::intField(f, 12);
+		const int fallcounter = net::intField(f, 13);
+		const int flipcounter = net::intField(f, 14);
+		const int scoreval = net::intField(f, 15);
+		const int trns = net::intField(f, 16, -1);
+		const int down = net::intField(f, 17) != 0 ? 1 : 0;
 		if (m_player->m_turns == trns) {
 			setPosX1(x1);
 			setPosY1(y1);
@@ -1062,9 +1068,10 @@ void MovePuyo::move()
 	if (m_player->m_currentPhase == Phase::MOVE && m_player->getPlayerType() == ONLINE
 		&& !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'q') {
 		FieldProp prop = m_player->m_activeField->getProperties();
-		int x1, x2, y1, y2;
-		sscanf(m_player->m_messages.front().c_str(), "q|%i|%i|%i|%i",
-			&x1, &y1, &x2, &y2);
+		// Field count and number format were checked in Player::addMessage().
+		const std::vector<std::string> f = net::splitFields(m_player->m_messages.front(), '|', 6);
+		const int x1 = net::intField(f, 1), y1 = net::intField(f, 2);
+		const int x2 = net::intField(f, 3), y2 = net::intField(f, 4);
 
 		m_pos[0].x = x1;
 		m_pos[0].y = y1;

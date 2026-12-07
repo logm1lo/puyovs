@@ -1,4 +1,5 @@
 #include "Field.h"
+#include "NetMessage.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "Game.h"
 #include "Player.h"
@@ -189,9 +190,11 @@ bool Field::isEmpty(const int x, const int y) const
 		return false;
 	}
 
-	// Exception: the upper field stretches out to infinity
-	if (y > m_properties.gridY - 1 && x > 0 && x < m_properties.gridX - 1) {
-		return true;
+	// Exception: the upper field stretches out to infinity (inner columns only)
+	if (y > m_properties.gridY - 1) {
+		// Above the field: inner columns are open, the outer columns count as walls.
+		// Never index m_fieldPuyoArray past gridY.
+		return x > 0 && x < m_properties.gridX - 1;
 	}
 
 	if (m_fieldPuyoArray[x][y] == nullptr) {
@@ -672,7 +675,7 @@ void Field::createPuyo()
 	// Only create puyo after rotation has really finished
 	if (m_player->m_movePuyo.getRotateCounter() == 0 && m_player->m_movePuyo.getFlipCounter() == 0 && m_player->getPlayerType() != ONLINE && m_player->m_currentGame->m_settings->recording != RecordState::REPLAYING
 		|| m_player->getPlayerType() == ONLINE && !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'p'
-		|| m_player->getPlayerType() == HUMAN && m_player->m_currentGame->m_settings->recording == RecordState::REPLAYING && m_player->m_messages.front()[0] == 'p') {
+		|| m_player->getPlayerType() == HUMAN && m_player->m_currentGame->m_settings->recording == RecordState::REPLAYING && !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'p') {
 		m_player->m_movePuyo.setVisible(false);
 
 		// Create colored puyo pair on field
@@ -729,16 +732,24 @@ void Field::createPuyo()
 		// Receive
 		if ((m_player->getPlayerType() == ONLINE || m_player->m_currentGame->m_settings->recording == RecordState::REPLAYING)
 			&& !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'p') {
-			int bEq = 0;
-			int marginTime = 0;
-			sscanf(m_player->m_messages.front().c_str(), "p|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i",
-				&color1, &color2, &colorBig,
-				&posX1, &posY1,
-				&posX2, &posY2,
-				&posX3, &posY3,
-				&posX4, &posY4,
-				&m_player->m_scoreVal, &m_player->m_dropBonus,
-				&marginTime, &m_player->m_divider, &bEq);
+			// Field count, number format and colors were checked in Player::addMessage().
+			const std::vector<std::string> f = net::splitFields(m_player->m_messages.front(), '|', 20);
+			color1 = net::clampInt(net::intField(f, 1), 0, net::kMaxPuyoColor);
+			color2 = net::clampInt(net::intField(f, 2), 0, net::kMaxPuyoColor);
+			colorBig = net::clampInt(net::intField(f, 3), 0, net::kMaxPuyoColor);
+			posX1 = net::intField(f, 4);
+			posY1 = net::intField(f, 5);
+			posX2 = net::intField(f, 6);
+			posY2 = net::intField(f, 7);
+			posX3 = net::intField(f, 8);
+			posY3 = net::intField(f, 9);
+			posX4 = net::intField(f, 10);
+			posY4 = net::intField(f, 11);
+			m_player->m_scoreVal = net::intField(f, 12);
+			m_player->m_dropBonus = net::intField(f, 13);
+			const int marginTime = net::intField(f, 14);
+			m_player->m_divider = net::intField(f, 15, 2);
+			const int bEq = net::intField(f, 16);
 
 			// Adjust margin time downwards with 30 second error interval
 			if (m_player->m_marginTimer + 20 * 60 >= marginTime) {

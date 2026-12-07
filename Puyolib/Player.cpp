@@ -1,6 +1,7 @@
 #include "Player.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "Game.h"
+#include "NetMessage.h"
 #include "RNG/PuyoRng.h"
 #include <algorithm>
 #include <cmath>
@@ -1020,8 +1021,11 @@ void Player::chooseColor()
 
 		// Get online message
 		if (m_type == ONLINE && !m_messages.empty() && m_messages.front()[0] == 's') {
-			sscanf(m_messages.front().c_str(), "s|%i", &m_spiceSelect);
-			select = true;
+			int spice = 0;
+			if (net::parseSpiceSelect(m_messages.front(), 's', spice)) {
+				m_spiceSelect = spice;
+				select = true;
+			}
 			m_messages.pop_front();
 		}
 
@@ -1092,7 +1096,10 @@ void Player::chooseColor()
 		}
 		// Get choice from online
 		if (m_type == ONLINE && !m_messages.empty() && m_messages.front()[0] == 'c') {
-			sscanf(m_messages.front().c_str(), "c|%i", &m_spiceSelect);
+			int spice = 0;
+			if (net::parseSpiceSelect(m_messages.front(), 'c', spice)) {
+				m_spiceSelect = spice;
+			}
 			if (m_spiceSelect == 0) {
 				m_colors = 3;
 				m_normalGarbage.cq = 0;
@@ -1245,7 +1252,7 @@ void Player::destroyPuyos()
 			static_cast<float>(prop.gridHeight * (prop.gridY - 3 - (m_rememberMaxY + 3))) * prop.scaleY, m_chain);
 
 		// Play sound
-		m_data->snd.chain[min(m_chain - 1, 6)].play(m_data);
+		m_data->snd.chain[max(0, min(m_chain - 1, 6))].play(m_data);
 	}
 
 	if (m_destroyPuyosTimer == m_chainPopSpeed) {
@@ -2386,12 +2393,18 @@ void Player::processMessage()
 
 void Player::addMessage(std::string mes)
 {
+	// Messages come from other players (through the server) or from replay files.
+	// Drop anything malformed before it reaches the game logic.
+	if (!net::isAcceptablePlayerMessage(mes)) {
+		return;
+	}
+
 	// Add to replay
 	if (m_currentGame->m_settings->recording == RecordState::RECORDING) {
 		MessageEvent me = { m_data->matchTimer, "" };
 		m_recordMessages.push_back(me);
-		if (mes.length() < 64) {
-			strcpy(m_recordMessages.back().message, mes.c_str());
+		if (mes.length() < sizeof(me.message)) {
+			memcpy(m_recordMessages.back().message, mes.c_str(), mes.length() + 1);
 		}
 	}
 
@@ -2408,7 +2421,10 @@ void Player::addMessage(std::string mes)
 		return;
 	}
 
-	// Add message
+	// Add message. A peer that floods us cannot grow the queue without bound.
+	if (m_messages.size() >= net::kMaxQueuedMessages) {
+		return;
+	}
 	m_messages.push_back(mes);
 }
 
@@ -2443,8 +2459,7 @@ void Player::waitGarbage()
 
 	if (m_type == ONLINE && !m_messages.empty() && m_messages.front()[0] == 'g') {
 		// Drop garbage
-		int dropAmount = 0;
-		sscanf(m_messages.front().c_str(), "g|%i", &dropAmount);
+		const int dropAmount = net::intField(net::splitFields(m_messages.front(), '|', 3), 1);
 		m_activeField->dropGarbage(false, dropAmount);
 		receive = true;
 		m_messages.pop_front();
@@ -2481,27 +2496,29 @@ void Player::waitLose()
 
 void Player::getUpdate(std::string str)
 {
-	char fieldstring[500] = {};
-	char feverstring[500] = {};
-
-	// 0[spectate]1[currentphase]2[fieldstringnormal]3[fevermode]4[fieldfever]5[fevercount]
-	// 6[rng seed]7[fever rng called]8[turns]9[colors]
-	// 10[margintimer]11[chain]12[currentFeverChainAmount]13[nGQ]14[fGQ]
-	int ph = -1;
-	int fm = 0;
-	int fc = 0;
-	int rngseed = 0;
-	int rngcalled = 0;
-	int trns = 0;
-	int clrs = 0;
-	int mrgntmr = 0;
-	int chn = 0;
-	int crntfvrchn = 0;
-	int prdctchn = 0;
-	int allclr = 0;
-	int nGQ = 0;
-	int fGQ = 0;
-	sscanf(str.c_str(), "spectate|%i|%s |%i|%s |%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|", &ph, fieldstring, &fm, feverstring, &fc, &rngseed, &rngcalled, &trns, &clrs, &mrgntmr, &chn, &crntfvrchn, &nGQ, &fGQ, &prdctchn, &allclr);
+	// Full state update from a player we are spectating or joining mid-match.
+	// net::parseSpectate() validates the field strings, the phase and every value that
+	// indexes an array or drives a loop.
+	net::SpectateUpdate u;
+	if (!net::parseSpectate(str, u)) {
+		return;
+	}
+	const int ph = u.phase;
+	const int fm = u.feverMode;
+	const int fc = u.feverCount;
+	const int rngseed = u.rngSeed;
+	const int rngcalled = u.rngCalled;
+	const int trns = u.turns;
+	const int clrs = u.colors;
+	const int mrgntmr = u.marginTimer;
+	const int chn = u.chain;
+	const int crntfvrchn = u.currentFeverChain;
+	const int prdctchn = u.predictedChain;
+	const int allclr = u.allClear;
+	const int nGQ = u.normalGQ;
+	const int fGQ = u.feverGQ;
+	const std::string& fieldstring = u.normalField;
+	const std::string& feverstring = u.feverField;
 
 	// Initialize
 	setRandomSeed(rngseed, &m_rngNextList);
