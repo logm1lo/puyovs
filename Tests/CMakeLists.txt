@@ -19,3 +19,10 @@ add_executable(test_formatmessage test_formatmessage.cpp ../Client/formatmessage
 target_link_libraries(test_formatmessage Qt5::Core)
 target_compile_features(test_formatmessage PRIVATE cxx_std_17)
 add_test(NAME formatmessage COMMAND test_formatmessage)
+
+# Only the static helpers are tested; they do not touch Settings.
+add_executable(test_credentialstore test_credentialstore.cpp settings_stub.cpp ../Client/settings.h ../Client/credentialstore.cpp)
+set_target_properties(test_credentialstore PROPERTIES AUTOMOC ON)
+target_link_libraries(test_credentialstore Qt5::Core JsonCpp::JsonCpp)
+target_compile_features(test_credentialstore PRIVATE cxx_std_17)
+add_test(NAME credentialstore COMMAND test_credentialstore)

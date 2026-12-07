@@ -11,6 +11,7 @@ class QListWidgetItem;
 class LanguageManager;
 class Settings;
 class GameManager;
+class CredentialStore;
 
 namespace Ui {
 class MainWindow;
@@ -144,6 +145,8 @@ private:
 	GameManager* gameManager = nullptr;
 	QString motd;
 	bool passEdited = false;
+	CredentialStore* credentials = nullptr;
+	mutable QString passHash; // legacy login hash for the current server and user
 	bool showSettingsDlg = false;
 	bool showSearchDlg = false;
 	SearchDialog* searchDlg = nullptr;

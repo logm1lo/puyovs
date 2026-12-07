@@ -39,6 +39,7 @@ add_executable(PuyoVS WIN32
     playlist.cpp
     musicplayer.cpp
     pvsapplication.cpp
+    credentialstore.cpp
     formatmessage.cpp
     releasecheck.cpp
     chatroomtextedit.cpp
@@ -78,6 +79,7 @@ add_executable(PuyoVS WIN32
     playlist.h
     musicplayer.h
     pvsapplication.h
+    credentialstore.h
     formatmessage.h
     releasecheck.h
     version.h
@@ -135,6 +137,19 @@ target_link_libraries(PuyoVS
     Qt5::OpenGL
     Qt5::Network
 )
+
+# Login hash in the OS keychain (Windows Credential Manager, Secret Service, KWallet).
+option(PVS_USE_KEYCHAIN "Store the login in the system keychain with QtKeychain" ON)
+if(PVS_USE_KEYCHAIN)
+    find_package(Qt5Keychain CONFIG QUIET)
+    if(Qt5Keychain_FOUND)
+        target_link_libraries(PuyoVS ${QTKEYCHAIN_LIBRARIES})
+        target_compile_definitions(PuyoVS PRIVATE PVS_HAVE_KEYCHAIN=1 "QTKEYCHAIN_HEADER=<qt5keychain/keychain.h>")
+        message(STATUS "Login is stored in the system keychain (QtKeychain ${Qt5Keychain_VERSION})")
+    else()
+        message(WARNING "QtKeychain for Qt 5 not found: the login hash stays in Settings.json. Install qtkeychain or set PVS_USE_KEYCHAIN=OFF.")
+    endif()
+endif()
 
 # Try to work around UIC issue on Linux.
 target_include_directories(PuyoVS PRIVATE .)

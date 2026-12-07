@@ -7,6 +7,7 @@
 #include <QTabWidget>
 #include <QTreeWidgetItem>
 
+#include "credentialstore.h"
 #include "formatmessage.h"
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
@@ -113,7 +114,10 @@ MainWindow::MainWindow(QWidget* parent)
 	ui->UsernameLineEdit->setText(settings.string("account", "name", ""));
 	ui->ServerComboBox->addItem(settings.string("account", "server", PUYOVS_DEFAULT_SERVER));
 	ui->ServerComboBox->lineEdit()->setText(settings.string("account", "server", PUYOVS_DEFAULT_SERVER));
-	if (!settings.string("account", "password", "").isEmpty())
+	credentials = new CredentialStore(settings);
+	credentials->migrate();
+	passHash = credentials->load(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text());
+	if (!passHash.isEmpty())
 		ui->PasswordLineEdit->setText("*********");
 	ui->AutoLoginCheckbox->setChecked(settings.boolean("launcher", "autologin", false));
 	passEdited = false;
@@ -149,6 +153,7 @@ MainWindow::~MainWindow()
 	delete gameManager;
 	delete assetManagerTemplate;
 	delete netMan;
+	delete credentials;
 
 	GlobalGLDeInit();
 
@@ -181,20 +186,26 @@ void MainWindow::connectToServer()
 		}
 	}
 
-	if (settings.string("account", "password", "").isEmpty() || passEdited) {
+	const QString server = ui->ServerComboBox->currentText().trimmed();
+	if (server.isEmpty()) {
+		showError("Enter server address");
+		return;
+	}
+
+	// A saved login is only used for the server and user it was saved for.
+	if (!passEdited)
+		passHash = credentials->load(server, reqUsername);
+
+	if (passHash.isEmpty() || passEdited) {
 		// Check password length
 		QString password = ui->PasswordLineEdit->text();
 		if (password.count() < 3) {
 			showError(tr("Password too short.", "Messages:ErrorPassword"));
 			return;
 		}
-		QString passhash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
-		settings.setString("account", "password", passhash);
-	}
-
-	if (ui->ServerComboBox->currentText().isEmpty()) {
-		showError("Enter server address");
-		return;
+		// The legacy protocol wants an unsalted MD5; it cannot be changed without a new server.
+		passHash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
+		credentials->save(server, reqUsername, passHash);
 	}
 
 	if (client->connectToHost(ui->ServerComboBox->currentText())) {
@@ -228,9 +239,9 @@ void MainWindow::closeEvent(QCloseEvent* e)
 	settings.setString("account", "name", ui->UsernameLineEdit->text());
 	settings.setString("account", "server", ui->ServerComboBox->currentText());
 	QString password = ui->PasswordLineEdit->text();
-	if (settings.string("account", "password", "").isEmpty() && !password.isEmpty()) {
-		QString passhash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
-		settings.setString("account", "password", passhash);
+	if (passHash.isEmpty() && !password.isEmpty()) {
+		passHash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
+		credentials->save(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text(), passHash);
 	}
 	settings.setBoolean("launcher", "autologin", ui->AutoLoginCheckbox->isChecked());
 	settings.save();
@@ -423,8 +434,7 @@ NetChannel MainWindow::selectedRankedFeverMatch() const
 
 void MainWindow::logIn() const
 {
-	QString password = pvsApp->settings().string("account", "password", "");
-	client->sendMessageToServer(SUBCHANNEL_SERVERREQ_LOGIN, ui->UsernameLineEdit->text() + "|" + password);
+	client->sendMessageToServer(SUBCHANNEL_SERVERREQ_LOGIN, ui->UsernameLineEdit->text() + "|" + passHash);
 }
 
 void MainWindow::logOut() const
@@ -561,12 +571,14 @@ void MainWindow::loginResponse(uchar subchannel, QString message)
 			else
 				userLevel = 2;
 		} else if (message == "passfail") {
+			// Do not keep a hash the server refused.
+			credentials->forget(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text());
+			passHash.clear();
 			QMessageBox(QMessageBox::Critical, windowTitle(), tr("Password incorrect.", "Messages:ErrorIncorrectPassword"), QMessageBox::Ok, this).exec();
 			logOut();
 		} else if (message == "namefail") {
 			if (QMessageBox(QMessageBox::Question, windowTitle(), tr("Account not found. Register this account?", "Messages:Register"), QMessageBox::Yes | QMessageBox::No, this).exec() == QMessageBox::Yes) {
-				QString password = settings.string("account", "password", "");
-				client->sendMessageToServer(SUBCHANNEL_SERVERREQ_REGISTER, ui->UsernameLineEdit->text() + "|" + password);
+				client->sendMessageToServer(SUBCHANNEL_SERVERREQ_REGISTER, ui->UsernameLineEdit->text() + "|" + passHash);
 			} else {
 				logOut();
 			}
@@ -587,8 +599,7 @@ void MainWindow::loginResponse(uchar subchannel, QString message)
 	{
 		if (message == "ok") {
 			if (QMessageBox(QMessageBox::NoIcon, windowTitle(), tr("Registration success!", "Messages:Registered"), QMessageBox::Ok, this).exec() == QMessageBox::Ok) {
-				QString password = settings.string("account", "password", "");
-				client->sendMessageToServer(SUBCHANNEL_SERVERREQ_LOGIN, ui->UsernameLineEdit->text() + "|" + password);
+				client->sendMessageToServer(SUBCHANNEL_SERVERREQ_LOGIN, ui->UsernameLineEdit->text() + "|" + passHash);
 			}
 		} else if (message == "countfail") {
 			QMessageBox(QMessageBox::Question, windowTitle(), tr("Too many accounts.", "Messages:RegistrationTooMany"), QMessageBox::Ok, this).exec();
@@ -1083,10 +1094,8 @@ int MainWindow::refreshAssetManagerTemplate()
 
 void MainWindow::on_PasswordLineEdit_textEdited(const QString& arg1)
 {
-	Settings& settings = pvsApp->settings();
-	if (!settings.string("account", "password", "").isEmpty()) {
-		settings.setString("account", "password", "");
-	}
+	Q_UNUSED(arg1)
+	passHash.clear();
 	passEdited = true;
 }
 
