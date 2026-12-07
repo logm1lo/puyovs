@@ -7,6 +7,7 @@
 #include <QTabWidget>
 #include <QTreeWidgetItem>
 
+#include "formatmessage.h"
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
 
@@ -986,13 +987,11 @@ void MainWindow::on_ReplaysToolButton_clicked()
 void MainWindow::reviewRulesDialog(ppvs::RuleSetInfo& rs)
 {
 	QString ruleStr;
-	ruleStr = QString::asprintf(tr("Margin Time: %i\nTarget Point: %i\nRequired Chain: %i\n"
+	ruleStr = formatMessage(tr("Margin Time: %i\nTarget Point: %i\nRequired Chain: %i\n"
 								   "Initial Fever Count: %i\nFever Power: %i\nPuyo To Clear: %i\n"
 								   "Quick Drop: %i\nNumber of players: %i\nChoose colors: %i",
-									"Messages:ReviewRules")
-									.toUtf8()
-									.data(),
-		rs.marginTime, rs.targetPoint, rs.requiredChain, rs.initialFeverCount, rs.feverPower, rs.puyoToClear, rs.quickDrop, rs.numPlayers, rs.colors);
+									"Messages:ReviewRules"),
+		{ QString::number(rs.marginTime), QString::number(rs.targetPoint), QString::number(rs.requiredChain), QString::number(rs.initialFeverCount), QString::number(rs.feverPower), QString::number(rs.puyoToClear), QString::number(rs.quickDrop), QString::number(rs.numPlayers), QString::number(rs.colors) });
 	QMessageBox* msgBox = new QMessageBox;
 	msgBox->setText(ruleStr);
 	msgBox->setWindowTitle("Rules");

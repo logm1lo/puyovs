@@ -14,3 +14,8 @@ set_target_properties(test_releasecheck PROPERTIES AUTOMOC ON)
 target_link_libraries(test_releasecheck Qt5::Core Qt5::Network)
 target_compile_features(test_releasecheck PRIVATE cxx_std_17)
 add_test(NAME releasecheck COMMAND test_releasecheck)
+
+add_executable(test_formatmessage test_formatmessage.cpp ../Client/formatmessage.cpp)
+target_link_libraries(test_formatmessage Qt5::Core)
+target_compile_features(test_formatmessage PRIVATE cxx_std_17)
+add_test(NAME formatmessage COMMAND test_formatmessage)

@@ -39,6 +39,7 @@ add_executable(PuyoVS WIN32
     playlist.cpp
     musicplayer.cpp
     pvsapplication.cpp
+    formatmessage.cpp
     releasecheck.cpp
     chatroomtextedit.cpp
     searchdialog.cpp
@@ -77,6 +78,7 @@ add_executable(PuyoVS WIN32
     playlist.h
     musicplayer.h
     pvsapplication.h
+    formatmessage.h
     releasecheck.h
     version.h
     chatroomtextedit.h

@@ -1,3 +1,4 @@
+#include "formatmessage.h"
 #include "gamemanager.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "../Puyolib/Game.h"
@@ -329,7 +330,7 @@ void GameManager::channelJoined(QString channel, NetPeerList peers) const
 				if (game->m_players[j]->m_onlineName.compare("") == 0) {
 					playernum = j + 1;
 					game->m_players[j]->bindPlayer(peer.username.toStdString(), peer.id, true);
-					widget->chatWindow()->statusMessage(QString::asprintf(tr("%s was set to player %i", "Messages:SetPlayer").toUtf8().data(), peer.username.toUtf8().data(), playernum));
+					widget->chatWindow()->statusMessage(formatMessage(tr("%s was set to player %i", "Messages:SetPlayer"), { peer.username, QString::number(playernum) }));
 					break;
 				}
 			}
@@ -384,8 +385,7 @@ void GameManager::peerPartedChannel(QString channel, QString peer) const
 
 	// Player left
 	if (network->getStatus(channel, peer) == 1) {
-		QString langStr = tr("Player %s left.", "Messages:PlayerLeave");
-		widget->chatWindow()->statusMessage(QString::asprintf(langStr.toUtf8().data(), peer.toUtf8().data()));
+		widget->chatWindow()->statusMessage(formatMessage(tr("Player %s left.", "Messages:PlayerLeave"), { peer }));
 
 		// Find the player
 		for (unsigned i = 0; i < game->m_players.size(); i++) {
@@ -399,8 +399,7 @@ void GameManager::peerPartedChannel(QString channel, QString peer) const
 	}
 	// Spectator or pending player left
 	else {
-		QString langStr = tr("%s left.", "Launcher:PlayerLeave");
-		widget->chatWindow()->statusMessage(QString::asprintf(langStr.toUtf8().data(), peer.toUtf8().data()));
+		widget->chatWindow()->statusMessage(formatMessage(tr("%s left.", "Launcher:PlayerLeave"), { peer }));
 	}
 	// Remove from chatwindow
 	widget->chatWindow()->removeUser(peer);
@@ -585,8 +584,7 @@ void GameManager::peerStatusReceived(QString channel, QString peer, uchar status
 		bool found = false;
 		if (status == 2) {
 			// Spectator joined
-			QString langStr = tr("%s joined as spectator.", "Messages:JoinSpectator");
-			widget->chatWindow()->statusMessage(QString::asprintf(langStr.toUtf8().data(), peer.toUtf8().data()));
+			widget->chatWindow()->statusMessage(formatMessage(tr("%s joined as spectator.", "Messages:JoinSpectator"), { peer }));
 		} else {
 			int first = 1;
 			if (game->m_settings->spectating)
@@ -598,8 +596,7 @@ void GameManager::peerStatusReceived(QString channel, QString peer, uchar status
 					found = true;
 					game->m_players[i]->bindPlayer(peer.toStdString(), network->id(channel, peer), false);
 
-					QString langStr = tr("%s was set to player %i", "Messages:SetPlayer");
-					widget->chatWindow()->statusMessage(QString::asprintf(langStr.toUtf8().data(), peer.toUtf8().data(), pln));
+					widget->chatWindow()->statusMessage(formatMessage(tr("%s was set to player %i", "Messages:SetPlayer"), { peer, QString::number(pln) }));
 					break;
 				}
 			}

@@ -1,3 +1,4 @@
+#include "formatmessage.h"
 #include "chatroomform.h"
 #include "../Puyolib/GameSettings.h"
 #include "chatroomtextedit.h"
@@ -166,19 +167,19 @@ void ChatroomForm::updateChallengeDisplay()
 		int numPlayers = challenge.rules.numPlayers;
 		switch (challenge.rules.ruleSetType) {
 		case ppvs::Rules::TSU_ONLINE:
-			challengeRules = QString::asprintf(tr("", custom ? "Messages:RulesTsuCustom" : "Messages:RulesTsuDefault").toUtf8().data(), numPlayers);
+			challengeRules = formatMessage(tr("", custom ? "Messages:RulesTsuCustom" : "Messages:RulesTsuDefault"), { QString::number(numPlayers) });
 			ui->ChallengeIcon->setPixmap(QPixmap(!custom ? "Data/Lobby/tsu.png" : "Data/Lobby/tsu_cust.png"));
 			break;
 		case ppvs::Rules::FEVER_ONLINE:
-			challengeRules = QString::asprintf(tr("", custom ? "Messages:RulesFeverCustom" : "Messages:RulesFeverDefault").toUtf8().data(), numPlayers);
+			challengeRules = formatMessage(tr("", custom ? "Messages:RulesFeverCustom" : "Messages:RulesFeverDefault"), { QString::number(numPlayers) });
 			ui->ChallengeIcon->setPixmap(QPixmap(!custom ? "Data/Lobby/fever.png" : "Data/Lobby/fever_cust.png"));
 			break;
 		case ppvs::Rules::FEVER15_ONLINE:
-			challengeRules = QString::asprintf(tr("", custom ? "Messages:RulesFever15Custom" : "Messages:RulesFever15Default").toUtf8().data(), numPlayers);
+			challengeRules = formatMessage(tr("", custom ? "Messages:RulesFever15Custom" : "Messages:RulesFever15Default"), { QString::number(numPlayers) });
 			ui->ChallengeIcon->setPixmap(QPixmap(!custom ? "Data/Lobby/fever15.png" : "Data/Lobby/fever15_cust.png"));
 			break;
 		case ppvs::Rules::ENDLESSFEVERVS_ONLINE:
-			challengeRules = QString::asprintf(tr("", custom ? "Messages:RulesEndlessFeverCustom" : "Messages:RulesEndlessFeverDefault").toUtf8().data(), numPlayers);
+			challengeRules = formatMessage(tr("", custom ? "Messages:RulesEndlessFeverCustom" : "Messages:RulesEndlessFeverDefault"), { QString::number(numPlayers) });
 			ui->ChallengeIcon->setPixmap(QPixmap(!custom ? "Data/Lobby/endlessfever.png" : "Data/Lobby/endlessfever_cust.png"));
 			break;
 		default:
@@ -193,8 +194,8 @@ void ChatroomForm::updateChallengeDisplay()
 		// Show question.
 		QString challengeQuestion;
 		if (challenge.beingChallenged) {
-			challengeQuestion = QString::asprintf(tr("You've been challenged to a match.\nChallenger: %s\nAccept challenge?", "Messages:GotChallenged").toUtf8().data(),
-				challenge.challenger.toUtf8().data());
+			challengeQuestion = formatMessage(tr("You've been challenged to a match.\nChallenger: %s\nAccept challenge?", "Messages:GotChallenged"),
+				{ challenge.challenger });
 			ui->ChallengeYesButton->setVisible(true);
 			ui->ChallengeNoButton->setVisible(true);
 		} else if (challenge.challenging) {
@@ -205,8 +206,8 @@ void ChatroomForm::updateChallengeDisplay()
 			} else {
 				int n = challenge.challengedList.count();
 				int total = challenge.rules.numPlayers - 1;
-				challengeQuestion = QString::asprintf(tr("You challenged %i out of %i\nYou can challenge more users.\nOr start game now?", "Messages:ChallengeNumber").toUtf8().data(),
-					n, total);
+				challengeQuestion = formatMessage(tr("You challenged %i out of %i\nYou can challenge more users.\nOr start game now?", "Messages:ChallengeNumber"),
+					{ QString::number(n), QString::number(total) });
 				ui->ChallengeYesButton->setVisible(true);
 				ui->ChallengeNoButton->setVisible(false);
 			}
@@ -607,13 +608,11 @@ void ChatroomForm::reviewRulesDialog(ppvs::RuleSetInfo& rs)
 	// MainWindow contains the exact same function
 	// Don't know where I can move this function so both classes can call this
 	QString ruleStr;
-	ruleStr = QString::asprintf(tr("Margin Time: %i\nTarget Point: %i\nRequired Chain: %i\n"
+	ruleStr = formatMessage(tr("Margin Time: %i\nTarget Point: %i\nRequired Chain: %i\n"
 								   "Initial Fever Count: %i\nFever Power: %i\nPuyo To Clear: %i\n"
 								   "Quick Drop: %i\nNumber of players: %i\nChoose colors: %i",
-									"Messages:ReviewRules")
-									.toUtf8()
-									.data(),
-		rs.marginTime, rs.targetPoint, rs.requiredChain, rs.initialFeverCount, rs.feverPower, rs.puyoToClear, rs.quickDrop, rs.numPlayers, rs.colors);
+									"Messages:ReviewRules"),
+		{ QString::number(rs.marginTime), QString::number(rs.targetPoint), QString::number(rs.requiredChain), QString::number(rs.initialFeverCount), QString::number(rs.feverPower), QString::number(rs.puyoToClear), QString::number(rs.quickDrop), QString::number(rs.numPlayers), QString::number(rs.colors) });
 	QMessageBox* msgBox = new QMessageBox(this);
 	msgBox->setTextFormat(Qt::PlainText);
 	msgBox->setText(ruleStr);
