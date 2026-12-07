@@ -307,10 +307,16 @@ void ChatroomForm::peerMessageReceived(uchar subchannel, QString nick, QString m
 {
 	switch (subchannel) {
 	case CHANNEL_CHALLENGE:
+		// Only the player who challenged us may cancel, and only the player we are
+		// challenging may auto-reject.
 		if (msg == "cancel") {
+			if (!challenge.beingChallenged || nick != challenge.challenger)
+				break;
 			challenge = ChallengeState();
 			statusMessage(StatusEvent::MatchCancelEvent);
 		} else if (msg == "autoreject") {
+			if (!challenge.challenging || nick != challenge.challengedUser)
+				break;
 			challenge.challengedUser = QString();
 
 			if (challenge.rules.numPlayers == 2)
