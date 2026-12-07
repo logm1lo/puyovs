@@ -254,10 +254,15 @@ void MainWindow::addMatchRoom(NetChannel channel)
 	item->setData(0, Qt::DisplayRole, channel.name);
 	item->setData(0, kRulesRole, channel.description);
 
+	// Room descriptions are written by whoever created the room: treat them as untrusted.
 	QStringList items = channel.description.split('|');
+	if (items.count() > 64)
+		items = items.mid(0, 64);
 
 	for (int i = 0; i < items.count(); i++) {
 		QStringList subitem = items.at(i).split(':');
+		if (subitem.count() < 2)
+			continue;
 
 		if (subitem[0] == "type") {
 			if (subitem[1] != "friendly")
@@ -680,6 +685,8 @@ void MainWindow::channelDescriptionReceived(NetChannel channel)
 		addMatchRoom(channel);
 	} else if (channel.isChatRoom()) {
 		QList<QListWidgetItem*> list = ui->ChatroomListWidget->findItems(channel.friendlyName(), Qt::MatchExactly);
+		if (list.isEmpty())
+			return;
 
 		list.at(0)->setData(Qt::ToolTipRole, channel.description);
 	} else if (channel.isRankedTsuRoom()) {
@@ -703,7 +710,10 @@ void MainWindow::channelListReceived(NetChannelList chanList)
 
 void MainWindow::kickMessageReceived(QString message)
 {
-	QMessageBox(QMessageBox::Critical, windowTitle(), message, QMessageBox::Ok, this).exec();
+	// Server-supplied text: never render it as rich text.
+	QMessageBox box(QMessageBox::Critical, windowTitle(), message, QMessageBox::Ok, this);
+	box.setTextFormat(Qt::PlainText);
+	box.exec();
 }
 
 void MainWindow::motdMessageReceived(QString message)
@@ -718,6 +728,8 @@ void MainWindow::motdMessageReceived(QString message)
 void MainWindow::playerCountMessageReceived(QString message) const
 {
 	QStringList strings = message.split("|");
+	if (strings.count() < 3)
+		return;
 	ui->RankedTsuGroupBox->setTitle(tr("Ranked Matches: Tsu", "TitleRankedTsu") + " (" + strings[1] + ")");
 	ui->RankedFeverGroupBox->setTitle(tr("Ranked Matches: Fever", "TitleRankedFever") + " (" + strings[2] + ")");
 }
@@ -760,7 +772,10 @@ void MainWindow::on_CreateChatroomButton_clicked()
 
 void MainWindow::showError(QString message)
 {
-	QMessageBox(QMessageBox::Critical, windowTitle(), message, QMessageBox::Ok, this).exec();
+	// Server-supplied text: never render it as rich text.
+	QMessageBox box(QMessageBox::Critical, windowTitle(), message, QMessageBox::Ok, this);
+	box.setTextFormat(Qt::PlainText);
+	box.exec();
 }
 
 void MainWindow::startRankedMatch(bool tsu) const

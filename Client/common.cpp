@@ -1,5 +1,6 @@
 #include "common.h"
 #include "../Puyolib/Game.h"
+#include "../Puyolib/NetMessage.h"
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QKeyEvent>
@@ -99,7 +100,7 @@ void readRulesetString(QString str, ppvs::RuleSetInfo* rs)
 		else if (subitem[0] == "colors")
 			rs->colors = intVal;
 		else if (subitem[0] == "Nplayers")
-			rs->numPlayers = intVal;
+			rs->numPlayers = ppvs::net::clampInt(intVal, 1, ppvs::net::kMaxOnlinePlayers); // from the room description: untrusted
 		else if (subitem[0] == "default")
 			rs->custom = false;
 	}

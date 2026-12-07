@@ -1,6 +1,7 @@
 #include "gamemanager.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "../Puyolib/Game.h"
+#include "../Puyolib/NetMessage.h"
 #include "chatwindow.h"
 #include "common.h"
 #include "gameaudio.h"
@@ -431,17 +432,22 @@ void GameManager::channelMessageReceived(QString channel, uchar subchannel, QStr
 		if (playernum < 0)
 			return;
 
+		int c = 0;
 		if (items.at(0) == "select") {
-			int c = items.at(1).toInt();
+			if (items.size() < 2 || !ppvs::net::parseCharacter(items.at(1).toStdString(), c))
+				return;
 			game->m_charSelectMenu->setCharacter(playernum, c, false);
 			game->m_players[playernum]->setCharacter(static_cast<ppvs::PuyoCharacter>(c), true);
 			game->m_players[playernum]->m_pickingCharacter = true;
 		} else if (items.at(0) == "choice") {
-			int c = items.at(1).toInt();
+			if (items.size() < 2 || !ppvs::net::parseCharacter(items.at(1).toStdString(), c))
+				return;
 			game->m_charSelectMenu->setCharacter(playernum, c, true);
 			game->m_players[playernum]->setCharacter(static_cast<ppvs::PuyoCharacter>(c), true);
 			game->m_players[playernum]->m_pickingCharacter = false;
 		} else if (items.at(0) == "rematch") {
+			if (items.size() < 3)
+				return;
 			if (game->m_settings->spectating == false && game->m_currentGameStatus == GameStatus::WAITING)
 				game->m_currentGameStatus = GameStatus::IDLE;
 			else if (game->m_settings->spectating == true)
@@ -502,13 +508,16 @@ void GameManager::peerChannelMessageReceived(QString channel, uchar subchannel, 
 		return;
 
 	// Character select
+	int c = 0;
 	if (items.at(0) == "choice") {
-		int c = items.at(1).toInt();
+		if (items.size() < 2 || !ppvs::net::parseCharacter(items.at(1).toStdString(), c))
+			return;
 		game->m_charSelectMenu->setCharacter(playernum, c, true);
 		game->m_players[playernum]->setCharacter(static_cast<ppvs::PuyoCharacter>(c), true);
 	} else if (items.at(0) == "update") {
 		// Update character choice
-		int c = items.at(1).toInt();
+		if (items.size() < 5 || !ppvs::net::parseCharacter(items.at(1).toStdString(), c))
+			return;
 		game->m_charSelectMenu->setCharacter(playernum, c, true);
 		game->m_players[playernum]->setCharacter(static_cast<ppvs::PuyoCharacter>(c), true);
 
