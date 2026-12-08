@@ -119,6 +119,19 @@ static void testAcceptable()
 	CHECK(!isAcceptablePlayerMessage(std::string(kMaxMessageLength + 1, 'd')));
 }
 
+static void testPosition()
+{
+	// Positions from 'm', 'q' and 'p' messages were used raw: x * grid width and the q drop loop
+	// (y--) overflowed int with values like these.
+	const std::vector<std::string> f = { "m", "2147483647", "-2147483648", "-10", "5", "zz" };
+	CHECK(positionField(f, 1) == kMaxNetPosition);
+	CHECK(positionField(f, 2) == -kMaxNetPosition);
+	CHECK(positionField(f, 3) == -10); // unused slots in a doublet
+	CHECK(positionField(f, 4) == 5);
+	CHECK(positionField(f, 5) == 0);
+	CHECK(positionField(f, 9) == 0);
+}
+
 static void testCharacter()
 {
 	int c = -1;
@@ -165,6 +178,7 @@ int main()
 	testSpectate();
 	testSpice();
 	testAcceptable();
+	testPosition();
 	testCharacter();
 	testFileComponent();
 	testSanitizeCharacter();

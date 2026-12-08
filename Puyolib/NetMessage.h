@@ -30,6 +30,9 @@ constexpr int kMaxPuyoColor = 4; // colors are 0..4
 constexpr int kMaxGarbageQueue = 100000; // nuisance counts; keeps gq + cq sums far from INT_MAX
 constexpr int kMaxMarginTimer = 60 * 60 * 60; // one hour of frames
 constexpr int kMaxOnlinePlayers = 50; // same limit as the room creation dialog
+// Piece positions from other players. The field is 6 x 15 and unused slots hold -10; the bound
+// only keeps position * grid size and the drop loops far from INT_MIN/INT_MAX.
+constexpr int kMaxNetPosition = 256;
 
 // Splits msg on sep. Returns at most maxFields fields; anything beyond is dropped.
 std::vector<std::string> splitFields(const std::string& msg, char sep = '|', size_t maxFields = kMaxFields);
@@ -44,6 +47,10 @@ int intField(const std::vector<std::string>& fields, size_t index, int fallback 
 
 // Clamps v into [lo, hi].
 constexpr int clampInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+// A piece position: intField() clamped to [-kMaxNetPosition, kMaxNetPosition]. Field accessors
+// check the grid bounds themselves.
+int positionField(const std::vector<std::string>& fields, size_t index);
 
 // True when s only holds field cells ('0' to '6') and is at most maxLen long.
 bool isFieldString(const std::string& s, size_t maxLen = kMaxFieldStringLength);

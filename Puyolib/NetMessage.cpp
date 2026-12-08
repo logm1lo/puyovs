@@ -73,6 +73,11 @@ bool parseInt(const std::string& text, int& out)
 	return true;
 }
 
+int positionField(const std::vector<std::string>& fields, const size_t index)
+{
+	return clampInt(intField(fields, index), -kMaxNetPosition, kMaxNetPosition);
+}
+
 int intField(const std::vector<std::string>& fields, const size_t index, const int fallback)
 {
 	int v = fallback;

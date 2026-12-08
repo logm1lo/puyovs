@@ -1030,12 +1030,13 @@ void MovePuyo::move()
 		&& !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'm') {
 		// 0["m"]1[timestamp]2[posx1]3[posy1]4[posx2]5[posy2]6[posx3]7[posy3]8[posx4]9[posy4]10[bigcolor]
 		// 11[rotation]12[rotecounter]13[fallcounter]14[flipcounter]15[scoreVal]16[turns]17[button down]
-		// Field count and number format were checked in Player::addMessage().
+		// Field count and number format were checked in Player::addMessage(); positions are
+		// clamped here so the sprite math cannot overflow.
 		const std::vector<std::string> f = net::splitFields(m_player->m_messages.front(), '|', 20);
-		const int x1 = net::intField(f, 2), y1 = net::intField(f, 3);
-		const int x2 = net::intField(f, 4), y2 = net::intField(f, 5);
-		const int x3 = net::intField(f, 6), y3 = net::intField(f, 7);
-		const int x4 = net::intField(f, 8), y4 = net::intField(f, 9);
+		const int x1 = net::positionField(f, 2), y1 = net::positionField(f, 3);
+		const int x2 = net::positionField(f, 4), y2 = net::positionField(f, 5);
+		const int x3 = net::positionField(f, 6), y3 = net::positionField(f, 7);
+		const int x4 = net::positionField(f, 8), y4 = net::positionField(f, 9);
 		const int color = net::clampInt(net::intField(f, 10), 0, net::kMaxPuyoColor);
 		const int rotation = net::clampInt(net::intField(f, 11), -3, 3); // local rotation uses %= 4, so -3..3
 		const int rotcounter = net::intField(f, 12);
@@ -1068,10 +1069,11 @@ void MovePuyo::move()
 	if (m_player->m_currentPhase == Phase::MOVE && m_player->getPlayerType() == ONLINE
 		&& !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'q') {
 		FieldProp prop = m_player->m_activeField->getProperties();
-		// Field count and number format were checked in Player::addMessage().
+		// Field count and number format were checked in Player::addMessage(); positions are
+		// clamped here so the sprite math and the drop loop below cannot overflow.
 		const std::vector<std::string> f = net::splitFields(m_player->m_messages.front(), '|', 6);
-		const int x1 = net::intField(f, 1), y1 = net::intField(f, 2);
-		const int x2 = net::intField(f, 3), y2 = net::intField(f, 4);
+		const int x1 = net::positionField(f, 1), y1 = net::positionField(f, 2);
+		const int x2 = net::positionField(f, 3), y2 = net::positionField(f, 4);
 
 		m_pos[0].x = x1;
 		m_pos[0].y = y1;

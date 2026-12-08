@@ -733,18 +733,19 @@ void Field::createPuyo()
 		if ((m_player->getPlayerType() == ONLINE || m_player->m_currentGame->m_settings->recording == RecordState::REPLAYING)
 			&& !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'p') {
 			// Field count, number format and colors were checked in Player::addMessage().
+			// Positions are clamped here; addColorPuyo() checks them against the grid.
 			const std::vector<std::string> f = net::splitFields(m_player->m_messages.front(), '|', 20);
 			color1 = net::clampInt(net::intField(f, 1), 0, net::kMaxPuyoColor);
 			color2 = net::clampInt(net::intField(f, 2), 0, net::kMaxPuyoColor);
 			colorBig = net::clampInt(net::intField(f, 3), 0, net::kMaxPuyoColor);
-			posX1 = net::intField(f, 4);
-			posY1 = net::intField(f, 5);
-			posX2 = net::intField(f, 6);
-			posY2 = net::intField(f, 7);
-			posX3 = net::intField(f, 8);
-			posY3 = net::intField(f, 9);
-			posX4 = net::intField(f, 10);
-			posY4 = net::intField(f, 11);
+			posX1 = net::positionField(f, 4);
+			posY1 = net::positionField(f, 5);
+			posX2 = net::positionField(f, 6);
+			posY2 = net::positionField(f, 7);
+			posX3 = net::positionField(f, 8);
+			posY3 = net::positionField(f, 9);
+			posX4 = net::positionField(f, 10);
+			posY4 = net::positionField(f, 11);
 			m_player->m_scoreVal = net::intField(f, 12);
 			m_player->m_dropBonus = net::intField(f, 13);
 			const int marginTime = net::intField(f, 14);
