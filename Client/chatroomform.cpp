@@ -1,6 +1,7 @@
 #include "formatmessage.h"
 #include "rulesdialog.h"
 #include "chatroomform.h"
+#include "chatlogpath.h"
 #include "../Puyolib/GameSettings.h"
 #include "chatroomtextedit.h"
 #include "common.h"
@@ -10,6 +11,7 @@
 #include "ui_chatroomform.h"
 #include <QCloseEvent>
 #include <QDir>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QTextStream>
 #include <QTime>
@@ -58,12 +60,10 @@ ChatroomForm::~ChatroomForm()
 	// Save chat
 	Settings& settings = pvsApp->settings();
 	if (settings.boolean("launcher", "savechat", false)) {
-		QDir dir;
-		QString path = QCoreApplication::applicationDirPath() + "/User/Logs/" + mProxy->friendlyChannel() + "/";
-		if (dir.mkpath(path)) {
-			QDate now = QDate::currentDate();
-			QFile file(path + now.toString("yyyy-M-d") + ".html");
-			file.open(QIODevice::WriteOnly | QIODevice::Append);
+		const QString path = chatLogFile(QCoreApplication::applicationDirPath() + "/User/Logs",
+			mProxy->friendlyChannel(), QDate::currentDate());
+		QFile file(path);
+		if (QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly | QIODevice::Append)) {
 			QTextStream stream(&file);
 			stream << ui->ChatTextEdit->toPlainText();
 		}

@@ -32,6 +32,11 @@ target_link_libraries(test_playlisturl Qt5::Core)
 target_compile_features(test_playlisturl PRIVATE cxx_std_17)
 add_test(NAME playlisturl COMMAND test_playlisturl)
 
+add_executable(test_chatlogpath test_chatlogpath.cpp ../Client/chatlogpath.cpp)
+target_link_libraries(test_chatlogpath Puyolib::Puyolib Qt5::Core)
+target_compile_features(test_chatlogpath PRIVATE cxx_std_17)
+add_test(NAME chatlogpath COMMAND test_chatlogpath)
+
 add_executable(test_vorbis_comments test_vorbis_comments.cpp)
 target_link_libraries(test_vorbis_comments Audiolib::Audiolib)
 target_compile_features(test_vorbis_comments PRIVATE cxx_std_17)

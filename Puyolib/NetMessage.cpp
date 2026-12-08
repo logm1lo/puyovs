@@ -261,7 +261,7 @@ bool isAcceptablePlayerMessage(const std::string& msg)
 	}
 }
 
-std::string sanitizeFileComponent(const std::string& name)
+std::string sanitizeFileComponent(const std::string& name, const char* fallback)
 {
 	std::string out;
 	for (const char c : name) {
@@ -272,7 +272,7 @@ std::string sanitizeFileComponent(const std::string& name)
 		out += ok ? c : '_';
 	}
 	if (out.empty()) {
-		out = "player";
+		out = fallback;
 	}
 
 	static const char* const kReserved[] = {

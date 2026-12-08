@@ -95,7 +95,8 @@ bool isAcceptablePlayerMessage(const std::string& msg);
 // Turns a name received from the network into something safe to use as one path component:
 // only [A-Za-z0-9_-] survive (everything else becomes '_'), at most 32 characters, never empty,
 // never "." or "..", and Windows device names (CON, NUL, COM1...) get a trailing '_'.
-std::string sanitizeFileComponent(const std::string& name);
+// An empty name gives fallback, which must itself be a safe component.
+std::string sanitizeFileComponent(const std::string& name, const char* fallback = "player");
 
 // Parses a character id received from the network. Returns false when it is not a valid
 // ppvs::PuyoCharacter.

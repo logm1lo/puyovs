@@ -46,6 +46,7 @@ add_executable(PuyoVS WIN32
     jsonsafe.cpp
     releasecheck.cpp
     richtext.cpp
+    chatlogpath.cpp
     chatroomtextedit.cpp
     searchdialog.cpp
     passworddialog.cpp
@@ -90,6 +91,7 @@ add_executable(PuyoVS WIN32
     jsonsafe.h
     releasecheck.h
     richtext.h
+    chatlogpath.h
     version.h
     chatroomtextedit.h
     searchdialog.h
