@@ -22,6 +22,8 @@ SUBMODULES = {
     "ThirdParty/enet/enet": ("enet", "pkg:github/lsalzman/enet", "MIT", "https://github.com/lsalzman/enet"),
     "ThirdParty/glm/glm": ("glm", "pkg:github/g-truc/glm", "MIT", "https://github.com/g-truc/glm"),
     "ThirdParty/jsoncpp/jsoncpp": ("jsoncpp", "pkg:github/open-source-parsers/jsoncpp", "MIT", "https://github.com/open-source-parsers/jsoncpp"),
+    "ThirdParty/ogg/ogg": ("libogg", "pkg:github/xiph/ogg", "BSD-3-Clause", "https://github.com/xiph/ogg"),
+    "ThirdParty/vorbis/vorbis": ("libvorbis", "pkg:github/xiph/vorbis", "BSD-3-Clause", "https://github.com/xiph/vorbis"),
     "ThirdParty/libspng/libspng": ("libspng", "pkg:github/randy408/libspng", "BSD-2-Clause", "https://github.com/randy408/libspng"),
     "ThirdParty/sdl-ttf/sdl-ttf": ("SDL_ttf", "pkg:github/libsdl-org/SDL_ttf", "Zlib", "https://github.com/libsdl-org/SDL_ttf"),
     "ThirdParty/sdl/sdl": ("SDL2", "pkg:github/libsdl-org/SDL", "Zlib", "https://github.com/libsdl-org/SDL"),

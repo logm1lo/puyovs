@@ -89,6 +89,7 @@ include(ThirdParty/sdl/config.cmake)
 include(ThirdParty/sdl-ttf/config.cmake)
 include(ThirdParty/vgmstream/config.cmake)
 include(ThirdParty/enet/config.cmake)
+include(ThirdParty/vorbis/config.cmake)
 
 # Add sub-projects.
 add_subdirectory(Audiolib)
