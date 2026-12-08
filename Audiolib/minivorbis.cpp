@@ -3340,11 +3340,17 @@ static int start_decoder(vorb *f)
             p[j].y = j;
          }
          qsort(p, g->values, sizeof(p[0]), point_compare);
+         // PuyoVS, from stb_vorbis 1.25: the spec forbids repeated X values. With one, two points
+         // share an x, draw_line() and predict_point() divide by zero, and neighbors() finds no
+         // lower neighbour and leaves low unset.
+         for (j=0; j < g->values-1; ++j)
+            if (p[j].x == p[j+1].x)
+               return error(f, VORBIS_invalid_setup);
          for (j=0; j < g->values; ++j)
             g->sorted_order[j] = (uint8) p[j].y;
          // precompute the neighbors
          for (j=2; j < g->values; ++j) {
-            int low,hi;
+            int low = 0,hi = 0;
             neighbors(g->Xlist, j, &low,&hi);
             g->neighbors[j][0] = low;
             g->neighbors[j][1] = hi;

@@ -135,6 +135,15 @@ int main(int argc, char** argv)
 		}
 	}
 	{
+		// A floor1 X value of 0 repeats the implicit first point, which the Vorbis spec forbids.
+		// stb_vorbis then found no lower neighbour for it and stored an uninitialised stack value
+		// in the floor's neighbour table, later used as an index while decoding. It is refused now.
+		alib::Stream s((dataDir + "/floor1_dup_x.ogg").c_str());
+		s.setFormat(2, 44100);
+		CHECK(s.error());
+		CHECK(readFrames(s, 10) == 0);
+	}
+	{
 		// Header sample rate 0x80000000 is refused.
 		alib::Stream s((dataDir + "/rate_int_min.ogg").c_str());
 		CHECK(!s.setFormat(2, 44100));
