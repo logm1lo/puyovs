@@ -16,7 +16,6 @@ add_library(Audiolib STATIC
     samplereader.cpp
     readers/vorbisreader.cpp
     speex/resample.c
-    ringbuffer.cpp
     readers/vgmreader.cpp
     readers/pcmreader.cpp
     tinythread.cpp
@@ -43,7 +42,6 @@ add_library(Audiolib STATIC
     include/alib/resampler.h
     include/alib/mixer.h
     include/alib/buffer.h
-    include/alib/ringbuffer.h
     readers/vgmreader.h
     readers/pcmreader.h
     include/alib/common.h
