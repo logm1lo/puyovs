@@ -181,6 +181,16 @@ Its four notes, traced:
 - A possible null `challenge.game` after `createGame()` is not reachable (network-findings,
   "Needs manual check").
 
+Fourth `/security-review` (fresh session, over everything pushed up to `3cd48d5`) also found
+nothing above the bar. Its notes:
+- vgmstream's dual-file stereo lookup wrote one byte past a 260-byte stack buffer for a
+  259-byte `...left.vag` path (file-parser-findings 17). Fixed in `c74e4b3`, with an ASan test
+  that fails on the old code.
+- Chat logs were saved as `.html` although they hold plain chat text, so player markup rendered
+  in a browser. Now `.txt`, and "save chat" is off by default in both places that read it
+  (`14ebe5a`).
+- The reference server's sender spoofing (network-findings H1) is unchanged and stays open below.
+
 Still open, in order:
 
 1. Replace the 2007 stb_vorbis decoder (`dependencies.md`).

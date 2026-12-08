@@ -194,6 +194,15 @@ Only items at 80% confidence or higher are listed. Severity assumes the user ins
 - Scenario: A character or music pack ships a `.wav` with a chunk size near `INT_MAX`. On a Windows build the end check wraps negative and passes, and the parser keeps reading chunk headers at negative offsets. `riff_size+8` also wraps in 32-bit unsigned arithmetic on every platform for sizes from `0xFFFFFFF8`, which on Linux only skipped the chunk walk.
 - Fix: compare by subtraction on values already known to be in range. Tests in `test_audio_stream` (chunk size `0x7FFFFFF8` in the main walk and in adtl, `riff_size` `0xFFFFFFF8`) pass on the old code on Linux; Windows CI runs them.
 
+### 17. vgmstream dual-file stereo writes one byte past its name buffer
+
+- Location: `ThirdParty/vgmstream/vgmstream/src/vgmstream.c` `try_dual_file_stereo`, the `memmove` that turns `left` into `right` in `char filename2[260]`, and the suffix `memcmp` before it, at `c74e4b3^`
+- CWE: CWE-121 (one NUL byte past a stack buffer), CWE-127 (the compare could read before the buffer)
+- Severity: Medium (stack corruption from a shared file; the byte written is always NUL)
+- Confidence: 95% (reproduced: ASan reports a stack-buffer-overflow in `try_dual_file_stereo`)
+- Scenario: A music pack ships a mono VAGp (`.vag`) or DSP file whose name ends in `left`, at many name lengths so that one of them gives a full path of exactly 259 bytes, which alib accepts. vgmstream rewrites the name to `...right` for the companion file, which needs 261 bytes, and the terminator lands one byte past `filename2`.
+- Fix: skip the rewrite when the longer name does not fit, and compare a suffix only when it fits before the extension. Test: `test_audio_stream` opens a mono VAGp file as `...left.vag` at 258 and 259 bytes; the old code fails under the ASan preset.
+
 ## Needs manual check
 
 - `Puyolib/tinyxmlparser.cpp:539-543`: CVE-2023-34194 aborts only in builds without `NDEBUG`. `PKGBUILD:15` uses `-DCMAKE_BUILD_TYPE='None'`, and a CMake build with no build type also leaves asserts on. Check what the shipped Windows and Flatpak builds use.

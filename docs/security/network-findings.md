@@ -207,11 +207,17 @@ Severity counts (section "Findings"): critical 0, high 1, medium 2, low 4.
     test in `test_richtext` fails on the old code for all four forms.
   - Chat log path, CWE-22. `ChatroomForm`'s destructor wrote `User/Logs/<channel>/<date>.html`
     with the server's channel name as it came, so `../` wrote chat text outside the game folder
-    when "save chat" was on (default off). Fixed in `2c7121f` through `sanitizeFileComponent`.
+    when "save chat" was on. Fixed in `2c7121f` through `sanitizeFileComponent`. "Save chat" was
+    not really off by default: `ChatroomForm` read a missing setting as off, but the Settings
+    dialog showed it ticked, so the first OK in Settings turned it on. Both default to off since
+    `14ebe5a`.
   - `Client/chatroomform.cpp:258-260` shows `challenge.game` right after `createGame()` without
     a null check. Not reachable: `createGame()` always returns a new widget, and the room-full
     `delete widget` (`gamemanager.cpp:314`) runs later from a network status message. The
     `QPointer` from the M1 fix covers the deferred uses, which check it. No change.
+- Resolved 2026-12-08 (fourth `/security-review` note): chat logs held the plain text of the chat
+  but were saved as `.html`, so player-typed markup, `<script>` included, rendered when a log was
+  opened in a browser (CWE-79, low). Saved as `.txt` since `14ebe5a`.
 
 - `Client/gamemanager.cpp:530-532` and `Puyolib/Player.cpp:2496-2560`: `spectate|` is applied at any
   time from any bound player, with no game-state check. It resets RNG, both fields and the phase
