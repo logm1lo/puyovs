@@ -113,9 +113,14 @@ void PVS_Server::disconnect(ENetEvent& event)
 	// Remove from channels
 	std::list<std::string>& cl = currentPVS_Peer->channels;
 	while (!cl.empty()) {
-		currentChannelName = *cl.begin();
-		channelManager.removePeer(*cl.begin(), currentPVS_Peer);
+		// Pass the copy: removePeer() erases this name from cl while comparing against it.
+		currentChannelName = cl.front();
+		channelManager.removePeer(currentChannelName, currentPVS_Peer);
 		removePeerFromChannelMessage(currentChannelName, currentPVS_Peer);
+		// removePeer() returns early for a channel that no longer exists; drop the name here so
+		// the loop always ends.
+		if (!cl.empty() && cl.front() == currentChannelName)
+			cl.pop_front();
 	}
 
 	// Delete PVS_Peer

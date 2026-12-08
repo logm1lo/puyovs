@@ -36,7 +36,7 @@ struct ReplayPlayerData {
 
 struct ReplayData {
 	ReplayHeader header {};
-	ReplayRuleSetHeader rules {}; // ruleSetType and numPlayers validated
+	ReplayRuleSetHeader rules {}; // numPlayers validated; ruleSetType is not (never used as an index)
 	std::vector<ReplayPlayerData> players;
 };
 

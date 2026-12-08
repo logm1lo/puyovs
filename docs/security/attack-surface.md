@@ -132,6 +132,12 @@ where the table says otherwise.
 Ten riskiest locations from section 6: 1 to 8 and 10 are fixed (commits above). 9 (TinyXML) is
 fixed in `d0e543f`.
 
+`/security-review` on 2026-12-08 (fresh session, three passes over `origin/master..hardening/phase1`)
+found nothing above its 80% bar. Its below-bar notes are fixed: saved login hash bound to its
+account (`51eef27`), shared audio device released instead of deleted (`3a43836`), chat room
+tooltips escaped (`11d25c6`), network share paths refused in playlists (`d8a2f9c`), and the
+reference server's channel cleanup on disconnect (this commit).
+
 Still open, in order:
 
 1. Replace the 2007 stb_vorbis decoder (`dependencies.md`).
