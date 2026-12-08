@@ -1,0 +1,232 @@
+// animation.xml / ready.xml from character and background packs (file-parser-findings 5, 6, 8).
+// Each case writes a script into its own folder, loads it with Animation::init() and plays it
+// for 200 frames. The old TinyXML loader crashed, recursed forever or hung on these, or opened
+// files outside the pack.
+//
+// usage: test_animation <Assets dir> [case]   (no case: run all)
+
+#include "check.h"
+#include "stub_frontend.h"
+
+#include "../Puyolib/Animation.h"
+#include "../Puyolib/global.h"
+
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+
+namespace fs = std::filesystem;
+
+static fs::path gRoot;
+static std::string gAssets;
+
+struct Run {
+	StubFrontend front;
+	ppvs::GameData data;
+	ppvs::Animation anim;
+	fs::path folder;
+};
+
+static void writeBytes(const fs::path& p, const std::string& bytes)
+{
+	std::ofstream f(p, std::ios::binary | std::ios::trunc);
+	f.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+}
+
+static void play(Run& r, const std::string& name, const std::string& xml, const std::string& animation = "go")
+{
+	r.folder = gRoot / name / "Animation";
+	fs::create_directories(r.folder);
+	writeBytes(r.folder / "animation.xml", xml);
+	r.data.front = &r.front;
+	r.data.playSounds = true;
+	r.data.windowFocus = true;
+	r.anim.init(&r.data, ppvs::PosVectorFloat(320, 240), 1.f, r.folder.string() + "/", "animation.xml", 120);
+	r.anim.prepareAnimation(animation);
+	for (int i = 0; i < 200; ++i) {
+		r.anim.playAnimation();
+		r.anim.draw();
+	}
+}
+
+// Every path handed to the frontend must stay inside the pack folder.
+static bool allInside(const Run& r)
+{
+	const fs::path base = fs::weakly_canonical(r.folder);
+	for (const std::string& p : r.front.requested) {
+		const fs::path full = fs::weakly_canonical(fs::path(p));
+		auto [b, f] = std::mismatch(base.begin(), base.end(), full.begin(), full.end());
+		if (b != base.end()) {
+			std::fprintf(stderr, "  outside the pack: %s\n", p.c_str());
+			return false;
+		}
+	}
+	return true;
+}
+
+// The old loader asked for each image twice; compare distinct paths.
+static std::size_t distinctRequests(const Run& r)
+{
+	std::set<std::string> u(r.front.requested.begin(), r.front.requested.end());
+	return u.size();
+}
+
+static const char* kHead = "<animations><init>"
+						   "<sprite name=\"a\"><image>a.png</image></sprite>";
+
+static std::map<std::string, std::function<void()>> cases()
+{
+	std::map<std::string, std::function<void()>> c;
+
+	c["comment_in_event"] = [] {
+		Run r;
+		play(r, "comment_in_event", std::string(kHead) + "</init><go><event start=\"0\"><!-- x --><position name=\"a\" x=\"1\" y=\"1\" duration=\"5\"/></event></go></animations>");
+		CHECK(r.front.draws > 0);
+	};
+	c["empty_image"] = [] {
+		Run r;
+		play(r, "empty_image", "<animations><init><sprite name=\"a\"><image/></sprite></init><go/></animations>");
+		CHECK(r.front.requested.empty());
+	};
+	c["unknown_sound"] = [] {
+		Run r;
+		play(r, "unknown_sound", std::string(kHead) + "</init><go><event start=\"0\"><playSound name=\"nope\"/></event></go></animations>");
+		CHECK(r.front.draws > 0);
+	};
+	c["bind_undefined_parent"] = [] {
+		Run r;
+		play(r, "bind_undefined_parent", std::string(kHead) + "<sprite name=\"b\"><image>b.png</image><bind parent=\"ghost\" x=\"0\" y=\"0\"/></sprite></init><go/></animations>");
+		CHECK(r.front.draws > 0);
+	};
+	c["before_undefined"] = [] {
+		Run r;
+		play(r, "before_undefined", std::string(kHead) + "<sprite name=\"b\" before=\"ghost\"><image>b.png</image></sprite></init><go/></animations>");
+		CHECK(r.front.draws > 0);
+	};
+	c["self_bind"] = [] {
+		Run r;
+		play(r, "self_bind", std::string(kHead) + "<sprite name=\"b\"><image>b.png</image><bind parent=\"a\" x=\"1\" y=\"1\"/><bind parent=\"b\" x=\"1\" y=\"1\"/></sprite></init><go/></animations>");
+		CHECK(r.front.draws > 0);
+	};
+	c["bind_cycle"] = [] {
+		Run r;
+		play(r, "bind_cycle", std::string(kHead) + "<sprite name=\"b\"><image>b.png</image><bind parent=\"a\" x=\"1\" y=\"1\"/></sprite>"
+														 "<sprite name=\"a\"><bind parent=\"b\" x=\"1\" y=\"1\"/></sprite></init><go/></animations>");
+		CHECK(r.front.draws > 0);
+	};
+	c["path_traversal"] = [] {
+		Run r;
+		writeBytes(gRoot / "secret.png", "x");
+		play(r, "path_traversal", "<animations><init>"
+								  "<sprite name=\"a\"><image>../../secret.png</image></sprite>"
+								  "<sprite name=\"b\"><image>sub/../../../secret.png</image></sprite>"
+								  "<sprite name=\"c\"><image>/etc/passwd</image></sprite>"
+								  "<sprite name=\"d\"><image>C:\\Windows\\win.ini</image></sprite>"
+								  "<sprite name=\"e\"><image>..\\..\\secret.png</image></sprite>"
+								  "<sound name=\"s\"><file>../../secret.wav</file></sound>"
+								  "<sprite name=\"ok\"><image>ok.png</image></sprite>"
+								  "</init><go/></animations>");
+		CHECK(allInside(r));
+		CHECK(distinctRequests(r) == 1);
+	};
+	c["symlink_out"] = [] {
+		Run r;
+		const fs::path outside = gRoot / "outside";
+		fs::create_directories(outside);
+		writeBytes(outside / "x.png", "x");
+		fs::create_directories(gRoot / "symlink_out" / "Animation");
+		std::error_code ec;
+		fs::create_directory_symlink(outside, gRoot / "symlink_out" / "Animation" / "link", ec);
+		play(r, "symlink_out", "<animations><init><sprite name=\"a\"><image>link/x.png</image></sprite></init><go/></animations>");
+		CHECK(allInside(r));
+	};
+	c["deep_nesting"] = [] {
+		Run r;
+		std::string xml = "<animations><init>";
+		for (int i = 0; i < 200000; ++i)
+			xml += "<a>";
+		play(r, "deep_nesting", xml);
+		CHECK(r.front.requested.empty());
+	};
+	c["utf8_lead_at_end"] = [] {
+		// A UTF-8 document whose text ends in a 3-byte lead (0xEF) plus one byte. TinyXML 2.6.2
+		// read past the end of its buffer here (ASan heap-buffer-overflow in ReadText); the same
+		// input class is behind CVE-2021-42260 (Stamp() loop).
+		Run r;
+		play(r, "utf8_lead_at_end", std::string("<?xml version=\"1.0\" encoding=\"UTF-8\"?><animations>\xEFx"));
+		CHECK(r.front.requested.empty());
+	};
+	c["entities"] = [] {
+		Run r;
+		play(r, "entities", "<?xml version=\"1.0\"?><!DOCTYPE a [<!ENTITY x \"xxxxxxxxxx\"><!ENTITY y \"&x;&x;&x;&x;&x;&x;&x;&x;&x;&x;\">]>"
+							"<animations><init><sprite name=\"&y;\"><image>a.png</image></sprite></init><go/></animations>");
+		CHECK(r.front.requested.empty());
+	};
+	c["bad_numbers"] = [] {
+		Run r;
+		play(r, "bad_numbers", std::string(kHead) + "<path name=\"p\"><node x=\"0\" y=\"0\"/><node x=\"0\" y=\"0\"/></path></init><go>"
+														"<event start=\"-2147483648\"><transparency name=\"a\" duration=\"2147483647\" type=\"exponential\" alpha=\"0\" startVal=\"0\" endVal=\"1\"/></event>"
+														"<event start=\"0\"><scaleX name=\"a\" duration=\"0\" type=\"linear\" startVal=\"1e300\" endVal=\"1e308\"/>"
+														"<move name=\"a\" path=\"p\" duration=\"10\" type=\"linear\" startVal=\"0\" endVal=\"2\"/>"
+														"<color name=\"a\" rgb=\"#zz\" duration=\"10\" type=\"linear\" startVal=\"0\" endVal=\"1\"/>"
+														"<loop t=\"2147483647\"/></event></go></animations>");
+		CHECK(r.front.draws > 0);
+	};
+	c["huge_rect"] = [] {
+		// Found by fuzz_animation_xml: an int clamped to INT_MAX became 2^31 as a float, and
+		// setRect() converted it back to int (undefined behaviour).
+		Run r;
+		play(r, "huge_rect", "<animations><init><sprite name=\"a\"><image>a.png</image>"
+							 "<rect x=\"0\" y=\"-99999999999\" width=\"64\" height=\"999999999999964\"/>"
+							 "<center x=\"99999999999\" y=\"32\"/></sprite></init>"
+							 "<go><event start=\"0\"><rect name=\"a\" x=\"2147483647\" y=\"0\" width=\"1\" height=\"1\"/></event></go></animations>");
+		CHECK(r.front.draws > 0);
+	};
+	c["latin1_comment"] = [] {
+		Run r;
+		play(r, "latin1_comment", std::string(kHead) + "</init><!-- caf\xE9 --><go><event start=\"0\"><position name=\"a\" x=\"1\" y=\"1\"/></event></go></animations>");
+		CHECK(distinctRequests(r) == 1);
+	};
+	c["ready_xml"] = [] {
+		// The shipped Forest ready.xml still loads and plays the same way.
+		std::ifstream in(gAssets + "/User/Backgrounds/Forest/Animation/ready.xml", std::ios::binary);
+		const std::string xml((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		CHECK(!xml.empty());
+		Run r;
+		play(r, "ready_xml", xml, "readygo");
+		CHECK(distinctRequests(r) == 4);
+		CHECK(r.front.draws > 0);
+		long long plays = 0;
+		for (const auto& s : r.front.sounds)
+			plays += s->plays;
+		CHECK(plays == 2);
+	};
+	return c;
+}
+
+int main(int argc, char** argv)
+{
+	if (argc < 2) {
+		std::fprintf(stderr, "usage: %s <Assets dir> [case]\n", argv[0]);
+		return 2;
+	}
+	gAssets = argv[1];
+	gRoot = fs::temp_directory_path() / ("pvs_test_animation_" + std::to_string(std::hash<std::string>()(argc > 2 ? argv[2] : "all")));
+	std::error_code ec;
+	fs::remove_all(gRoot, ec);
+	fs::create_directories(gRoot);
+
+	auto all = cases();
+	for (auto& [name, fn] : all) {
+		if (argc > 2 && name != argv[2])
+			continue;
+		std::fprintf(stderr, "case %s\n", name.c_str());
+		fn();
+	}
+	fs::remove_all(gRoot, ec);
+	TEST_MAIN_END();
+}

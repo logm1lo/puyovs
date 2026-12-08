@@ -5,6 +5,7 @@
 #include "NetMessage.h"
 #include <memory>
 #include <vector>
+#include <cassert>
 #include <cstdio>
 #include <ctime>
 #include <fstream>

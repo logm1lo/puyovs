@@ -1,9 +1,7 @@
 add_library(Puyolib STATIC
     NetMessage.cpp
-    tinyxmlparser.cpp
-    tinyxmlerror.cpp
-    tinyxml.cpp
-    tinystr.cpp
+    AnimationScript.cpp
+    AssetPath.cpp
     Sprite.cpp
     Sound.cpp
     RuleSet/RuleSet.cpp
@@ -39,6 +37,9 @@ add_library(Puyolib STATIC
 
 target_compile_features(Puyolib PUBLIC cxx_std_17)
 
-target_link_libraries(Puyolib ZLIB::ZLIB)
+# QtCore for QXmlStreamReader (animation scripts). TinyXML 2.6.2 was removed: CVE-2021-42260,
+# recursive parser with no depth limit.
+find_package(Qt5 COMPONENTS Core REQUIRED)
+target_link_libraries(Puyolib PUBLIC ZLIB::ZLIB Qt5::Core)
 
 add_library(Puyolib::Puyolib ALIAS Puyolib)

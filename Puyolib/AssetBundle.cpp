@@ -4,6 +4,7 @@
 #include "AssetBundle.h"
 #include "GameSettings.h"
 #include <filesystem>
+#include <cstring>
 #include <regex>
 #include <utility>
 
