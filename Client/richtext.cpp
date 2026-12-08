@@ -24,3 +24,12 @@ QString sanitizeMotd(const QString& html)
 	out.replace(QLatin1Char('\n'), QStringLiteral("<br/>"));
 	return out;
 }
+
+QString plainTextToolTip(const QString& text)
+{
+	if (text.isEmpty())
+		return {};
+	constexpr int kMaxToolTip = 1024;
+	return QStringLiteral("<p style=\"white-space:pre-wrap\">") + text.left(kMaxToolTip).toHtmlEscaped()
+		+ QStringLiteral("</p>");
+}

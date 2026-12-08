@@ -23,5 +23,15 @@ int main(int argc, char** argv)
 	CHECK(quoted.endsWith("</a>&quot;onmouseover=x"));
 	CHECK(sanitizeMotd("<p>line1</p><p>line2</p>").contains("<br/>"));
 	CHECK(sanitizeMotd(QString(100000, 'a')).size() <= 16 * 1024 + 16);
+
+	// Chat room descriptions in tooltips.
+	CHECK(plainTextToolTip("").isEmpty());
+	const QString tip = plainTextToolTip("<img src=x> <a href=\"https://evil.example\">click</a> & more");
+	CHECK(!tip.contains("<img"));
+	CHECK(!tip.contains("<a "));
+	CHECK(tip.contains("&lt;img src=x&gt;"));
+	CHECK(tip.contains("&amp; more"));
+	CHECK(tip.startsWith("<p ") && tip.endsWith("</p>"));
+	CHECK(plainTextToolTip(QString(5000, 'a')).size() < 1100);
 	TEST_MAIN_END();
 }

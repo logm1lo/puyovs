@@ -10,6 +10,7 @@
 #include "credentialstore.h"
 #include "formatmessage.h"
 #include "mainwindow.h"
+#include "richtext.h"
 #include "ui_mainwindow.h"
 
 #include "../Puyolib/GameSettings.h"
@@ -674,7 +675,8 @@ void MainWindow::channelCreated(NetChannel channel)
 		if (ui->ChatroomListWidget->findItems(channel.friendlyName(), Qt::MatchExactly).count() == 0) {
 			QListWidgetItem* item = new QListWidgetItem(channel.friendlyName());
 			ui->ChatroomListWidget->addItem(item);
-			item->setData(Qt::ToolTipRole, channel.description);
+			item->setData(Qt::UserRole, channel.description);
+			item->setData(Qt::ToolTipRole, plainTextToolTip(channel.description));
 		}
 		updateJoinButton();
 	}
@@ -707,7 +709,8 @@ void MainWindow::channelDescriptionReceived(NetChannel channel)
 		if (list.isEmpty())
 			return;
 
-		list.at(0)->setData(Qt::ToolTipRole, channel.description);
+		list.at(0)->setData(Qt::UserRole, channel.description);
+		list.at(0)->setData(Qt::ToolTipRole, plainTextToolTip(channel.description));
 	} else if (channel.isRankedTsuRoom()) {
 		removeRankedTsuMatchRoom(channel);
 	} else if (channel.isRankedFeverRoom()) {
@@ -777,7 +780,7 @@ void MainWindow::on_SettingsToolButton_clicked()
 
 void MainWindow::on_ChatroomListWidget_itemClicked(QListWidgetItem* item) const
 {
-	ui->ChatroomDescriptionLabel->setText(item->data(Qt::ToolTipRole).value<QString>());
+	ui->ChatroomDescriptionLabel->setText(item->data(Qt::UserRole).value<QString>());
 }
 
 void MainWindow::on_CreateChatroomButton_clicked()
