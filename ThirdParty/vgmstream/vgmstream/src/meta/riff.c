@@ -31,9 +31,12 @@ void parse_adtl(off_t adtl_offset, off_t adtl_length, STREAMFILE  *streamFile,
         uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
         off_t chunk_size = read_32bitLE(current_chunk+4,streamFile);
 
-        /* PuyoVS: a negative size made the loop stop advancing */
+        /* PuyoVS: a negative size made the loop stop advancing. The end check is written so it
+         * cannot overflow where off_t is 32 bits (MSVC); the caller keeps adtl_offset+adtl_length
+         * inside the file. */
         if (chunk_size < 0) return;
-        if (current_chunk+8+chunk_size > adtl_offset+adtl_length) return;
+        if (current_chunk > adtl_offset+adtl_length-8
+                || chunk_size > adtl_offset+adtl_length-8-current_chunk) return;
 
         switch(chunk_type) {
             case 0x6c61626c:    /* labl */
@@ -251,7 +254,8 @@ VGMSTREAM * init_vgmstream_riff(STREAMFILE *streamFile) {
     file_size = get_streamfile_size(streamFile);
 
     /* check for tructated RIFF */
-    if (file_size < riff_size+8) goto fail;
+    /* PuyoVS: riff_size+8 wrapped for sizes from 0xFFFFFFF8, so compare without adding */
+    if (file_size < 8 || (uint64_t)riff_size > (uint64_t)(file_size-8)) goto fail;
 
     /* read through chunks to verify format and find metadata */
     {
@@ -261,9 +265,10 @@ VGMSTREAM * init_vgmstream_riff(STREAMFILE *streamFile) {
             uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
             off_t chunk_size = read_32bitLE(current_chunk+4,streamFile);
 
-            /* PuyoVS: 0xFFFFFFF8 (-8) made "current_chunk += 8+chunk_size" add 0 forever */
+            /* PuyoVS: 0xFFFFFFF8 (-8) made "current_chunk += 8+chunk_size" add 0 forever, and
+             * current_chunk+8+chunk_size could overflow where off_t is 32 bits (MSVC) */
             if (chunk_size < 0) goto fail;
-            if (current_chunk+8+chunk_size > file_size) goto fail;
+            if (current_chunk > file_size-8 || chunk_size > file_size-8-current_chunk) goto fail;
 
             switch(chunk_type) {
                 case 0x666d7420:    /* "fmt " */
@@ -549,7 +554,8 @@ VGMSTREAM * init_vgmstream_rifx(STREAMFILE *streamFile) {
     file_size = get_streamfile_size(streamFile);
 
     /* check for tructated RIFF */
-    if (file_size < riff_size+8) goto fail;
+    /* PuyoVS: riff_size+8 wrapped for sizes from 0xFFFFFFF8, so compare without adding */
+    if (file_size < 8 || (uint64_t)riff_size > (uint64_t)(file_size-8)) goto fail;
 
     /* read through chunks to verify format and find metadata */
     {
@@ -559,8 +565,9 @@ VGMSTREAM * init_vgmstream_rifx(STREAMFILE *streamFile) {
             uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
             off_t chunk_size = read_32bitBE(current_chunk+4,streamFile);
 
-            if (chunk_size < 0) goto fail; /* PuyoVS: see init_vgmstream_riff */
-            if (current_chunk+8+chunk_size > file_size) goto fail;
+            /* PuyoVS: see init_vgmstream_riff */
+            if (chunk_size < 0) goto fail;
+            if (current_chunk > file_size-8 || chunk_size > file_size-8-current_chunk) goto fail;
 
             switch(chunk_type) {
                 case 0x666d7420:    /* "fmt " */

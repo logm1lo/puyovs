@@ -227,6 +227,23 @@ int main(int argc, char** argv)
 		put32(list, 1);
 		list += "Ma";
 		CHECK(wavAccepted("riff_short_label", wav(pcm + list + dataChunk(64))));
+
+		// Sizes near the top of the range. Where off_t is 32 bits (MSVC), current_chunk + 8 +
+		// chunk_size wrapped negative and passed the end check; riff_size + 8 wraps in 32-bit
+		// unsigned arithmetic everywhere. On 64-bit Linux these were refused before too.
+		std::string huge = pcm + dataChunk(64) + "junk";
+		put32(huge, 0x7FFFFFF8u);
+		CHECK(!wavAccepted("riff_huge_chunk", wav(huge)));
+		std::string bigRiff = wav(pcm + dataChunk(64));
+		bigRiff.replace(4, 4, "\xF8\xFF\xFF\xFF", 4); // riff_size 0xFFFFFFF8
+		CHECK(!wavAccepted("riff_size_wraps", bigRiff));
+		// Inside adtl the bad chunk only ends the loop-point search; the file still plays.
+		std::string bigLabel = "LIST";
+		put32(bigLabel, 4 + 8);
+		bigLabel += "adtl";
+		bigLabel += "labl";
+		put32(bigLabel, 0x7FFFFFF8u);
+		CHECK(wavAccepted("riff_huge_label", wav(pcm + bigLabel + dataChunk(64))));
 	}
 	TEST_MAIN_END();
 }
