@@ -32,7 +32,7 @@ struct MusicPlayer::Priv : QObject {
 	MusicStreamObserver* stmObserver;
 	alib::Device* device;
 	alib::Stream currentStream;
-	MusicPlayer::LoopMode loopMode;
+	MusicPlayer::LoopMode loopMode = MusicPlayer::LoopMode::NoLoop;
 	int looped;
 
 	Priv(Playlist& p)

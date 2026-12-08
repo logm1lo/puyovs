@@ -20,7 +20,6 @@ class MusicPlayer : public QObject {
 public:
 	enum class LoopMode {
 		NoLoop,
-		LoopAtLeastOnce,
 		LoopSingle,
 		LoopAll,
 	};
