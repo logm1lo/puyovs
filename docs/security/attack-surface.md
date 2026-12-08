@@ -191,6 +191,10 @@ nothing above the bar. Its notes:
   (`14ebe5a`).
 - The reference server's sender spoofing (network-findings H1) is unchanged and stays open below.
 
+Fifth `/security-review` (fresh session, over everything up to `0001307`) found nothing above the
+bar. Its two low notes are fixed: the keychain build no longer migrates a login hash whose
+account is unknown (`31e4fd7`), and the release link may not contain dot segments (`5128c75`).
+
 Still open, in order:
 
 1. Replace the 2007 stb_vorbis decoder (`dependencies.md`).

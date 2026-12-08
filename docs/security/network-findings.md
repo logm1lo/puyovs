@@ -218,6 +218,14 @@ Severity counts (section "Findings"): critical 0, high 1, medium 2, low 4.
 - Resolved 2026-12-08 (fourth `/security-review` note): chat logs held the plain text of the chat
   but were saved as `.html`, so player-typed markup, `<script>` included, rendered when a log was
   opened in a browser (CWE-79, low). Saved as `.txt` since `14ebe5a`.
+- Resolved 2026-12-08 (fifth `/security-review` notes, both low):
+  - The keychain build migrated an old Settings.json login hash under account/server and
+    account/name, which follow the login boxes and can name another server than the one the hash
+    was saved for (CWE-522). Since `31e4fd7` both builds use only the recorded `password_for`
+    account and drop the hash otherwise.
+  - The release check accepted `/<repo>/releases/../../other/repo` as a release page of our repo;
+    a browser opens it as the other repo (CWE-601, needs a bad response from GitHub's API).
+    Dot segments and backslashes in the decoded path are refused since `5128c75`.
 
 - `Client/gamemanager.cpp:530-532` and `Puyolib/Player.cpp:2496-2560`: `spectate|` is applied at any
   time from any bound player, with no game-state check. It resets RNG, both fields and the phase
