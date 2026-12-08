@@ -58,11 +58,8 @@ struct SoftwareMixer::Priv {
 		if (c > 0)
 			channels = c;
 
-		// Truncate the overbuffers, if any exist, since they are now invalid.
-		for (auto& e : streams) {
-			// Something was probably meant to be done here...
-			// but what?!
-		}
+		// The original code had an empty loop over the streams here, meant to truncate their
+		// overbuffers after a format change. It never did anything; nothing is done here.
 
 		frameSize = sampleSize * channels;
 		maxFrames = scratchBufferLen / frameSize;

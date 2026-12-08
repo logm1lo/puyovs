@@ -46,6 +46,8 @@ public:
 	Stream(const char* filename);
 
 	Stream(const Stream&);
+	// Streams share their state (shared_ptr), so assignment shares it too.
+	Stream& operator=(const Stream&) = default;
 	~Stream();
 
 	/**
