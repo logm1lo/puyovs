@@ -69,3 +69,8 @@ target_link_libraries(test_animation Puyolib::Puyolib)
 target_compile_features(test_animation PRIVATE cxx_std_17)
 add_test(NAME animation COMMAND test_animation ${PROJECT_SOURCE_DIR}/Assets)
 set_tests_properties(animation PROPERTIES TIMEOUT 60)
+
+add_executable(test_replay test_replay.cpp)
+target_link_libraries(test_replay Puyolib::Puyolib)
+target_compile_features(test_replay PRIVATE cxx_std_17)
+add_test(NAME replay COMMAND test_replay)

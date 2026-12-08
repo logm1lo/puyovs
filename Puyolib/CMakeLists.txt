@@ -2,6 +2,7 @@ add_library(Puyolib STATIC
     NetMessage.cpp
     AnimationScript.cpp
     AssetPath.cpp
+    ReplayFile.cpp
     Sprite.cpp
     Sound.cpp
     RuleSet/RuleSet.cpp
