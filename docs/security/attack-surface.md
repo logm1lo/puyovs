@@ -110,27 +110,27 @@ where the table says otherwise.
 
 | Entry | Status | Commits |
 |---|---|---|
-| N1 ENet packets | Fixed: string over-read, fall-throughs, null peers; ENet updated to upstream master, 1 MiB packet and 4 MiB waiting-data limits. Fuzzed (`fuzz_packet`) | `bf18ff2`, `53dd135`, `fed5cc9` |
-| N2 Server messages | Fixed: token counts checked before indexing | `a041bc8` |
-| N3 Game messages from players | Fixed: bounds-checked parser (`NetMessage`), every index clamped. Fuzzed (`fuzz_message`) | `25c9a52`, `209d55f`, `53dd135` |
-| N4 Room descriptions | Fixed: indexing checked, player count clamped, plain text. Rule values that are multiplied later are clamped | `a041bc8`, `6192e42`, `6f0194e` |
-| N5 Chat, names, room names | Fixed: plain text everywhere, challenge link escaped, challenge cancel and auto-reject accepted only from the right peer | `236982e`, `6192e42`, `6314158` |
-| N6 MOTD, kick text | Fixed: MOTD sanitized to plain text with https links only | `236982e`, `6192e42` |
-| N7 Server list | Fixed: HTTPS only, size capped, line format checked | `5d12330` |
-| N8 Updater | Removed. Notify-only GitHub release check instead. Fuzzed (`fuzz_release_json`) | `5d12330`, `0166946`, `ab5ae44` |
-| N9 Playlist URLs | Fixed: local files only, 1 MiB playlist cap | `635a7a6` |
-| F1 Replays | Fixed: heap overflow, sizes, names; parsing split into `ReplayFile.cpp` and validated before anything is applied; 64 MiB total decompressed budget. Fuzzed (`fuzz_replay`) | `f372c3a`, `6f0194e` |
-| F2 animation.xml | Fixed: TinyXML removed; `QXmlStreamReader` loader with size, depth, element and text limits, no DTDs; null, unknown-name and bind-cycle crashes fixed. Fuzzed (`fuzz_animation_xml`) | `afce01a` |
-| F3 Image and sound names in animation.xml | Fixed: relative names only, no `..`, drive letters, colons or control characters; symlinks resolved and kept inside the pack folder | `afce01a` |
+| N1 ENet packets | Fixed: string over-read, fall-throughs, null peers; ENet updated to upstream master, 1 MiB packet and 4 MiB waiting-data limits. Fuzzed (`fuzz_packet`) | `066a224`, `8840592`, `897824d` |
+| N2 Server messages | Fixed: token counts checked before indexing | `120381d` |
+| N3 Game messages from players | Fixed: bounds-checked parser (`NetMessage`), every index clamped. Fuzzed (`fuzz_message`) | `0b79c47`, `ffbad73`, `8840592` |
+| N4 Room descriptions | Fixed: indexing checked, player count clamped, plain text. Rule values that are multiplied later are clamped | `120381d`, `f20b6bc`, `649fc1e` |
+| N5 Chat, names, room names | Fixed: plain text everywhere, challenge link escaped, challenge cancel and auto-reject accepted only from the right peer | `68ef9c4`, `f20b6bc`, `dfa8443` |
+| N6 MOTD, kick text | Fixed: MOTD sanitized to plain text with https links only | `68ef9c4`, `f20b6bc` |
+| N7 Server list | Fixed: HTTPS only, size capped, line format checked | `6a934e2` |
+| N8 Updater | Removed. Notify-only GitHub release check instead. Fuzzed (`fuzz_release_json`) | `6a934e2`, `9fec778`, `50869cf` |
+| N9 Playlist URLs | Fixed: local files only, 1 MiB playlist cap | `30ce963` |
+| F1 Replays | Fixed: heap overflow, sizes, names; parsing split into `ReplayFile.cpp` and validated before anything is applied; 64 MiB total decompressed budget. Fuzzed (`fuzz_replay`) | `4083283`, `649fc1e` |
+| F2 animation.xml | Fixed: TinyXML removed; `QXmlStreamReader` loader with size, depth, element and text limits, no DTDs; null, unknown-name and bind-cycle crashes fixed. Fuzzed (`fuzz_animation_xml`) | `d0e543f` |
+| F3 Image and sound names in animation.xml | Fixed: relative names only, no `..`, drive letters, colons or control characters; symlinks resolved and kept inside the pack folder | `d0e543f` |
 | F4 Images | Open: no dimension or size cap on `QImage` (file-parser-findings 10). Planned with the Qt 6 port (`QImageReader::setAllocationLimit`) | |
-| F5 Music and sounds | Partly fixed: Vorbis comment overflow, loop recursion, sample rate overflow, stop() race, companion files; vgmstream limited to six formats and its RIFF parser fixed. Open: stb_vorbis is from 2007 (see `dependencies.md`) | `c01d33c`, `110bbf2`, `52b0c1f` |
-| F6 Language JSON | Fixed: no printf formats from translations; parsing limited and exception-free | `af006e4`, `2c3d9c2` |
-| F7 Settings.json | Fixed: exception-free, wrong types fall back to defaults, character ids clamped, folder names must be single plain names | `2c3d9c2`, `3579e1f`, `12d046d` |
-| F8 Updater databases | Removed with the updater | `5d12330` |
-| E1 Command line | `--remove-cruft` removed with the updater | `5d12330` |
+| F5 Music and sounds | Partly fixed: Vorbis comment overflow, loop recursion, sample rate overflow, stop() race, companion files; vgmstream limited to six formats and its RIFF parser fixed. Open: stb_vorbis is from 2007 (see `dependencies.md`) | `8fa991b`, `81b4421`, `393c8bf` |
+| F6 Language JSON | Fixed: no printf formats from translations; parsing limited and exception-free | `cacdcd6`, `b181778` |
+| F7 Settings.json | Fixed: exception-free, wrong types fall back to defaults, character ids clamped, folder names must be single plain names | `b181778`, `368a928`, `7fe22d4` |
+| F8 Updater databases | Removed with the updater | `6a934e2` |
+| E1 Command line | `--remove-cruft` removed with the updater | `6a934e2` |
 
 Ten riskiest locations from section 6: 1 to 8 and 10 are fixed (commits above). 9 (TinyXML) is
-fixed in `afce01a`.
+fixed in `d0e543f`.
 
 Still open, in order:
 

@@ -1,7 +1,7 @@
-# Network parsing audit: PuyoVS client snapshot f372c3a
+# Network parsing audit: PuyoVS client snapshot 4083283
 
-Scope: fixes in 25c9a52..f372c3a (Part A) and the remaining network-facing code in `PVS_ENet/`,
-`ThirdParty/enet/`, `Client/` and `Puyolib/` (Part B). Line numbers refer to f372c3a.
+Scope: fixes in 0b79c47..4083283 (Part A) and the remaining network-facing code in `PVS_ENet/`,
+`ThirdParty/enet/`, `Client/` and `Puyolib/` (Part B). Line numbers refer to 4083283.
 
 How this was checked: source reading with data flow traced from `PVS_Client::receive()` through
 `NetClient` signals to the Qt/Puyolib handlers. I also built `Tests/test_netmessage.cpp` and

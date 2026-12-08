@@ -1,18 +1,18 @@
 # Memory, lifetime and threading review
 
-Snapshot: `review2` at commit 0166946. Scope: `Puyolib/`, `Client/`, `Inputlib/`, `Audiolib/` (our glue only: `audiolib.cpp`, `buffer.cpp`, `mixer.cpp`, `stream.cpp`, `resampler.cpp`, `readers/*`; not `minimp3`, `minivorbis`, `speex`, `tinythread`, `fast_mutex`), `PVS_ENet/`. Excluded: `ThirdParty/`, `Puyolib/tinyxml*`, `Puyolib/tinystr*`, `Inputlib/dxsdk/`, `Client/glext.h`.
+Snapshot: `review2` at commit 9fec778. Scope: `Puyolib/`, `Client/`, `Inputlib/`, `Audiolib/` (our glue only: `audiolib.cpp`, `buffer.cpp`, `mixer.cpp`, `stream.cpp`, `resampler.cpp`, `readers/*`; not `minimp3`, `minivorbis`, `speex`, `tinythread`, `fast_mutex`), `PVS_ENet/`. Excluded: `ThirdParty/`, `Puyolib/tinyxml*`, `Puyolib/tinystr*`, `Inputlib/dxsdk/`, `Client/glext.h`.
 
 Network message parsing (`NetMessage.cpp`, `PVS_Packet.cpp` readers, `mainwindow.cpp` / `gamemanager.cpp` split handlers) and file loaders (replay, `animation.xml`, decoders) were not re-audited. A few findings below sit next to those paths; each one says where it overlaps.
 
-Line numbers are for commit 0166946.
+Line numbers are for commit 9fec778.
 
 Counts: 0 critical, 0 high, 6 medium, 8 low. Remote: 6. Local only: 8.
 
 
 ## Status on 2026-12-08
 
-Fixed: R1 (`6314158`), R2, R3, R4, L3 (`110bbf2`), R6 and L5 (`2c3d9c2`), L1 (`3579e1f`). The
-stream leaks in L6 that come from reader ownership are fixed in `52b0c1f`. Open: R5, L2, L4, the
+Fixed: R1 (`dfa8443`), R2, R3, R4, L3 (`81b4421`), R6 and L5 (`b181778`), L1 (`368a928`). The
+stream leaks in L6 that come from reader ownership are fixed in `393c8bf`. Open: R5, L2, L4, the
 rest of L6, L7, L8.
 
 ## Findings (remote)
