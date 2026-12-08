@@ -36,7 +36,7 @@ SettingsDialog::SettingsDialog(LanguageManager* lm, ppvs::AssetManager* am, QWid
 	oldLanguage = lm->currentLanguageIndex();
 	connect(languageManager, &LanguageManager::languagesModified, this, &SettingsDialog::languagesModified);
 	foreach (QComboBox* combobox, characterComboBoxList)
-		connect(combobox, QOverload<const QString&>::of(&QComboBox::currentIndexChanged),
+		connect(combobox, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, &SettingsDialog::characterSlotIndexChanged);
 	translateDefaultCharacters();
 
@@ -276,7 +276,7 @@ void SettingsDialog::on_DefaultRulesCheckbox_clicked() const
 	updateEnabled(Rule(ui->BaseRulesComboBox->currentIndex()));
 }
 
-void SettingsDialog::characterSlotIndexChanged(const QString&) const
+void SettingsDialog::characterSlotIndexChanged(int) const
 {
 	QComboBox* comboBox = qobject_cast<QComboBox*>(sender());
 	QString senderName = comboBox->objectName();

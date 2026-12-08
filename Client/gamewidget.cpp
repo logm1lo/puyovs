@@ -202,6 +202,8 @@ bool GameWidget::event(QEvent* event)
 				mGame->setWindowFocus(false);
 		}
 		break;
+	default:
+		break;
 	}
 
 	return QMainWindow::event(event);
