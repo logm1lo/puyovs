@@ -5,6 +5,7 @@
 #include "Player.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 using namespace std;
 
@@ -440,7 +441,7 @@ void MovePuyo::setSpriteY()
 				// Send
 				// q|posx1|posy1|posx2|posy2
 				char str[100];
-				sprintf(str, "q|%i|%i|%i|%i",
+				std::snprintf(str, sizeof str, "q|%i|%i|%i|%i",
 					m_pos[0].x, m_pos[0].y,
 					m_pos[1].x, m_pos[1].y);
 				m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
@@ -1129,8 +1130,9 @@ void MovePuyo::move()
 	// Send on keypress
 	if (m_player->m_currentPhase == Phase::MOVE && m_player->m_currentGame->m_connected
 		&& m_player->getPlayerType() == HUMAN && m_player->m_currentGame->m_players.size() <= 10) {
-		char str[100];
-		sprintf(str, "m|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i",
+		// 17 ints: up to 11 characters each plus separators, more than 100 in the worst case.
+		char str[256];
+		std::snprintf(str, sizeof str, "m|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i",
 			m_data->matchTimer,
 			m_pos[0].x, m_pos[0].y,
 			m_pos[1].x, m_pos[1].y,

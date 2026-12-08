@@ -1,6 +1,8 @@
 #include "PVS_Server.h"
 #include "PVS_Limits.h"
 
+#include <cstdio>
+
 #define ERROR_PACKET 1
 #define ERROR_OTHER 2
 
@@ -24,10 +26,10 @@ void PVS_Server::checkEvent()
 			if (receive(event) == 0)
 				onReceive();
 			else if (receive(event) == ERROR_PACKET) {
-				sprintf(currentErrorString, "Error at reading or writing packet.");
+				std::snprintf(currentErrorString, sizeof currentErrorString, "Error at reading or writing packet.");
 				onError();
 			} else if (receive(event) == ERROR_OTHER) {
-				sprintf(currentErrorString, "Bad or strange request from peer.");
+				std::snprintf(currentErrorString, sizeof currentErrorString, "Bad or strange request from peer.");
 				onError();
 			}
 			enet_packet_destroy(event.packet);
@@ -704,7 +706,7 @@ PVS_Peer* PVS_Server::getPVS_PeerFromID(unsigned int id)
 {
 	ENetPeer* p = getPeerFromID(id);
 	if (p == nullptr) {
-		sprintf(currentErrorString, "Could not find peer %i", id);
+		std::snprintf(currentErrorString, sizeof currentErrorString, "Could not find peer %i", id);
 		onError();
 		return nullptr;
 	}

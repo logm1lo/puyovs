@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <utility>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 
 using namespace std;
 
@@ -709,7 +711,7 @@ void Field::createPuyo()
 		// 12[score val]13[drop bonus]14[margin time]15[divider]16[bonus EQ]
 		if (m_player->m_currentGame->m_connected && m_player->getPlayerType() == HUMAN) {
 			char str[200];
-			sprintf(str, "p|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i",
+			std::snprintf(str, sizeof str, "p|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i",
 				color1, color2, colorBig,
 				posX1, posY1,
 				posX2, posY2,
@@ -724,8 +726,8 @@ void Field::createPuyo()
 				const MessageEvent me = { m_data->matchTimer, "" };
 				const std::string mes = str;
 				m_player->m_recordMessages.push_back(me);
-				if (mes.length() < 64) {
-					strcpy(m_player->m_recordMessages.back().message, mes.c_str());
+				if (mes.length() < sizeof(me.message)) {
+					memcpy(m_player->m_recordMessages.back().message, mes.c_str(), mes.length() + 1);
 				}
 			}
 		}
@@ -1518,7 +1520,7 @@ void Field::dropGarbage(const bool automatic, const int dropAmount)
 		// 0[g]1[garbage dropped]
 		if (m_player->m_currentGame->m_connected && m_player->getPlayerType() == HUMAN) {
 			char str[100];
-			sprintf(str, "g|%i", m_player->m_garbageDropped);
+			std::snprintf(str, sizeof str, "g|%i", m_player->m_garbageDropped);
 			m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
 		}
 	}

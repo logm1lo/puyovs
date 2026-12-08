@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <zlib.h>
@@ -1002,7 +1003,7 @@ void Game::sendDescription() const
 			str += ruleString;
 
 			char other[1000];
-			sprintf(other, "|marginTime:%i|targetPoint:%i|requiredChain:%i|initialFeverCount:%i|feverPower:%i|puyoToClear:%i|quickDrop:%i|Nplayers:%i|colors:%i", rs->marginTime, rs->targetPoint, rs->requiredChain, rs->initialFeverCount, rs->feverPower, rs->puyoToClear, (int)rs->quickDrop, rs->numPlayers, rs->colors);
+			std::snprintf(other, sizeof other, "|marginTime:%i|targetPoint:%i|requiredChain:%i|initialFeverCount:%i|feverPower:%i|puyoToClear:%i|quickDrop:%i|Nplayers:%i|colors:%i", rs->marginTime, rs->targetPoint, rs->requiredChain, rs->initialFeverCount, rs->feverPower, rs->puyoToClear, (int)rs->quickDrop, rs->numPlayers, rs->colors);
 			str += other;
 			str += "|current:" + toString(countBoundPlayers());
 			if (rs->custom)
@@ -1172,8 +1173,8 @@ void Game::saveReplay() const
 		};
 
 		// Copy name
-		std::string name = player->m_previousName.substr(0, 31);
-		strcpy(rph.name, name.c_str());
+		const std::string name = player->m_previousName.substr(0, sizeof(rph.name) - 1);
+		memcpy(rph.name, name.c_str(), name.size() + 1);
 
 		// Compress move vector
 		int movLength = static_cast<int>(player->m_controls.m_recordEvents.size() * sizeof(ControllerEvent));
