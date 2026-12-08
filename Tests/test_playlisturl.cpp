@@ -21,7 +21,17 @@ int main()
 	CHECK(!playlistEntryUrl("/music/", "https://example.com/a.ogg").isValid());
 	CHECK(!playlistEntryUrl("/music/", "ftp://example.com/a.ogg").isValid());
 	CHECK(!playlistEntryUrl("/music/", "smb://server/share/a.ogg").isValid());
-	CHECK(!playlistEntryUrl("/music/", "file://server/share/a.ogg").isValid() || playlistEntryUrl("/music/", "file://server/share/a.ogg").isLocalFile());
+	CHECK(playlistEntryUrl("/music/", "file://localhost/other/a.ogg").toLocalFile() == "/other/a.ogg");
+
+	// Network shares: on Windows these send the user's NTLM hash to the host.
+	CHECK(!playlistEntryUrl("/music/", "file://server/share/a.ogg").isValid());
+	CHECK(!playlistEntryUrl("/music/", "FILE://server/share/a.ogg").isValid());
+	CHECK(!playlistEntryUrl("/music/", "file:////server/share/a.ogg").isValid());
+	CHECK(!playlistEntryUrl("/music/", "\\\\server\\share\\a.ogg").isValid());
+	CHECK(!playlistEntryUrl("/music/", "//server/share/a.ogg").isValid());
+	CHECK(!playlistEntryUrl("/music/", "/\\server\\share\\a.ogg").isValid());
+	CHECK(!playlistEntryUrl("/music/", "\\\\?\\UNC\\server\\share\\a.ogg").isValid());
+	CHECK(!playlistEntryUrl("C:/music/", "\\\\server\\share\\a.ogg").isValid());
 	CHECK(!playlistEntryUrl("https://example.com/", "a.ogg").isValid());
 
 	// Playlist files: size cap, missing files.
