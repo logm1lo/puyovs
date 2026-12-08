@@ -23,8 +23,8 @@ using ppvs::DebugMessageType;
 Game* activeGame = nullptr;
 
 Game::Game(GameSettings* gs, DebugLog* dbg)
-	: m_settings(gs)
-	, m_debug(dbg)
+	: m_debug(dbg)
+	, m_settings(gs)
 {
 	initGlobal();
 
@@ -792,15 +792,9 @@ void Game::loop()
 	debugSprite.setImage(m_data->imgNextPuyoBackgroundL);
 
 	// Frame limiter variables
-	double t = 0.0;
 	const double dt = 1.0 / 60.0;
 	double accumulator = 0.0;
 	uint64_t startTime = timeGetTime();
-
-	// FPS counter
-	double second = 0;
-	int fps = 0;
-	int fpsCounter = 0;
 
 	// Main loop
 	while (m_runGame) {
@@ -810,14 +804,6 @@ void Game::loop()
 		startTime = endTime;
 		accumulator += deltaTime;
 
-		// FPS counter (screen refresh rate)
-		second += deltaTime;
-		if (second > 1) {
-			fps = 0;
-			fpsCounter = 0;
-			second = 0;
-		}
-
 		// Main gameplay loop
 		while (accumulator >= dt) {
 			// Inner game loop
@@ -825,16 +811,10 @@ void Game::loop()
 
 			// End of loop
 			// Update framelimiter variables
-			t += dt;
 			accumulator -= dt;
-			// FPS
-			fpsCounter++;
 
 			// Draw frame in the last loop
 			if (accumulator < dt) {
-				// Screen refresh rate
-				fps++;
-
 				// Innner loop render
 				renderGame();
 
@@ -1378,7 +1358,7 @@ void Game::previousReplay()
 
 void Game::rankedMatch()
 {
-	if (m_currentGameStatus != GameStatus::IDLE && m_currentGameStatus != GameStatus::WAITING || !m_settings->rankedMatch) {
+	if ((m_currentGameStatus != GameStatus::IDLE && m_currentGameStatus != GameStatus::WAITING) || !m_settings->rankedMatch) {
 		return;
 	}
 

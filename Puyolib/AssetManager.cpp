@@ -47,7 +47,7 @@ void AssetManager::activate(ppvs::Frontend* fe, ppvs::DebugLog* debug)
 	}
 }
 
-bool AssetManager::loadBundle(AssetBundle* bundle, int priority)
+bool AssetManager::loadBundle(AssetBundle* bundle, [[maybe_unused]] int priority)
 {
 	bundle->init(m_front);
 	bundle->reload();

@@ -673,9 +673,9 @@ void Field::createPuyo()
 	}
 
 	// Only create puyo after rotation has really finished
-	if (m_player->m_movePuyo.getRotateCounter() == 0 && m_player->m_movePuyo.getFlipCounter() == 0 && m_player->getPlayerType() != ONLINE && m_player->m_currentGame->m_settings->recording != RecordState::REPLAYING
-		|| m_player->getPlayerType() == ONLINE && !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'p'
-		|| m_player->getPlayerType() == HUMAN && m_player->m_currentGame->m_settings->recording == RecordState::REPLAYING && !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'p') {
+	if ((m_player->m_movePuyo.getRotateCounter() == 0 && m_player->m_movePuyo.getFlipCounter() == 0 && m_player->getPlayerType() != ONLINE && m_player->m_currentGame->m_settings->recording != RecordState::REPLAYING)
+		|| (m_player->getPlayerType() == ONLINE && !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'p')
+		|| (m_player->getPlayerType() == HUMAN && m_player->m_currentGame->m_settings->recording == RecordState::REPLAYING && !m_player->m_messages.empty() && m_player->m_messages.front()[0] == 'p')) {
 		m_player->m_movePuyo.setVisible(false);
 
 		// Create colored puyo pair on field
@@ -1464,9 +1464,9 @@ void Field::dropGarbage(const bool automatic, const int dropAmount)
 	bool dropped = false;
 
 	if (const int dropN = automatic ? m_player->m_activeGarbage->gq : dropAmount;
-		dropN > 0 && !m_player->m_forgiveGarbage
+		(dropN > 0 && !m_player->m_forgiveGarbage)
 		// forgiveGarbage is something that applies only to human players
-		|| dropN > 0 && m_player->getPlayerType() == ONLINE) {
+		|| (dropN > 0 && m_player->getPlayerType() == ONLINE)) {
 		// Play animation
 		if (dropN >= 6 && dropN < 24) {
 			m_player->m_characterAnimation.prepareAnimation("damage1");

@@ -1992,7 +1992,7 @@ void ExcavationRuleSet::onInit(Player* thisplayer)
 	thisplayer->m_useDropPattern = false;
 }
 
-void ExcavationRuleSet::onAllClearPop(Player* thisplayer)
+void ExcavationRuleSet::onAllClearPop(Player* /*thisplayer*/)
 {
 }
 

@@ -1869,7 +1869,7 @@ void Player::setLose()
 		activeplayers++;
 	}
 
-	if (m_currentGame->m_players.size() == 1 || activeplayers > 1 && !m_currentGame->m_players.empty()) {
+	if (m_currentGame->m_players.size() == 1 || (activeplayers > 1 && !m_currentGame->m_players.empty())) {
 		m_data->snd.lose.play(m_data);
 	}
 }
@@ -2662,10 +2662,10 @@ void Player::draw()
 	if (m_statusText) {
 		m_data->front->setColor(255, 255, 255, 255);
 		if (m_currentGame->m_forceStatusText
-			|| (m_type == ONLINE || m_type == HUMAN)
+			|| ((m_type == ONLINE || m_type == HUMAN)
 				&& m_currentGame->m_currentGameStatus != GameStatus::PLAYING
 				&& m_currentGame->m_currentGameStatus != GameStatus::SPECTATING
-				&& !m_currentGame->m_settings->useCpuPlayers) {
+				&& !m_currentGame->m_settings->useCpuPlayers)) {
 			m_statusText->draw(0, 0);
 		}
 	}

@@ -221,19 +221,19 @@ void CharacterSelect::play()
 			int selX = m_sel[i] % 8;
 			int selY = m_sel[i] / 8;
 			if (m_currentGame->m_players[currentPlayer]->getPlayerType() != ONLINE) {
-				if (m_currentGame->m_players[currentPlayer]->m_controls.m_right == 1 || m_currentGame->m_players[currentPlayer]->m_controls.m_right > 16 && m_currentGame->m_players[currentPlayer]->m_controls.m_right % 3 == 0) {
+				if (m_currentGame->m_players[currentPlayer]->m_controls.m_right == 1 || (m_currentGame->m_players[currentPlayer]->m_controls.m_right > 16 && m_currentGame->m_players[currentPlayer]->m_controls.m_right % 3 == 0)) {
 					selX++;
 					moved = true;
 				}
-				if (m_currentGame->m_players[currentPlayer]->m_controls.m_left == 1 || m_currentGame->m_players[currentPlayer]->m_controls.m_left > 16 && m_currentGame->m_players[currentPlayer]->m_controls.m_left % 3 == 0) {
+				if (m_currentGame->m_players[currentPlayer]->m_controls.m_left == 1 || (m_currentGame->m_players[currentPlayer]->m_controls.m_left > 16 && m_currentGame->m_players[currentPlayer]->m_controls.m_left % 3 == 0)) {
 					selX--;
 					moved = true;
 				}
-				if (m_currentGame->m_players[currentPlayer]->m_controls.m_down == 1 || m_currentGame->m_players[currentPlayer]->m_controls.m_down > 16 && m_currentGame->m_players[currentPlayer]->m_controls.m_down % 3 == 0) {
+				if (m_currentGame->m_players[currentPlayer]->m_controls.m_down == 1 || (m_currentGame->m_players[currentPlayer]->m_controls.m_down > 16 && m_currentGame->m_players[currentPlayer]->m_controls.m_down % 3 == 0)) {
 					selY++;
 					moved = true;
 				}
-				if (m_currentGame->m_players[currentPlayer]->m_controls.m_up == 1 || m_currentGame->m_players[currentPlayer]->m_controls.m_up > 16 && m_currentGame->m_players[currentPlayer]->m_controls.m_up % 3 == 0) {
+				if (m_currentGame->m_players[currentPlayer]->m_controls.m_up == 1 || (m_currentGame->m_players[currentPlayer]->m_controls.m_up > 16 && m_currentGame->m_players[currentPlayer]->m_controls.m_up % 3 == 0)) {
 					selY--;
 					moved = true;
 				}
@@ -332,7 +332,7 @@ void CharacterSelect::play()
 	}
 
 	// All choices made
-	if (allChoice == numPlayers && m_timer > 0 || endNow) {
+	if ((allChoice == numPlayers && m_timer > 0) || endNow) {
 		// Fade out
 		m_timer = -120;
 	}
