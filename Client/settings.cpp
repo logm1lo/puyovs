@@ -3,6 +3,7 @@
 #include <QDir>
 
 #include "common.h"
+#include "jsonsafe.h"
 
 Settings::Settings(QObject* parent)
 	: QObject(parent)
@@ -30,13 +31,9 @@ Settings::Settings(QObject* parent)
 		return;
 	}
 
-	// Handle UTF-8 BOM.
-	if (data.startsWith("\xEF\xBB\xBF"))
-		data.remove(0, 3);
-
-	// Parse JSON data.
-	Json::Reader reader;
-	if (!reader.parse(data.data(), mSettingsRoot, false)) {
+	// Parse JSON data (size and depth limited, object at the top, never throws).
+	if (!jsonsafe::parseObject(data, mSettingsRoot)) {
+		mSettingsRoot = Json::Value(Json::objectValue);
 		mError = true;
 		return;
 	}
@@ -44,19 +41,16 @@ Settings::Settings(QObject* parent)
 
 QStringList Settings::charMap()
 {
-	if (!mSettingsRoot.isMember("settings") || !mSettingsRoot["settings"].isMember("characters"))
-		return QStringList();
-
-	Json::Value value = mSettingsRoot["settings"]["characters"];
-
-	if (!value.isArray())
+	const Json::Value* settings = jsonsafe::member(mSettingsRoot, "settings");
+	const Json::Value* value = settings ? jsonsafe::member(*settings, "characters") : nullptr;
+	if (!value || !value->isArray())
 		return QStringList();
 
 	QStringList charList;
-	int numElements = value.size();
-
-	for (int i = 0; i < numElements; ++i) {
-		charList.append(QString::fromStdString(value[i].asString()));
+	const Json::ArrayIndex numElements = std::min<Json::ArrayIndex>(value->size(), 64);
+	for (Json::ArrayIndex i = 0; i < numElements; ++i) {
+		std::string name;
+		charList.append(jsonsafe::getString((*value)[i], name) ? QString::fromStdString(name) : QString());
 	}
 
 	return charList;
@@ -64,9 +58,6 @@ QStringList Settings::charMap()
 
 void Settings::setCharMap(const QStringList& map)
 {
-	if (!mSettingsRoot.isMember("settings"))
-		mSettingsRoot["settings"] = Json::Value(Json::objectValue);
-
 	Json::Value value = Json::Value(Json::arrayValue);
 
 	int mapSize = map.size();
@@ -75,7 +66,7 @@ void Settings::setCharMap(const QStringList& map)
 		value.append(Json::Value(map.at(i).toStdString()));
 	}
 
-	mSettingsRoot["settings"]["characters"] = value;
+	jsonsafe::objectMember(mSettingsRoot, "settings")["characters"] = value;
 }
 
 bool Settings::getValue(const QString& section, const QString& key, Json::Value& out)
@@ -83,10 +74,13 @@ bool Settings::getValue(const QString& section, const QString& key, Json::Value&
 	std::string sectionstd = section.toStdString();
 	std::string keystd = key.toStdString();
 
-	if (!mSettingsRoot.isMember("settings") || !mSettingsRoot["settings"].isMember(sectionstd) || !mSettingsRoot["settings"][sectionstd].isMember(keystd))
+	const Json::Value* settings = jsonsafe::member(mSettingsRoot, "settings");
+	const Json::Value* sectionValue = settings ? jsonsafe::member(*settings, sectionstd.c_str()) : nullptr;
+	const Json::Value* value = sectionValue ? jsonsafe::member(*sectionValue, keystd.c_str()) : nullptr;
+	if (!value)
 		return false;
 
-	out = mSettingsRoot["settings"][sectionstd][keystd];
+	out = *value;
 	return true;
 }
 
@@ -95,13 +89,7 @@ void Settings::setValue(const QString& section, const QString& key, Json::Value 
 	std::string sectionstd = section.toStdString();
 	std::string keystd = key.toStdString();
 
-	if (!mSettingsRoot.isMember("settings"))
-		mSettingsRoot["settings"] = Json::Value(Json::objectValue);
-
-	if (!mSettingsRoot["settings"].isMember(sectionstd))
-		mSettingsRoot["settings"][sectionstd] = Json::Value(Json::objectValue);
-
-	mSettingsRoot["settings"][sectionstd][keystd] = in;
+	jsonsafe::objectMember(jsonsafe::objectMember(mSettingsRoot, "settings"), sectionstd.c_str())[keystd] = in;
 }
 
 QString Settings::string(const QString& section, const QString& key, const QString& defValue)
@@ -110,12 +98,14 @@ QString Settings::string(const QString& section, const QString& key, const QStri
 
 	getValue(section, key, value);
 
-	if (value.isNull()) {
+	// A missing value, or one of the wrong type, is replaced by the default.
+	std::string str;
+	if (!jsonsafe::getString(value, str)) {
 		setString(section, key, defValue);
 		return defValue;
 	}
 
-	return QString::fromStdString(value.asString());
+	return QString::fromStdString(str);
 }
 
 void Settings::setString(const QString& section, const QString& key, const QString& value)
@@ -131,12 +121,13 @@ bool Settings::boolean(const QString& section, const QString& key, bool defValue
 
 	getValue(section, key, value);
 
-	if (value.isNull()) {
+	bool b = defValue;
+	if (!jsonsafe::getBool(value, b)) {
 		setBoolean(section, key, defValue);
 		return defValue;
 	}
 
-	return value.asBool();
+	return b;
 }
 
 void Settings::setBoolean(const QString& section, const QString& key, bool value)
@@ -150,12 +141,13 @@ qint64 Settings::integer(const QString& section, const QString& key, qint64 defV
 
 	getValue(section, key, value);
 
-	if (value.isNull()) {
+	qint64 i = defValue;
+	if (!jsonsafe::getInt64(value, i)) {
 		setInteger(section, key, defValue);
 		return defValue;
 	}
 
-	return value.asInt64();
+	return i;
 }
 
 void Settings::setInteger(const QString& section, const QString& key, qint64 value)
@@ -169,12 +161,13 @@ qreal Settings::real(const QString& section, const QString& key, qreal defValue)
 
 	getValue(section, key, value);
 
-	if (value.isNull()) {
+	double d = defValue;
+	if (!jsonsafe::getDouble(value, d)) {
 		setReal(section, key, defValue);
 		return defValue;
 	}
 
-	return value.asDouble();
+	return d;
 }
 
 void Settings::setReal(const QString& section, const QString& key, qreal value)

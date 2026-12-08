@@ -42,6 +42,7 @@ add_executable(PuyoVS WIN32
     pvsapplication.cpp
     credentialstore.cpp
     formatmessage.cpp
+    jsonsafe.cpp
     releasecheck.cpp
     richtext.cpp
     chatroomtextedit.cpp
@@ -84,6 +85,7 @@ add_executable(PuyoVS WIN32
     pvsapplication.h
     credentialstore.h
     formatmessage.h
+    jsonsafe.h
     releasecheck.h
     richtext.h
     version.h

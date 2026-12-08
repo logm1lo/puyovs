@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileSystemWatcher>
 #include <QTranslator>
+#include "jsonsafe.h"
 #include <json/json.h>
 
 // Language
@@ -18,7 +19,7 @@ struct LanguagePriv {
 	Json::Value langRoot;
 	Language::Error currentError;
 	QString filename;
-	Json::Reader reader;
+	std::string parseErrors;
 };
 
 Language::Language(const QString& filename, QObject* parent)
@@ -43,14 +44,10 @@ Language::Language(const QString& filename, QObject* parent)
 		return;
 	}
 
-	// Handle UTF-8 BOM.
-	if (data.startsWith("\xEF\xBB\xBF")) {
-		qDebug() << "Warning:" << filename << "contains a UTF-8 BOM. Discarded.";
-		data.remove(0, 3);
-	}
-
-	// Parse JSON data.
-	if (!d->reader.parse(data.data(), d->langRoot, false)) {
+	// Parse JSON data. Language packs are shared between players: size and depth limited,
+	// object at the top, never throws.
+	if (!jsonsafe::parseObject(data, d->langRoot, &d->parseErrors)) {
+		d->langRoot = Json::Value(Json::objectValue);
 		d->currentError = Error::JsonError;
 		return;
 	}
@@ -76,7 +73,7 @@ QString Language::errorString() const
 	case Error::ReadError:
 		return QString("An error occured while trying to read the file.");
 	case Error::JsonError:
-		return QString("An error occured while trying to parse the file.\n").append(QString::fromStdString(d->reader.getFormattedErrorMessages()));
+		return QString("An error occured while trying to parse the file.\n").append(QString::fromStdString(d->parseErrors));
 	default:
 		return QString("An unknown error occured.");
 	}
@@ -84,8 +81,10 @@ QString Language::errorString() const
 
 QString Language::realName() const
 {
-	if (d->langRoot.isMember("LanguageNative"))
-		return QString::fromUtf8(d->langRoot["LanguageNative"].asString().c_str());
+	const Json::Value* value = jsonsafe::member(d->langRoot, "LanguageNative");
+	std::string name;
+	if (value && jsonsafe::getString(*value, name))
+		return QString::fromStdString(name);
 	return QString();
 }
 
@@ -96,21 +95,16 @@ QString Language::fileName() const
 
 QString Language::translate(const QString& section, const QString& key) const
 {
-	QByteArray sectionu8 = section.toUtf8();
+	const QByteArray sectionu8 = section.toUtf8();
+	const QByteArray keyu8 = key.toUtf8();
 
-	if (!d->langRoot.isMember(sectionu8.data()))
-		return QString();
-
-	Json::Value& langSection = d->langRoot[sectionu8.data()];
-
-	QByteArray keyu8 = key.toUtf8();
-	if (!langSection.isMember(keyu8.data()))
-		return QString();
-
-	Json::Value& langStr = langSection[keyu8.data()];
-
-	if (langStr.isString())
-		return QString::fromUtf8(langStr.asString().c_str());
+	// Wrong types (a section that is not an object, a value that is not a string) are
+	// treated as missing: the untranslated text is shown.
+	const Json::Value* langSection = jsonsafe::member(d->langRoot, sectionu8.constData());
+	const Json::Value* langStr = langSection ? jsonsafe::member(*langSection, keyu8.constData()) : nullptr;
+	std::string str;
+	if (langStr && jsonsafe::getString(*langStr, str))
+		return QString::fromStdString(str);
 	return QString();
 }
 
