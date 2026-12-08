@@ -22,7 +22,7 @@ class AssetManager;
 class AssetBundle;
 class Game;
 struct GameSettings;
-struct GameAssetSettings;
+class GameAssetSettings;
 struct RuleSetInfo;
 }
 
