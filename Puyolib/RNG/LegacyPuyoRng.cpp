@@ -2,13 +2,15 @@
 #include "MersenneTwister.h"
 
 LegacyPuyoRng::LegacyPuyoRng(const uint32_t seed, const int index)
-	: m_mt(new MersenneTwister)
+	: m_mt(std::make_unique<MersenneTwister>())
 {
 	m_mt->init_genrand(seed);
 	for (int i = 0; i < index; i++) {
         LegacyPuyoRng::next(4);
 	}
 }
+
+LegacyPuyoRng::~LegacyPuyoRng() = default;
 
 Piece LegacyPuyoRng::next(int colors)
 {

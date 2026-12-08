@@ -1,8 +1,19 @@
 #include "ClassicPuyoRng.h"
 #include "ClassicRng.h"
 
+namespace {
+
+// ClassicPool only draws from the generator while it is built, so it can live on the stack.
+ClassicPool makePool(const uint32_t seed)
+{
+	ClassicRng rng(seed);
+	return ClassicPool(&rng);
+}
+
+}
+
 ClassicPuyoRng::ClassicPuyoRng(const uint32_t seed, const int index)
-	: m_pool(new ClassicRng(seed))
+	: m_pool(makePool(seed))
 	, m_index(index)
 {
 }

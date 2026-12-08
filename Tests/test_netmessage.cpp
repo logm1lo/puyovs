@@ -2,7 +2,10 @@
 
 #include "../Puyolib/NetMessage.h"
 #include "../Puyolib/global.h"
+#include "../Puyolib/RNG/PuyoRng.h"
 #include "check.h"
+
+#include <memory>
 
 #include <string>
 
@@ -165,5 +168,15 @@ int main()
 	testCharacter();
 	testFileComponent();
 	testSanitizeCharacter();
+	{
+		// Every new seed makes a randomizer; the legacy one leaked its Mersenne Twister (LSan
+		// reports it at exit in the ASan build).
+		for (const char* kind : { "legacy", "classic" }) {
+			std::unique_ptr<PuyoRng> rng(makePuyoRng(kind, 12345, 0));
+			CHECK(rng != nullptr);
+			const Piece p = rng->next(4);
+			CHECK(p == Red || p == Green || p == Blue || p == Yellow);
+		}
+	}
 	TEST_MAIN_END();
 }
