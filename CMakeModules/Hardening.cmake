@@ -10,6 +10,10 @@ include(CheckLinkerFlag)
 include(CheckPIESupported)
 
 option(PVS_HARDENING "Build our own code with hardening flags" ON)
+# Off by default so a newer compiler's new warning cannot break a distro or user build. The Linux
+# presets in CMakePresets.json turn it on for development and CI. Only applies with PVS_HARDENING,
+# since that is what turns the warnings on.
+option(PVS_WERROR "Treat warnings in our own code as errors" OFF)
 
 # Position independent executables everywhere (also needed for static libs linked into a PIE).
 check_pie_supported(LANGUAGES C CXX)
@@ -96,6 +100,13 @@ if(PVS_HARDENING)
         add_compile_options(${flag})
       endif()
     endforeach()
+  endif()
+  if(PVS_WERROR)
+    if(MSVC)
+      list(APPEND _pvs_compile_flags /WX)
+    else()
+      list(APPEND _pvs_compile_flags -Werror)
+    endif()
   endif()
   message(STATUS "Hardening flags: ${_pvs_compile_flags} ${_pvs_definitions}")
   message(STATUS "Hardening link flags: ${_pvs_link_flags}")

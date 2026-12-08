@@ -17,7 +17,8 @@
       "name": "linux-base",
       "hidden": true,
       "inherits": "base",
-      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": { "PVS_WERROR": "ON" }
     },
     {
       "name": "linux-release",
