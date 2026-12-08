@@ -188,7 +188,6 @@ void FrontendGL::drawRect(ppvs::FeImage* image, double subx, double suby, double
 	} else
 		glBindTexture(GL_TEXTURE_2D, 0);
 
-	double off = 0.0, toff = 0.0; // Bleed a bit
 	glBegin(GL_QUADS);
 	{
 		glTexCoord2d(u1, v2);

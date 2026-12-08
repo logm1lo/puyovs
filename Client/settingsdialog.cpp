@@ -12,8 +12,8 @@
 
 SettingsDialog::SettingsDialog(LanguageManager* lm, ppvs::AssetManager* am, QWidget* parent)
 	: QDialog(parent)
-	, ui(new Ui::SettingsDialog)
 	, am_template(am)
+	, ui(new Ui::SettingsDialog)
 {
 	ui->setupUi(this);
 	connect(ui->SettingsButtonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);

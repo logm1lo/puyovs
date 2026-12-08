@@ -7,8 +7,8 @@
 
 ReplayDialog::ReplayDialog(QWidget* parent, GameManager* gameManager)
 	: QDialog(parent)
-	, gameManager(gameManager)
 	, ui(new Ui::ReplayDialog)
+	, gameManager(gameManager)
 {
 	ui->setupUi(this);
 

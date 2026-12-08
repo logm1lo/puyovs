@@ -197,7 +197,7 @@ bool GameWidget::event(QEvent* event)
 			playMusic();
 		break;
 	case QEvent::WindowDeactivate:
-		if (pvsApp->activeWindow() && pvsApp->activeWindow()->inherits("GameWidget") || pvsApp->activeWindow() == nullptr) {
+		if ((pvsApp->activeWindow() && pvsApp->activeWindow()->inherits("GameWidget")) || pvsApp->activeWindow() == nullptr) {
 			if (mGame)
 				mGame->setWindowFocus(false);
 		}

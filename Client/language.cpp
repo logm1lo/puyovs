@@ -131,7 +131,7 @@ public:
 	}
 
 	QString translate(const char* /*context*/, const char* sourceText,
-		const char* disambiguation = nullptr, int n = -1) const override
+		const char* disambiguation = nullptr, [[maybe_unused]] int n = -1) const override
 	{
 		if (disambiguation != nullptr && strlen(disambiguation) != 0) {
 			QString translation = translatedmbg(disambiguation);

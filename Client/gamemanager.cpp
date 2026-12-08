@@ -662,7 +662,6 @@ void GameManager::rankedMatchmessageReceived(QString message)
 		QString opponent = tokens[2];
 		QString rating = tokens[3];
 		QString ratingDev = tokens[4];
-		int ratingDevInt = ratingDev.toInt();
 		QString wins = tokens[5];
 		QString losses = tokens[6];
 		QString maxwins = tokens[7];
@@ -701,7 +700,6 @@ void GameManager::rankedMatchmessageReceived(QString message)
 	} else if (tokens.count() == 3 && tokens.front() == "result") {
 		QString rating = tokens[1];
 		QString ratingDev = tokens[2];
-		int ratingDevInt = ratingDev.toInt();
 		g->chatWindow()->statusMessage(tr("Your new rating:  %1", "Messages:ResultsElo").arg(rating).arg(0));
 	}
 }

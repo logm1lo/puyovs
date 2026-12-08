@@ -464,7 +464,7 @@ void ChatroomForm::peerParted(QString peer)
 
 	statusMessage(StatusEvent::PeerLeftEvent, peer);
 
-	if (challenge.beingChallenged && peer == challenge.challenger || challenge.challenging && peer == challenge.challengedUser) {
+	if ((challenge.beingChallenged && peer == challenge.challenger) || (challenge.challenging && peer == challenge.challengedUser)) {
 		if (challenge.beingChallenged) {
 			challenge = ChallengeState();
 			statusMessage(StatusEvent::MatchCancelEvent);
@@ -546,7 +546,7 @@ void ChatroomForm::on_AutoRejectCheckBox_toggled(bool checked) const
 	mProxy->setStatus(checked ? 1 : 0);
 }
 
-void ChatroomForm::on_UserListWidget_currentItemChanged(QListWidgetItem* current, QListWidgetItem* previous) const
+void ChatroomForm::on_UserListWidget_currentItemChanged(QListWidgetItem* current, QListWidgetItem* /*previous*/) const
 {
 	updateChallengeButton();
 	if (current) {

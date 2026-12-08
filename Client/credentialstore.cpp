@@ -10,9 +10,9 @@
 
 namespace {
 
+#ifdef PVS_HAVE_KEYCHAIN
 const char* const kService = "PuyoVS";
 
-#ifdef PVS_HAVE_KEYCHAIN
 // QtKeychain jobs are asynchronous; the login flow needs the value right away, so wait for the
 // job in a local event loop. Keychain calls are rare (startup and login).
 template <typename Job>

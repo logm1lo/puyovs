@@ -176,7 +176,6 @@ void MainWindow::exec()
 
 void MainWindow::connectToServer()
 {
-	Settings& settings = pvsApp->settings();
 	QString reqUsername = ui->UsernameLineEdit->text();
 	if (reqUsername.count() < 3 || reqUsername.count() > 255) {
 		showError(tr("Invalid username.", "Messages:ErrorName"));
@@ -528,7 +527,7 @@ void MainWindow::on_SettingsDialog_Finished(int result)
 	showSettingsDlg = false;
 }
 
-void MainWindow::on_SearchDialog_Finished(int result)
+void MainWindow::on_SearchDialog_Finished(int /*result*/)
 {
 	showSearchDlg = false;
 }
@@ -561,7 +560,6 @@ void MainWindow::networkError(QString e)
 
 void MainWindow::loginResponse(uchar subchannel, QString message)
 {
-	Settings& settings = pvsApp->settings();
 	if (subchannel == SUBCHANNEL_SERVERREQ_LOGIN) {
 		// Successful login
 		if (message == "ok:0") {
