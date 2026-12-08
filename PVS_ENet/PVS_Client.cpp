@@ -1,4 +1,5 @@
 #include "PVS_Client.h"
+#include "PVS_Limits.h"
 #include <memory>
 
 // Upper bound for the peer list in a channel join reply (the server allows 1000 clients).
@@ -55,7 +56,7 @@ unsigned int PVS_Client::getID() const
 
 bool PVS_Client::initNetwork()
 {
-	if (enet_initialize() != 0) {
+	if (!pvs::initializeEnet()) {
 		return false;
 	}
 
@@ -68,6 +69,7 @@ bool PVS_Client::initNetwork()
 	if (!host) {
 		return false;
 	}
+	pvs::applyHostLimits(host);
 	networkInitialized = true;
 	return true;
 }

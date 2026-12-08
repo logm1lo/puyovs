@@ -1,4 +1,5 @@
 #include "PVS_Server.h"
+#include "PVS_Limits.h"
 
 #define ERROR_PACKET 1
 #define ERROR_OTHER 2
@@ -42,7 +43,7 @@ void PVS_Server::checkEvent()
 
 bool PVS_Server::initNetwork()
 {
-	if (enet_initialize() != 0)
+	if (!pvs::initializeEnet())
 		return false;
 	atexit(enet_deinitialize);
 
@@ -61,6 +62,7 @@ bool PVS_Server::initNetwork()
 	);
 	if (!host)
 		return false;
+	pvs::applyHostLimits(host);
 
 	onInit();
 	return true;
