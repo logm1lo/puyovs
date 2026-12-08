@@ -144,6 +144,8 @@ void PVSApplication::reloadSettings() const
 	else
 		p->normalPlayer.setLoopMode(MusicPlayer::LoopMode::LoopAll);
 
+	// Deliberately never closed: this reference keeps the device (and its volume settings) alive
+	// for the whole program, between games and music tracks.
 	alib::Device* device = alib::open();
 	int soundVolume = qBound(qint64(0), p->settings->integer("music", "soundvolume", 100), qint64(100));
 	int musicVolume = qBound(qint64(0), p->settings->integer("music", "musicvolume", 100), qint64(100));

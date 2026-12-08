@@ -407,10 +407,14 @@ void SettingsDialog::on_PlaylistRemoveButton_clicked() const
 
 void SettingsDialog::on_MusicVolumeHorizontalSlider_sliderMoved(int value)
 {
-	alib::open()->setMusicVolume(value / 100.0f);
+	// PVSApplication holds the device for the life of the program; open() here added a
+	// reference on every slider move that was never released.
+	if (alib::device)
+		alib::device->setMusicVolume(value / 100.0f);
 }
 
 void SettingsDialog::on_SoundVolumeHorizontalSlider_sliderMoved(int value)
 {
-	alib::open()->setSoundVolume(value / 100.0f);
+	if (alib::device)
+		alib::device->setSoundVolume(value / 100.0f);
 }

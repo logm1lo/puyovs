@@ -56,6 +56,13 @@ target_compile_features(test_audio_stream PRIVATE cxx_std_17)
 add_test(NAME audio_stream COMMAND test_audio_stream ${CMAKE_CURRENT_SOURCE_DIR}/data)
 set_tests_properties(audio_stream PROPERTIES TIMEOUT 60)
 
+add_executable(test_gameaudio test_gameaudio.cpp ../Client/gameaudio.cpp)
+set_target_properties(test_gameaudio PROPERTIES AUTOMOC ON)
+target_link_libraries(test_gameaudio Audiolib::Audiolib Qt5::Widgets)
+target_compile_features(test_gameaudio PRIVATE cxx_std_17)
+add_test(NAME gameaudio COMMAND test_gameaudio ${CMAKE_CURRENT_SOURCE_DIR}/data)
+set_tests_properties(gameaudio PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+
 find_package(Qt5 COMPONENTS Widgets REQUIRED)
 add_executable(test_json_files test_json_files.cpp ../Client/settings.cpp ../Client/language.cpp ../Client/jsonsafe.cpp)
 set_target_properties(test_json_files PROPERTIES AUTOMOC ON)
