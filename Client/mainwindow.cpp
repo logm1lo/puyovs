@@ -122,8 +122,10 @@ MainWindow::MainWindow(QWidget* parent)
 	credentials = new CredentialStore(settings);
 	credentials->migrate();
 	passHash = credentials->load(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text());
-	if (!passHash.isEmpty())
+	if (!passHash.isEmpty()) {
 		ui->PasswordLineEdit->setText("*********");
+		passPlaceholder = true;
+	}
 	ui->AutoLoginCheckbox->setChecked(settings.boolean("launcher", "autologin", false));
 	passEdited = false;
 	mGameSettings = nullptr;
@@ -199,6 +201,12 @@ void MainWindow::connectToServer()
 	// A saved login is only used for the server and user it was saved for.
 	if (!passEdited)
 		passHash = credentials->load(server, reqUsername);
+	if (passHash.isEmpty() && passPlaceholder) {
+		// Nothing is saved for this server and user, and the box holds no real password.
+		clearPasswordPlaceholder();
+		showError(tr("Enter your password for this server.", "Messages:ErrorPasswordNeeded"));
+		return;
+	}
 
 	if (passHash.isEmpty() || passEdited) {
 		// Check password length
@@ -243,7 +251,7 @@ void MainWindow::closeEvent(QCloseEvent* e)
 	settings.setString("account", "name", ui->UsernameLineEdit->text());
 	settings.setString("account", "server", ui->ServerComboBox->currentText());
 	QString password = ui->PasswordLineEdit->text();
-	if (passHash.isEmpty() && !password.isEmpty()) {
+	if (passHash.isEmpty() && !password.isEmpty() && !passPlaceholder) {
 		passHash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
 		credentials->save(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text(), passHash);
 	}
@@ -577,6 +585,7 @@ void MainWindow::loginResponse(uchar subchannel, QString message)
 			// Do not keep a hash the server refused.
 			credentials->forget(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text());
 			passHash.clear();
+			clearPasswordPlaceholder();
 			QMessageBox(QMessageBox::Critical, windowTitle(), tr("Password incorrect.", "Messages:ErrorIncorrectPassword"), QMessageBox::Ok, this).exec();
 			logOut();
 		} else if (message == "namefail") {
@@ -1088,6 +1097,16 @@ void MainWindow::on_PasswordLineEdit_textEdited(const QString& arg1)
 	Q_UNUSED(arg1)
 	passHash.clear();
 	passEdited = true;
+	passPlaceholder = false;
+}
+
+void MainWindow::clearPasswordPlaceholder()
+{
+	if (!passPlaceholder)
+		return;
+	passPlaceholder = false;
+	ui->PasswordLineEdit->clear();
+	ui->PasswordLineEdit->setFocus();
 }
 
 void MainWindow::on_AdminToolButton_clicked() const

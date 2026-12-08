@@ -206,6 +206,7 @@
 		"ErrorInit": "Error initializing network.",
 		"ErrorName": "Name not accepted. The name must be at least 3 letters and 32 letters max. It must contain only ASCII characters (0-9, a-z, A-Z or @[]^_`)",
 		"ErrorPassword": "Your password should be at least 3 characters long.",
+		"ErrorPasswordNeeded": "Enter your password for this server.",
 		"ErrorIncorrectPassword": "Login failed: Incorrect password.",
 		"InitConnect": "Attempting to connect...",
 		"Register": "This username was not found on the server. Would you like to register with the current username and password?",

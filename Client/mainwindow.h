@@ -144,6 +144,10 @@ private:
 	GameManager* gameManager = nullptr;
 	QString motd;
 	bool passEdited = false;
+	// The password box shows a placeholder for a saved hash, not a typed password. It must never
+	// be hashed: that saved the hash of "*********" for another server or after a refused login.
+	bool passPlaceholder = false;
+	void clearPasswordPlaceholder();
 	CredentialStore* credentials = nullptr;
 	mutable QString passHash; // legacy login hash for the current server and user
 	bool showSettingsDlg = false;
