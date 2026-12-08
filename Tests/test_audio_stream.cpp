@@ -119,6 +119,22 @@ int main(int argc, char** argv)
 		CHECK(looped > once * 3);
 	}
 	{
+		// An Ogg page with no segments (RFC 3533 allows it). stb_vorbis searched the segment table
+		// backwards with an unsigned index, so it started at 4294967295 and read far outside
+		// segments[255]; once that stopped, it read a stale segments[0] as the next packet.
+		alib::Stream plain((dataDir + "/../../Assets/User/Sounds/Default/allclear.ogg").c_str());
+		CHECK(plain.setFormat(2, 44100));
+		const long long expected = readFrames(plain, 1000);
+
+		// One file has the empty page between the header pages, the other between audio pages.
+		for (const char* name : { "/empty_page.ogg", "/empty_page_audio.ogg" }) {
+			alib::Stream s((dataDir + name).c_str());
+			CHECK(!s.error());
+			CHECK(s.setFormat(2, 44100));
+			CHECK(readFrames(s, 1000) == expected);
+		}
+	}
+	{
 		// Header sample rate 0x80000000 is refused.
 		alib::Stream s((dataDir + "/rate_int_min.ogg").c_str());
 		CHECK(!s.setFormat(2, 44100));

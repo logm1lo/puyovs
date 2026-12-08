@@ -853,7 +853,7 @@ static int capture_pattern(vorb *f)
 
 static int start_page_no_capturepattern(vorb *f)
 {
-   uint32 loc0,loc1,n,i;
+   uint32 loc0,loc1,n;
    // stream structure version
    if (0 != get8(f)) return error(f, VORBIS_invalid_stream_structure_version);
    // header flag
@@ -876,7 +876,10 @@ static int start_page_no_capturepattern(vorb *f)
       return error(f, VORBIS_unexpected_eof);
    // assume we _don't_ know any the sample position of any segments
    f->end_seg_with_known_loc = -2;
-   if (loc0 != ~0 || loc1 != ~0) {
+   if (loc0 != ~0U || loc1 != ~0U) {
+      // PuyoVS: i was uint32, so "i >= 0" was always true. With no segment below 255 (or no
+      // segments at all) the search ran past segments[0] to index 4294967295.
+      int i;
       // determine which packet is the last one that will complete
       for (i=f->segment_count-1; i >= 0; --i)
          if (f->segments[i] < 255)
@@ -901,7 +904,9 @@ static int start_page_no_capturepattern(vorb *f)
       p.last_decoded_sample = loc0;
       f->p_first = p;
    }
-   f->next_seg = 0;
+   // PuyoVS: a page may have no segments. It holds no packet data, so mark it used up and let
+   // the readers go on to the next page instead of reading a stale segments[0].
+   f->next_seg = f->segment_count > 0 ? 0 : -1;
    return TRUE;
 }
 
@@ -951,7 +956,7 @@ static int next_segment(vorb *f)
 {
    int len;
    if (f->last_seg) return 0;
-   if (f->next_seg == -1) {
+   while (f->next_seg == -1) {
       f->last_seg_which = f->segment_count-1; // in case start_page fails
       if (!start_page(f)) { f->last_seg = 1; return 0; }
       if (!(f->page_flag & PAGEFLAG_continued_packet)) return error(f, VORBIS_continued_packet_flag_invalid);
