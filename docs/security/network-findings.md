@@ -192,6 +192,11 @@ Severity counts (section "Findings"): critical 0, high 1, medium 2, low 4.
 
 ## Needs manual check
 
+- Resolved 2026-12-08 (second `/security-review` note): positions and divider in `p`, `m` and `q`
+  messages. Traced: the divider is only used as `max(2, m_divider)` (`Player.cpp:1267`); Field
+  indexes only after bounds checks. MovePuyo used `m`/`q` positions raw in sprite arithmetic and
+  the `q` drop loop (signed overflow, no memory access). Clamped to [-256, 256] in `394486e`.
+
 - `Client/gamemanager.cpp:530-532` and `Puyolib/Player.cpp:2496-2560`: `spectate|` is applied at any
   time from any bound player, with no game-state check. It resets RNG, both fields and the phase
   of that player's object mid-match (`clearField()` deletes puyos). I found no dangling pointer

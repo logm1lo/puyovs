@@ -139,7 +139,7 @@ tooltips escaped (`11d25c6`), network share paths refused in playlists (`d8a2f9c
 reference server's channel cleanup on disconnect (`04eab82`).
 
 Compiler warnings, same day: every target that gets `pvs_harden()` (PuyoVS, Puyolib, Audiolib,
-Inputlib, PVS_ENet, tests, fuzz targets) builds with no warnings under GCC and clang at `-Wall
+Inputlib, PVS_ENet, tests, and the fuzz harnesses since `f087dbb`) builds with no warnings under GCC and clang at `-Wall
 -Wextra -Wformat=2 -Wimplicit-fallthrough`, and the Linux presets now build with `-Werror`
 (`PVS_WERROR`, off by default for distro builds). Clearing them found real bugs: two crashes in
 stb_vorbis from crafted `.ogg` files (file-parser-findings 14 and 15), an uninitialized return
@@ -149,6 +149,21 @@ generators, and broken dead code that was deleted. vgmstream file names are now 
 refused (`0d8c17e`) instead of cut with `strncpy`. Not covered yet: ClientNG, Audiotest and
 Inputtest (built without our warning flags; they get a pass before ClientNG ships), and MSVC
 `/W4`, which needs the Windows CI of Phase 6.
+
+Second `/security-review` (fresh session, over the commits above) found nothing above its 80%
+bar. Its three notes, traced:
+- Piece positions from other players: Field's `p` handler was already safe (`addColorPuyo`
+  checks the grid, and so does every Field accessor). MovePuyo's `m` and `q` handlers used them
+  raw in sprite arithmetic and a drop loop, which overflowed `int` for extreme values. All three
+  now clamp through `net::positionField` (`394486e`). The divider is only used through
+  `max(2, m_divider)` and needed no change.
+- The rules dialog in MainWindow rendered language-pack text as rich text and leaked the box. One
+  shared plain-text dialog now (`142a1f3`).
+- The `%lang` folder token skipped the folder-name check. Not reachable (always "EN"); fixed
+  anyway (`792a9ef`).
+While checking, the last `sprintf`/`strcpy` calls in our code became bounded calls (`319dabf`;
+only local data reached them), and the reference server stopped processing a packet up to three
+times (`aa32903`).
 
 Still open, in order:
 
