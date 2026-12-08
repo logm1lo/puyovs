@@ -73,7 +73,9 @@ struct SoftwareMixer::Priv {
 	void read(float* buffer, const int& bufferFrames)
 	{
 		const int bufferSamples = bufferFrames * channels;
-		const int scratchBufferSamples = (bufferFrames)*channels;
+		// The scratch buffer holds scratchBufferLen floats. If the audio device ever asks for
+		// more than that, mix what fits and leave the rest silent instead of overflowing.
+		const int scratchBufferSamples = std::min(bufferFrames, scratchBufferLen / channels) * channels;
 		int bufPtr = 0;
 
 		memset(buffer, 0, bufferFrames * frameSize);
@@ -108,6 +110,17 @@ struct SoftwareMixer::Priv {
 			} else {
 				++it;
 			}
+		}
+	}
+
+	void stop(const Stream& stream)
+	{
+		auto it = streams.begin();
+		while (it != streams.end()) {
+			if ((*it).stm == stream)
+				it = streams.erase(it);
+			else
+				++it;
 		}
 	}
 
@@ -169,6 +182,11 @@ void SoftwareMixer::read(float* buffer, int& length)
 bool SoftwareMixer::play(Stream stream)
 {
 	return p->play(stream);
+}
+
+void SoftwareMixer::stop(const Stream& stream)
+{
+	p->stop(stream);
 }
 
 int SoftwareMixer::sampleRate() const

@@ -100,39 +100,57 @@ struct VorbisReader::Priv
 		{
 			loopEnd = loopStart = loopLen = 0;
 		}
+
+		// A loop must lie inside the stream. LOOPSTART past the end used to make read()
+		// recurse without progress until the audio thread's stack overflowed.
+		if (loopLen > 0 && numSamples > 0 && (loopStart >= numSamples || loopEnd > numSamples))
+		{
+			loopEnd = loopStart = loopLen = 0;
+		}
 	}
 
 	void read(float* buffer, int& length)
 	{
-		int firstLen = length, secondLen = 0, wantLen = length,
-			wantEnd = loopEnd > 0 ? std::min(loopEnd, numSamples) : numSamples;
-
-		if (error || !vorbis)
+		if (error || !vorbis || length <= 0)
 		{
 			length = 0;
 			return;
 		}
 
-		if (wantEnd > 0 && length + cursor >= wantEnd)
+		const int wantEnd = loopEnd > 0 ? std::min(loopEnd, numSamples) : numSamples;
+		int wantLen = length, total = 0;
+
+		// Iterative: a pass that yields nothing ends the read, so a bad loop cannot spin.
+		for (int pass = 0; pass < 8 && wantLen > 0; ++pass)
 		{
-			firstLen = wantEnd - cursor;
+			int chunk = wantLen;
+			if (wantEnd > 0 && cursor + chunk >= wantEnd)
+			{
+				chunk = std::max(0, wantEnd - cursor);
+			}
+
+			const int got = chunk > 0
+				? stb_vorbis_get_samples_float_interleaved(vorbis, numChannels, buffer, chunk * numChannels)
+				: 0;
+			cursor += got;
+			buffer += got * numChannels;
+			wantLen -= got;
+			total += got;
+
+			const bool atLoopEnd = loopLen > 0 && wantEnd > 0 && cursor >= wantEnd;
+			if (wantLen > 0 && atLoopEnd)
+			{
+				reset();
+				seekForward(loopStart);
+				continue;
+			}
+			if (got == 0)
+			{
+				break;
+			}
 		}
 
-		firstLen = stb_vorbis_get_samples_float_interleaved(vorbis, numChannels, buffer, firstLen * numChannels);
-		cursor += firstLen;
-		buffer += firstLen * numChannels;
-		wantLen -= firstLen;
-
-		if (loopLen > 0 && wantLen > 0 && wantEnd > 0 && cursor >= wantEnd)
-		{
-			reset();
-			seekForward(loopStart);
-
-			secondLen = wantLen;
-			read(buffer, secondLen);
-		}
-
-		length = firstLen + secondLen;
+		length = total;
 	}
 
 	void seekForward(int samples)

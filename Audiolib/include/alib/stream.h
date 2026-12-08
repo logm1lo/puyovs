@@ -13,6 +13,10 @@ class Stream {
 	ALIB_DECLARE_SHARED;
 
 	friend class StreamObserver;
+	friend class Device;
+
+	// Frees the reader. Only called with the mixer lock held, or when no device exists.
+	void releaseReader();
 
 public:
 	/**

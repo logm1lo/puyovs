@@ -1,7 +1,9 @@
 #include "stream.h"
+#include "audiolib.h"
 #include "resampler.h"
 #include "samplereader.h"
 #include <cstring>
+#include <vector>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -18,6 +20,10 @@ struct Stream::Priv {
 		delete resampler;
 		delete reader;
 	}
+
+	static constexpr int kMinSampleRate = 1000;
+	static constexpr int kMaxSampleRate = 384000;
+	static constexpr int kMaxChannels = 16;
 
 	int inNumChannels = 2, inSampleRate = 44100;
 	int outNumChannels = 2, outSampleRate = 44100;
@@ -71,6 +77,13 @@ struct Stream::Priv {
 		inNumChannels = reader->numChannels();
 		inSampleRate = reader->sampleRate();
 
+		// Both come from the file header. A rate of 0x80000000 used to become INT_MIN and
+		// produce a negative buffer size in read().
+		if (inNumChannels < 1 || inNumChannels > kMaxChannels || inSampleRate < kMinSampleRate || inSampleRate > kMaxSampleRate) {
+			error = true;
+			return false;
+		}
+
 		needConversion = inNumChannels != outNumChannels || inSampleRate != outSampleRate;
 
 		delete resampler;
@@ -107,33 +120,30 @@ struct Stream::Priv {
 			// The sample rates are the same, but the number of channels differs;
 			// we need to upmix/downmix.
 			// TODO: this "works" but it's non-sense. Upmix/downmix needs actual logic.
-			const auto bufferIn = new float[length * inNumChannels];
-			reader->read(bufferIn, length);
+			std::vector<float> bufferIn(static_cast<size_t>(length) * static_cast<size_t>(inNumChannels));
+			reader->read(bufferIn.data(), length);
 
 			for (int i = 0; i < length; ++i) {
 				for (int j = 0; j < outNumChannels; ++j) {
-					buffer[i * outNumChannels + j] = bufferIn[i * inNumChannels + j % inNumChannels];
+					buffer[i * outNumChannels + j] = bufferIn[static_cast<size_t>(i) * inNumChannels + j % inNumChannels];
 				}
 			}
-
-			delete[] bufferIn;
 		} else {
-			int fullLengthIn = static_cast<long long>(length) * inSampleRate / outSampleRate;
+			// Rates and channel counts were range-checked in setFormat(), so this stays far
+			// below INT_MAX; sizes are computed in size_t anyway.
+			int fullLengthIn = static_cast<int>(static_cast<long long>(length) * inSampleRate / outSampleRate);
 			int neededLengthIn = fullLengthIn;
-			auto bufferIn = new float[fullLengthIn * inNumChannels];
-			memset(bufferIn, 0, sizeof(float) * fullLengthIn * inNumChannels);
-			memset(buffer, 0, sizeof(float) * length * outNumChannels);
+			std::vector<float> bufferIn(static_cast<size_t>(fullLengthIn) * static_cast<size_t>(inNumChannels), 0.0f);
+			memset(buffer, 0, sizeof(float) * static_cast<size_t>(length) * static_cast<size_t>(outNumChannels));
 
-			const int recalled = resamplingBuffer.read(bufferIn, neededLengthIn * inNumChannels * sizeof(float), 0) / (sizeof(float));
+			const int recalled = resamplingBuffer.read(bufferIn.data(), neededLengthIn * inNumChannels * sizeof(float), 0) / (sizeof(float));
 			neededLengthIn -= recalled / inNumChannels;
 			int lengthInRecv = neededLengthIn;
-			reader->read(bufferIn + recalled, lengthInRecv);
+			reader->read(bufferIn.data() + recalled, lengthInRecv);
 
-			resamplingBuffer.append(bufferIn + recalled, neededLengthIn * inNumChannels * sizeof(float));
-			resampler->resample(bufferIn, &fullLengthIn, buffer, &length);
+			resamplingBuffer.append(bufferIn.data() + recalled, neededLengthIn * inNumChannels * sizeof(float));
+			resampler->resample(bufferIn.data(), &fullLengthIn, buffer, &length);
 			resamplingBuffer.removeFront(fullLengthIn * inNumChannels * sizeof(float));
-
-			delete[] bufferIn;
 		}
 	}
 
@@ -146,7 +156,12 @@ struct Stream::Priv {
 
 	void stop()
 	{
+		// Callers hold the device mixer lock (Device::stop), so the audio thread is not
+		// inside read() for this stream.
+		delete reader;
 		reader = nullptr;
+		delete resampler;
+		resampler = nullptr;
 		error = true;
 		observer = nullptr;
 	}
@@ -250,6 +265,16 @@ void Stream::reset()
 }
 
 void Stream::stop()
+{
+	// Through the device, which takes the mixer lock and removes the stream from the mixer
+	// first. Clearing the reader here directly raced with the audio thread.
+	if (device)
+		device->stop(*this);
+	else
+		p->stop();
+}
+
+void Stream::releaseReader()
 {
 	p->stop();
 }
