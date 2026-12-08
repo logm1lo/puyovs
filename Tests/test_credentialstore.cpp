@@ -2,6 +2,7 @@
 // and user it was saved for.
 
 #include "../Client/credentialstore.h"
+#include "../Client/settings.h"
 #include "check.h"
 
 int main()
@@ -16,5 +17,36 @@ int main()
 
 	CHECK(CredentialStore::keyFor(" Bayoen.FR", "Arle") == "bayoen.fr/Arle");
 	CHECK(CredentialStore::keyFor("bayoen.fr", "Arle") != CredentialStore::keyFor("ds-net.jp", "Arle"));
+
+	// Settings.json without a keychain (the stub keeps values in memory).
+	{
+		Settings settings;
+		CredentialStore store(settings);
+		CHECK(store.save("bayoen.fr", "Arle", "0123abcd"));
+		CHECK(store.load("bayoen.fr", "Arle") == "0123abcd");
+
+		// MainWindow::closeEvent writes whatever is in the server box. Typing another server and
+		// closing must not hand the hash to that server on the next start.
+		settings.setString("account", "server", "evil.example");
+		CHECK(store.load("evil.example", "Arle").isEmpty());
+
+		settings.setString("account", "server", "bayoen.fr");
+		CHECK(store.load("bayoen.fr", "Arle") == "0123abcd");
+
+		store.forget("bayoen.fr", "Arle");
+		CHECK(store.load("bayoen.fr", "Arle").isEmpty());
+	}
+	{
+		// A hash from an older version has no record of its account and is dropped.
+		Settings settings;
+		settings.setString("account", "server", "evil.example");
+		settings.setString("account", "name", "Arle");
+		settings.setString("account", "password", "0123abcd");
+		settings.setString("account", "password_for", "");
+		CredentialStore store(settings);
+		store.migrate();
+		CHECK(store.load("evil.example", "Arle").isEmpty());
+		CHECK(settings.string("account", "password", "").isEmpty());
+	}
 	TEST_MAIN_END();
 }

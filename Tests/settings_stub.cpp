@@ -2,6 +2,15 @@
 
 #include "../Client/settings.h"
 
+#include <QHash>
+
+// Values live in memory for the life of the test, shared by every Settings object.
+static QHash<QString, QString>& stubValues()
+{
+	static QHash<QString, QString> values;
+	return values;
+}
+
 Settings::Settings(QObject* parent)
 	: QObject(parent)
 	, mExists(false)
@@ -9,6 +18,12 @@ Settings::Settings(QObject* parent)
 {
 }
 
-QString Settings::string(const QString&, const QString&, const QString& defValue) { return defValue; }
-void Settings::setString(const QString&, const QString&, const QString&) { }
+QString Settings::string(const QString& group, const QString& key, const QString& defValue)
+{
+	return stubValues().value(group + QLatin1Char('/') + key, defValue);
+}
+void Settings::setString(const QString& group, const QString& key, const QString& value)
+{
+	stubValues().insert(group + QLatin1Char('/') + key, value);
+}
 void Settings::save() { }

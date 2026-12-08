@@ -97,6 +97,15 @@ void CredentialStore::migrate()
 		m_settings.setString("account", "password", "");
 		m_settings.save();
 	}
+#else
+	// Older versions did not record which account a hash belongs to, and the account fields
+	// could already point at a different server (see load()). Drop such a hash; the user types
+	// the password once more.
+	if (!m_settings.string("account", "password", "").isEmpty()
+		&& m_settings.string("account", "password_for", "").isEmpty()) {
+		m_settings.setString("account", "password", "");
+		m_settings.save();
+	}
 #endif
 }
 
@@ -108,6 +117,10 @@ QString CredentialStore::load(const QString& server, const QString& user) const
 	return keychainRead(keyFor(server, user));
 #else
 	if (!sameAccount(m_settings.string("account", "server", ""), m_settings.string("account", "name", ""), server, user))
+		return {};
+	// account/server and account/name follow the login boxes (MainWindow::closeEvent), so they
+	// alone do not prove the hash was saved for this server. password_for records that.
+	if (m_settings.string("account", "password_for", "") != keyFor(server, user))
 		return {};
 	return m_settings.string("account", "password", "");
 #endif
@@ -123,6 +136,7 @@ bool CredentialStore::save(const QString& server, const QString& user, const QSt
 	m_settings.setString("account", "server", server);
 	m_settings.setString("account", "name", user);
 	m_settings.setString("account", "password", hash);
+	m_settings.setString("account", "password_for", keyFor(server, user));
 	return true;
 #endif
 }
@@ -137,4 +151,5 @@ void CredentialStore::forget(const QString& server, const QString& user)
 	Q_UNUSED(user)
 #endif
 	m_settings.setString("account", "password", "");
+	m_settings.setString("account", "password_for", "");
 }
