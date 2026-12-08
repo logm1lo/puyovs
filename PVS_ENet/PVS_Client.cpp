@@ -614,7 +614,7 @@ void PVS_Client::leaveChannel(const char* name, bool send)
 // Send string to server
 void PVS_Client::sendToServer(unsigned char subchannel, const std::string& message) const
 {
-	sendToServer(subChannel, message.c_str());
+	sendToServer(subchannel, message.c_str());
 }
 
 // Send string to server
