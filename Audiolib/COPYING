@@ -41,8 +41,11 @@ License along with FFmpeg; if not, write to the Free Software
 Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
 --------------------------------------------------------------------------------
 
-The minivorbis decoder (minivorbis.c) is a modified version of Sean Barrett's
-stb_vorbis. It, like the original, is public domain.
+Ogg Vorbis files are decoded with libvorbis (vorbisfile) and libogg from the
+Xiph.Org Foundation, licensed under the BSD 3-clause license. The system
+libraries are used when present; otherwise they are built from the submodules
+ThirdParty/vorbis/vorbis and ThirdParty/ogg/ogg, whose COPYING files hold the
+full license text. Binary releases must include those two files.
 (Enabled with -DALIB_OGG_SUPPORT) OGG support is enabled by default.
 
 --------------------------------------------------------------------------------

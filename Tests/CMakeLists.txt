@@ -40,8 +40,11 @@ add_test(NAME chatlogpath COMMAND test_chatlogpath)
 add_executable(test_vorbis_comments test_vorbis_comments.cpp)
 target_link_libraries(test_vorbis_comments Audiolib::Audiolib)
 target_compile_features(test_vorbis_comments PRIVATE cxx_std_17)
+target_compile_definitions(test_vorbis_comments PRIVATE ALIB_OGG_SUPPORT)
+target_include_directories(test_vorbis_comments PRIVATE ${PROJECT_SOURCE_DIR}/Audiolib ${PROJECT_SOURCE_DIR}/Audiolib/include/alib)
 add_test(NAME vorbis_comments COMMAND test_vorbis_comments
-  ${PROJECT_SOURCE_DIR}/Assets/User/Sounds/Default/allclear.ogg ${CMAKE_CURRENT_BINARY_DIR})
+  ${PROJECT_SOURCE_DIR}/Assets/User/Sounds/Default/allclear.ogg ${CMAKE_CURRENT_BINARY_DIR}
+  ${PROJECT_SOURCE_DIR}/Tests/data)
 
 find_package(Qt5 COMPONENTS Gui REQUIRED)
 add_executable(test_richtext test_richtext.cpp ../Client/richtext.cpp)

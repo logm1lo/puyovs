@@ -140,9 +140,9 @@ int main(int argc, char** argv)
 		CHECK(looped > once * 3);
 	}
 	{
-		// An Ogg page with no segments (RFC 3533 allows it). stb_vorbis searched the segment table
-		// backwards with an unsigned index, so it started at 4294967295 and read far outside
-		// segments[255]; once that stopped, it read a stale segments[0] as the next packet.
+		// An Ogg page with no segments (RFC 3533 allows it). The old stb_vorbis searched the
+		// segment table backwards with an unsigned index, so it started at 4294967295 and read far
+		// outside segments[255]; once that stopped, it read a stale segments[0] as the next packet.
 		alib::Stream plain((dataDir + "/../../Assets/User/Sounds/Default/allclear.ogg").c_str());
 		CHECK(plain.setFormat(2, 44100));
 		const long long expected = readFrames(plain, 1000);
@@ -157,8 +157,9 @@ int main(int argc, char** argv)
 	}
 	{
 		// A floor1 X value of 0 repeats the implicit first point, which the Vorbis spec forbids.
-		// stb_vorbis then found no lower neighbour for it and stored an uninitialised stack value
-		// in the floor's neighbour table, later used as an index while decoding. It is refused now.
+		// The old stb_vorbis then found no lower neighbour for it and stored an uninitialised stack
+		// value in the floor's neighbour table, later used as an index while decoding. libvorbis
+		// refuses the file in floor1_unpack.
 		alib::Stream s((dataDir + "/floor1_dup_x.ogg").c_str());
 		s.setFormat(2, 44100);
 		CHECK(s.error());

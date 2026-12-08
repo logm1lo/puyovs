@@ -1,8 +1,10 @@
-// Ogg sound and music files come from shared packs. The Vorbis comment reader used to trust the
-// length fields: 0xFFFFFFFF wrapped malloc(len + 1) to malloc(0) and the rest of the file was
-// copied into it.
+// Ogg sound and music files come from shared packs. The Vorbis comment reader of the old
+// stb_vorbis copy trusted the length fields: 0xFFFFFFFF wrapped malloc(len + 1) to malloc(0) and
+// the rest of the file was copied into it. libvorbis must refuse the same files. Also checks the
+// limits VorbisReader adds around libvorbis: chained files that change format, the file size cap
+// and loop points that do not fit in an int.
 
-#include "../Audiolib/minivorbis.h"
+#include "../Audiolib/readers/vorbisreader.h"
 #include "check.h"
 
 #include <alib/buffer.h>
@@ -33,19 +35,48 @@ static void put32(std::vector<char>& d, size_t at, uint32_t v)
 		d[at + i] = static_cast<char>((v >> (8 * i)) & 0xFF);
 }
 
-static stb_vorbis* openPath(const std::string& path, int& err)
+// Decodes the whole file (at most 10 M frames) and returns the frame count, or -1 on error.
+static long long decodeAll(const std::string& path, int* channels = nullptr)
 {
 	auto* stream = alib::BinaryStream::openUrl(path.c_str(), "rb");
 	if (!stream)
-		return nullptr;
-	err = 0;
-	return stb_vorbis_open_file(stream, 1, &err, nullptr);
+		return -1;
+	alib::VorbisReader reader(stream);
+	if (reader.error())
+		return -1;
+	if (channels)
+		*channels = reader.numChannels();
+	std::vector<float> buf(4096 * static_cast<size_t>(reader.numChannels()));
+	long long total = 0;
+	while (total < 10000000) {
+		int frames = 4096;
+		reader.read(buf.data(), frames);
+		if (frames <= 0)
+			break;
+		total += frames;
+	}
+	return total;
+}
+
+// True when VorbisReader accepts the file and decodes at least one frame from it.
+static bool opensAndPlays(const std::string& path)
+{
+	auto* stream = alib::BinaryStream::openUrl(path.c_str(), "rb");
+	if (!stream)
+		return false;
+	alib::VorbisReader reader(stream); // owns the stream
+	if (reader.error())
+		return false;
+	std::vector<float> buf(4096 * static_cast<size_t>(reader.numChannels()));
+	int frames = 4096;
+	reader.read(buf.data(), frames);
+	return frames > 0;
 }
 
 int main(int argc, char** argv)
 {
-	if (argc < 3) {
-		std::fprintf(stderr, "usage: %s <sample.ogg> <scratch dir>\n", argv[0]);
+	if (argc < 4) {
+		std::fprintf(stderr, "usage: %s <sample.ogg> <scratch dir> <Tests/data dir>\n", argv[0]);
 		return 2;
 	}
 	const std::vector<char> original = readFile(argv[1]);
@@ -61,14 +92,7 @@ int main(int argc, char** argv)
 		vendorLen |= static_cast<uint32_t>(static_cast<unsigned char>(original[vendorLenAt + i])) << (8 * i);
 	const size_t numCommentsAt = vendorLenAt + 4 + vendorLen;
 
-	int err = 0;
-	stb_vorbis* v = openPath(argv[1], err);
-	CHECK(v != nullptr);
-	if (v) {
-		CHECK(stb_vorbis_get_comment(v, static_cast<int>(stb_vorbis_get_num_comments(v))) == nullptr);
-		CHECK(stb_vorbis_get_comment_by_field(v, "NO_SUCH_FIELD", nullptr) == nullptr);
-		stb_vorbis_close(v);
-	}
+	CHECK(opensAndPlays(argv[1]));
 
 	const std::string dir = argv[2];
 	struct Case {
@@ -86,11 +110,55 @@ int main(int argc, char** argv)
 		put32(data, c.at, c.value);
 		const std::string path = dir + "/" + c.name + ".ogg";
 		CHECK(writeFile(path, data));
-		stb_vorbis* bad = openPath(path, err);
-		CHECK(bad == nullptr);
-		if (bad)
-			stb_vorbis_close(bad);
+		CHECK(!opensAndPlays(path));
 		std::remove(path.c_str());
 	}
+
+	// Chained files whose second link has another channel count: decoding stops where the
+	// second link starts.
+	const std::string soundsDir = std::string(argv[1]).substr(0, std::string(argv[1]).rfind('/'));
+	const std::vector<char> stereo = readFile(soundsDir + "/lose.ogg");
+	CHECK(stereo.size() > 100);
+	{
+		std::vector<char> chained = original;
+		chained.insert(chained.end(), stereo.begin(), stereo.end());
+		const std::string path = dir + "/chained_mono_stereo.ogg";
+		CHECK(writeFile(path, chained));
+		int channels = 0;
+		CHECK(decodeAll(path, &channels) == decodeAll(argv[1]));
+		CHECK(channels == 1);
+		std::remove(path.c_str());
+	}
+	{
+		// Stereo then mono: without the check the reader would read pcm[1] of the mono link,
+		// which libvorbis never allocated (ASan reports it).
+		std::vector<char> chained = stereo;
+		chained.insert(chained.end(), original.begin(), original.end());
+		const std::string path = dir + "/chained_stereo_mono.ogg";
+		CHECK(writeFile(path, chained));
+		int channels = 0;
+		CHECK(decodeAll(path, &channels) == decodeAll(soundsDir + "/lose.ogg"));
+		CHECK(channels == 2);
+		std::remove(path.c_str());
+	}
+
+	// Files over the 64 MiB cap are refused before libvorbis sees them.
+	{
+		const std::string path = dir + "/too_big.ogg";
+		CHECK(writeFile(path, original));
+		std::FILE* f = std::fopen(path.c_str(), "r+b");
+		CHECK(f != nullptr);
+		if (f) {
+			std::fseek(f, 64L * 1024 * 1024, SEEK_SET); // sparse on most file systems
+			std::fputc(0, f);
+			std::fclose(f);
+		}
+		CHECK(!opensAndPlays(path));
+		std::remove(path.c_str());
+	}
+
+	// LOOPSTART=99999999999 does not fit in an int (atoi was undefined there) and LOOPLENGTH=-5
+	// is negative: both count as no loop, so the file plays once, with no hang or crash.
+	CHECK(decodeAll(std::string(argv[3]) + "/loop_huge.ogg") == decodeAll(argv[1]));
 	TEST_MAIN_END();
 }

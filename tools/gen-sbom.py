@@ -33,7 +33,6 @@ SUBMODULES = {
 # Copied into the tree, no git metadata: (name, version, license, upstream, location)
 VENDORED = [
     ("vgmstream", "r992 (2012, estimated)", "ISC", "https://github.com/vgmstream/vgmstream", "ThirdParty/vgmstream"),
-    ("stb_vorbis", "0.99996 (2007)", "MIT OR Unlicense", "https://github.com/nothings/stb", "Audiolib/minivorbis.cpp"),
     ("minimp3 (Bellard/Fiedler)", "2007", "LGPL-2.1-or-later", "https://keyj.emphy.de/minimp3/", "Audiolib/minimp3.c"),
     ("speex resampler", "unknown", "BSD-3-Clause", "https://github.com/xiph/speexdsp", "Audiolib/speex"),
     ("TinyThread++", "1.1", "Zlib", "https://tinythreadpp.bitsnbites.eu/", "Audiolib/tinythread.cpp"),

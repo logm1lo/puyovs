@@ -1,178 +1,266 @@
-#include <climits>
 #include "vorbisreader.h"
-#include "resampler.h"
-#include "minivorbis.h"
-#include <cstring>
+
+#include <vorbis/vorbisfile.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <climits>
+#include <cctype>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
-#include <cmath>
 
 namespace alib {
 
 #ifdef ALIB_OGG_SUPPORT
+namespace {
+
+// Sound and music files come from shared packs. libvorbis puts no limit on the size of a packet
+// or a comment, so the file size bounds what it can allocate. Real game music is far smaller.
+constexpr long kMaxVorbisFileSize = 64L * 1024 * 1024;
+
+// Holes (lost or damaged pages) and loop seeks give no samples. This many in a row with no
+// progress ends the read, so a broken file or loop cannot spin.
+constexpr int kMaxStalls = 16;
+
+size_t streamRead(void* ptr, size_t size, size_t nmemb, void* source)
+{
+	if (size == 0 || nmemb == 0) {
+		return 0;
+	}
+	size_t bytes = nmemb > SIZE_MAX / size ? SIZE_MAX : size * nmemb;
+	bytes = std::min(bytes, static_cast<size_t>(INT_MAX));
+	const int got = static_cast<BinaryStream*>(source)->read(ptr, bytes);
+	return got > 0 ? static_cast<size_t>(got) / size : 0;
+}
+
+int streamSeek(void* source, ogg_int64_t offset, int whence)
+{
+	if (offset < LONG_MIN || offset > LONG_MAX) {
+		return -1;
+	}
+	using Origin = BinaryStream::SeekOrigin;
+	const Origin origin = whence == SEEK_SET ? Origin::Beginning
+		: whence == SEEK_END                 ? Origin::End
+											 : Origin::Current;
+	return static_cast<BinaryStream*>(source)->seek(static_cast<long>(offset), origin) ? 0 : -1;
+}
+
+long streamTell(void* source)
+{
+	return static_cast<BinaryStream*>(source)->tell();
+}
+
+// A loop point from a comment: a whole non-negative number that fits in an int, else 0 ("none").
+// atoi() was used before; its result is undefined when the number does not fit.
+int parseLoopPoint(const char* text)
+{
+	if (!text) {
+		return 0;
+	}
+	while (std::isspace(static_cast<unsigned char>(*text))) {
+		++text;
+	}
+	if (*text < '0' || *text > '9') {
+		return 0;
+	}
+	errno = 0;
+	char* end = nullptr;
+	const long long v = std::strtoll(text, &end, 10);
+	while (std::isspace(static_cast<unsigned char>(*end))) {
+		++end;
+	}
+	if (errno != 0 || v > INT_MAX || *end != '\0') {
+		return 0;
+	}
+	return static_cast<int>(v);
+}
+
+}
+
 struct VorbisReader::Priv
 {
-	Priv(BinaryStream* strm) : strm(strm)
+	explicit Priv(BinaryStream* strm)
+		: strm(strm)
 	{
-		int err = VORBIS__no_error;
-
-		setVorbis(stb_vorbis_open_file(strm, 0, &err, nullptr));
-
-		if (err != VORBIS__no_error)
-		{
-			ALIB_RETURN_ERROR("Error loading vorbis stream [%u]\n", err);
+		if (strm->seekable() && strm->size() > kMaxVorbisFileSize) {
+			ALIB_RETURN_ERROR("Vorbis file larger than %ld bytes\n", kMaxVorbisFileSize);
 		}
 
+		ov_callbacks callbacks {};
+		callbacks.read_func = streamRead;
+		callbacks.seek_func = strm->seekable() ? streamSeek : nullptr;
+		callbacks.close_func = nullptr; // the stream is deleted in ~Priv
+		callbacks.tell_func = strm->seekable() ? streamTell : nullptr;
+
+		const int err = ov_open_callbacks(strm, &file, nullptr, 0, callbacks);
+		if (err < 0) {
+			ALIB_RETURN_ERROR("Error loading vorbis stream [%d]\n", err);
+		}
+		opened = true;
+
+		const vorbis_info* info = ov_info(&file, -1);
+		if (!info || info->channels < 1 || info->rate < 1 || info->rate > INT_MAX) {
+			ALIB_RETURN_ERROR("Bad vorbis stream format\n");
+		}
+		numChannels = info->channels;
+		sampleRate = static_cast<int>(info->rate);
+
+		// A forged granule position can claim any length; one that does not fit counts as unknown.
+		const ogg_int64_t total = strm->seekable() ? ov_pcm_total(&file, -1) : -1;
+		numSamples = total > 0 && total <= INT_MAX ? static_cast<int>(total) : 0;
+
+		readLoopPoints();
 		error = false;
 	}
 
 	~Priv()
 	{
-		stb_vorbis_close(vorbis);
-
+		if (opened) {
+			ov_clear(&file);
+		}
 		delete strm;
 	}
 
-	stb_vorbis* vorbis = nullptr;
-	stb_vorbis_info info;
-	Resampler* resampler = nullptr;
 	BinaryStream* strm = nullptr;
-	int loopStart = 0, loopEnd, loopLen = 0, cursor = 0;
-
+	OggVorbis_File file {};
+	bool opened = false;
+	bool ended = false;
+	int loopStart = 0, loopEnd = 0, loopLen = 0, cursor = 0;
 	int sampleRate = 0, numChannels = 0, numSamples = 0;
-	bool needConversion = false, error = true;
-	Buffer buffer;
+	bool error = true;
 
-	void setVorbis(stb_vorbis* v)
+	void readLoopPoints()
 	{
-		if (!v)
-		{
+		vorbis_comment* comments = ov_comment(&file, -1);
+		if (!comments) {
 			return;
 		}
-		
-		stb_vorbis_close(vorbis);
-
-		vorbis = v;
-		info = stb_vorbis_get_info(v);
-
-		loopStart = loopLen = cursor = 0;
-
-		for (const auto name : { "LOOPSTART", "loop_start", "LOOP_START", "LoopStart" })
-		{
-			const char *field = stb_vorbis_get_comment_by_field(vorbis, name, nullptr);
-			if (field)
-			{
-				loopStart = atoi(field);
-				break;
-			}
+		// vorbis_comment_query compares tag names without regard to case.
+		loopStart = parseLoopPoint(vorbis_comment_query(comments, "LOOPSTART", 0));
+		loopLen = parseLoopPoint(vorbis_comment_query(comments, "LOOPLENGTH", 0));
+		if (loopLen == 0) {
+			// Older packs spell it LOOP_LENGTH.
+			loopLen = parseLoopPoint(vorbis_comment_query(comments, "LOOP_LENGTH", 0));
+		}
+		if (loopStart == 0) {
+			loopStart = parseLoopPoint(vorbis_comment_query(comments, "LOOP_START", 0));
 		}
 
-		for (const auto name : { "LOOPLENGTH", "loop_length", "LOOP_LENGTH", "LoopLength" })
-		{
-			const char* field = stb_vorbis_get_comment_by_field(vorbis, name, nullptr);
-			if (field)
-			{
-				loopLen = atoi(field);
-				break;
-			}
-		}
-
-		numChannels = info.channels;
-		numSamples = strm->seekable() ? stb_vorbis_stream_length_in_samples(v) : 0;
-		sampleRate = info.sample_rate;
-
-		// Loop points come from the file's comments: no negatives, no int overflow.
-		if (loopStart < 0 || loopLen < 0)
-		{
-			loopStart = loopLen = 0;
-		}
-
-		if (loopLen > 0)
-		{
+		if (loopLen > 0) {
 			const long long end = static_cast<long long>(loopStart) + loopLen;
 			loopEnd = end > INT_MAX ? INT_MAX : static_cast<int>(end);
-		}
-		else
-		{
+		} else {
 			loopEnd = numSamples;
-		}
-
-		if (loopEnd < loopStart)
-		{
-			loopEnd = loopStart = loopLen = 0;
 		}
 
 		// A loop must lie inside the stream. LOOPSTART past the end used to make read()
 		// recurse without progress until the audio thread's stack overflowed.
-		if (loopLen > 0 && numSamples > 0 && (loopStart >= numSamples || loopEnd > numSamples))
-		{
+		if (loopLen > 0 && numSamples > 0 && (loopStart >= numSamples || loopEnd > numSamples)) {
 			loopEnd = loopStart = loopLen = 0;
 		}
 	}
 
+	// Decodes up to maxFrames frames into out (interleaved). Returns the number of frames, 0 at
+	// the end of the stream, or -1 for a hole that gave no samples.
+	int decode(float* out, int maxFrames)
+	{
+		float** pcm = nullptr;
+		int link = 0;
+		const long got = ov_read_float(&file, &pcm, maxFrames, &link);
+		if (got == OV_HOLE) {
+			return -1;
+		}
+		if (got <= 0) {
+			ended = true;
+			return 0;
+		}
+		// A chained file can change format between links. The output is interleaved for the first
+		// link's channel count: a later link with fewer channels has no pcm[c] for the rest, and
+		// one with another rate would play at the wrong speed. Stop at such a link.
+		const vorbis_info* info = ov_info(&file, -1);
+		if (!info || info->channels != numChannels || info->rate != sampleRate || got > maxFrames) {
+			ended = true;
+			return 0;
+		}
+		const int frames = static_cast<int>(got);
+		for (int f = 0; f < frames; ++f) {
+			for (int c = 0; c < numChannels; ++c) {
+				out[static_cast<size_t>(f) * numChannels + c] = pcm[c][f];
+			}
+		}
+		return frames;
+	}
+
 	void read(float* buffer, int& length)
 	{
-		if (error || !vorbis || length <= 0)
-		{
+		if (error || length <= 0) {
 			length = 0;
 			return;
 		}
 
-		const int wantEnd = loopEnd > 0 ? std::min(loopEnd, numSamples) : numSamples;
-		int wantLen = length, total = 0;
-
-		// Iterative: a pass that yields nothing ends the read, so a bad loop cannot spin.
-		for (int pass = 0; pass < 8 && wantLen > 0; ++pass)
-		{
-			int chunk = wantLen;
-			if (wantEnd > 0 && cursor + chunk >= wantEnd)
-			{
-				chunk = std::max(0, wantEnd - cursor);
-			}
-
-			const int got = chunk > 0
-				? stb_vorbis_get_samples_float_interleaved(vorbis, numChannels, buffer, chunk * numChannels)
-				: 0;
-			cursor += got;
-			buffer += got * numChannels;
-			wantLen -= got;
-			total += got;
-
-			const bool atLoopEnd = loopLen > 0 && wantEnd > 0 && cursor >= wantEnd;
-			if (wantLen > 0 && atLoopEnd)
-			{
-				reset();
-				seekForward(loopStart);
+		const bool looping = loopLen > 0 && numSamples > 0;
+		int wantLen = length, total = 0, stalls = 0;
+		while (wantLen > 0 && stalls < kMaxStalls) {
+			if (looping && cursor >= loopEnd) {
+				if (!seekTo(loopStart)) {
+					break;
+				}
+				++stalls;
 				continue;
 			}
-			if (got == 0)
-			{
+			if (ended) {
 				break;
 			}
+
+			int chunk = wantLen;
+			if (looping) {
+				chunk = std::min(chunk, loopEnd - cursor);
+			}
+			const int got = decode(buffer, chunk);
+			if (got < 0) {
+				++stalls;
+				continue;
+			}
+			if (got == 0) {
+				if (!looping) {
+					break;
+				}
+				// The stream ended before the loop end it claimed: loop from here.
+				loopEnd = cursor;
+				continue;
+			}
+			stalls = 0;
+			cursor += got;
+			buffer += static_cast<size_t>(got) * numChannels;
+			wantLen -= got;
+			total += got;
 		}
 
 		length = total;
 	}
 
-	void seekForward(int samples)
+	bool seekTo(int sample)
 	{
-		if (samples < 1)
-		{
-			return;
+		if (ov_pcm_seek(&file, sample) != 0) {
+			ended = true;
+			return false;
 		}
-
-		cursor += samples;
-		stb_vorbis_seek_forward(vorbis, samples);
+		cursor = sample;
+		ended = false;
+		return true;
 	}
 
 	void reset()
 	{
-		cursor = 0;
-		stb_vorbis_seek_start(vorbis);
+		if (!error) {
+			seekTo(0);
+		}
 	}
 
-	bool atEnd()
+	bool atEnd() const
 	{
-		return numSamples > 0 ? cursor >= numSamples : false;
+		return numSamples > 0 ? cursor >= numSamples && loopLen == 0 : ended;
 	}
 };
 
