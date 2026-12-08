@@ -9,6 +9,8 @@
 #include "stub_frontend.h"
 
 #include "../Puyolib/Animation.h"
+#include "../Puyolib/AssetBundle.h"
+#include "../Puyolib/AssetPath.h"
 #include "../Puyolib/global.h"
 
 #include <cstring>
@@ -204,6 +206,36 @@ static std::map<std::string, std::function<void()>> cases()
 		for (const auto& s : r.front.sounds)
 			plays += s->plays;
 		CHECK(plays == 2);
+	};
+	c["settings_names"] = [] {
+		// Settings.json folder names are pasted into asset paths (file-parser-findings 8).
+		ppvs::GameAssetSettings gs;
+		gs.baseAssetDir = "/base/";
+		gs.background = "../../../../home/user";
+		gs.puyo = "..";
+		gs.sfx = "C:\\x";
+		gs.characterSetup[ppvs::ARLE] = "../../etc";
+		ppvs::TokenFnTranslator t(&gs);
+		const std::string bg = t.token2fn(ppvs::AnimationToken::bg);
+		const std::string ch = t.token2fn(ppvs::AnimationToken::characterPack, ppvs::ARLE);
+		const std::string sfx = t.token2fn(ppvs::SoundEffectToken::chain1);
+		CHECK(bg.find("..") == std::string::npos);
+		CHECK(bg.find("Forest") != std::string::npos);
+		CHECK(ch.find("..") == std::string::npos);
+		CHECK(sfx.find("Default") != std::string::npos);
+		CHECK(sfx.find(':') == std::string::npos);
+
+		CHECK(ppvs::isSafeFolderName("Forest"));
+		CHECK(ppvs::isSafeFolderName("Puyo Puyo 20th"));
+		CHECK(!ppvs::isSafeFolderName(""));
+		CHECK(!ppvs::isSafeFolderName("."));
+		CHECK(!ppvs::isSafeFolderName(".."));
+		CHECK(!ppvs::isSafeFolderName("a/b"));
+		CHECK(!ppvs::isSafeFolderName("a\\b"));
+		CHECK(ppvs::isSafeAssetName("sub/a.png"));
+		CHECK(!ppvs::isSafeAssetName("sub/../a.png"));
+		CHECK(!ppvs::isSafeAssetName("\\\\server\\share\\a.png"));
+		CHECK(!ppvs::isSafeAssetName("a.png:stream"));
 	};
 	return c;
 }

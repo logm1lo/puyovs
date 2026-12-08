@@ -1052,7 +1052,7 @@ ppvs::AssetBundle* MainWindow::generateFolderBundle(const QString& base_path)
 	assetSettings->puyo = settings.string("custom", "puyo", "Default").toUtf8().data();
 	assetSettings->sfx = settings.string("custom", "sound", "Default").toUtf8().data();
 	QStringList characters(settings.charMap());
-	for (int i = 0; i < characters.count(); i++) {
+	for (int i = 0; i < characters.count() && i < ppvs::kNumCharacters; i++) {
 		auto ch = ppvs::PuyoCharacter(i);
 		assetSettings->characterSetup[ch] = characters.at(i).toStdString();
 	}
@@ -1069,7 +1069,7 @@ ppvs::AssetBundle* MainWindow::generateDefaultBundle()
 	assetSettings->puyo = "Default";
 	assetSettings->sfx = "Default";
 	QStringList characters(settings.charMap());
-	for (int i = 0; i < characters.count(); i++) {
+	for (int i = 0; i < characters.count() && i < ppvs::kNumCharacters; i++) {
 		auto ch = ppvs::PuyoCharacter(i);
 		assetSettings->characterSetup[ch] = "";
 	}

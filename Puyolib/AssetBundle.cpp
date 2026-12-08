@@ -4,6 +4,7 @@
 #include "AssetBundle.h"
 #include "GameSettings.h"
 #include <filesystem>
+#include "AssetPath.h"
 #include <cstring>
 #include <regex>
 #include <utility>
@@ -31,14 +32,21 @@ TokenFnTranslator::TokenFnTranslator(ppvs::GameAssetSettings* aS)
 TokenFnTranslator::~TokenFnTranslator() = default;
 
 
+// Folder names come from Settings.json; anything that is not a single plain folder name falls
+// back to the default instead of being pasted into the path ("../../.." used to work).
+static std::string folderOr(const std::string& name, const char* fallback)
+{
+	return isSafeFolderName(name) ? name : std::string(fallback);
+}
+
 void TokenFnTranslator::reload()
 {
 	specialTokens = {
 		{ "%base%", gameSettings->baseAssetDir + "." }, // HACK: fix importing from GameSetttings
 		{ "%lang", gameSettings->language },
-		{ "%background%", kFolderUserBackgrounds + "/" + gameSettings->background },
-		{ "%puyo%", kFolderUserPuyo + "/" + gameSettings->puyo },
-		{ "%sfx%", gameSettings->sfx },
+		{ "%background%", kFolderUserBackgrounds + "/" + folderOr(gameSettings->background, "Forest") },
+		{ "%puyo%", kFolderUserPuyo + "/" + folderOr(gameSettings->puyo, "Default") },
+		{ "%sfx%", folderOr(gameSettings->sfx, "Default") },
 		{ "%usersounds%", kFolderUserSounds},
 		{ "%charsetup%", kFolderUserCharacter  }
 		// { "%custom%", custom_value } // Specifier for menus, animations
@@ -89,11 +97,13 @@ std::string TokenFnTranslator::token2fn(const std::string& token, PuyoCharacter 
 {
 
 	std::string result = token2fn(token, "");
-	// Character-specific
+	// Character-specific. An unsafe name acts like an empty slot (no files found, defaults used).
+	const std::string& setup = gameSettings->characterSetup[sanitizeCharacter(character)];
+	const std::string name = isSafeFolderName(setup) ? setup : std::string();
 	size_t pos = result.find("%char%"); // First occurence
 	while (pos != std::string::npos) {
-		result.replace(pos, strlen("%char%"), gameSettings->characterSetup[character]);
-		pos = result.find("%char%", pos + gameSettings->characterSetup[character].length()); // Next (if any) occurence
+		result.replace(pos, strlen("%char%"), name);
+		pos = result.find("%char%", pos + name.length()); // Next (if any) occurence
 	}
 
 	return result;
