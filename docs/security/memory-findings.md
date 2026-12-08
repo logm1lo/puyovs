@@ -8,6 +8,13 @@ Line numbers are for commit 0166946.
 
 Counts: 0 critical, 0 high, 6 medium, 8 low. Remote: 6. Local only: 8.
 
+
+## Status on 2026-12-08
+
+Fixed: R1 (`6314158`), R2, R3, R4, L3 (`110bbf2`), R6 and L5 (`2c3d9c2`), L1 (`3579e1f`). The
+stream leaks in L6 that come from reader ownership are fixed in `52b0c1f`. Open: R5, L2, L4, the
+rest of L6, L7, L8.
+
 ## Findings (remote)
 
 "Remote" here means reachable from another player, the server, or a file people pass around (mod packs, music, language files).

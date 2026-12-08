@@ -4,6 +4,15 @@ Snapshot: `/tmp/claude-1000/s/819406983941/scratchpad/review`, commit `f372c3a` 
 
 Threat model used: character packs, backgrounds, puyo skins, sound packs, music packs (including `User/Music/*.m3u`), language packs and replays come from other players. Settings.json and `update.ldb` are local files, so issues in them are rated lower.
 
+
+## Status on 2026-12-08
+
+Fixed: 1 (`c01d33c`), 2 (`af006e4`), 3 (`52b0c1f`, minimal patch in the vendored riff.c), 4
+(`110bbf2`), 5 and 6 (`afce01a`, TinyXML removed), 7 (`2c3d9c2`), 8 (`afce01a` for animation
+names, `12d046d` for Settings.json names), 9 (`635a7a6`), 11 (`6f0194e`, total budget; the
+per-frame event scan is still open), 13 (updater removed, `5d12330`). Open: 10 (image limits,
+planned with Qt 6), 12 (ClientNG only).
+
 ## Review of the replay fix
 
 `Game::loadReplay` (`Puyolib/Game.cpp:1263-1431`) and `Game::saveReplay` (`Puyolib/Game.cpp:1077-1261`).

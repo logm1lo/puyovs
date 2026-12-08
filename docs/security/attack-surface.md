@@ -101,3 +101,45 @@ Whether the closed server does the same is unknown.
 8. `PVS_ENet/PVS_Client.cpp:298,358,489,434`: missing `break`s and null dereference on peer events.
 9. `Puyolib/Animation.cpp:33` + `tinyxml*`: TinyXML 2.6.2 with CVE-2021-42260 on mod pack XML.
 10. `Client/startupdialog.cpp:9,34`: server HTML with link opening of any scheme.
+
+## 7. Status on 2026-12-08 (branch `hardening/phase1`)
+
+Line numbers in sections 1 to 6 refer to the baseline. Commit ids below are on this branch. Each
+fix has a test in `Tests/` or a fuzz target in `fuzz/` that fails on the code before it, except
+where the table says otherwise.
+
+| Entry | Status | Commits |
+|---|---|---|
+| N1 ENet packets | Fixed: string over-read, fall-throughs, null peers; ENet updated to upstream master, 1 MiB packet and 4 MiB waiting-data limits. Fuzzed (`fuzz_packet`) | `bf18ff2`, `53dd135`, `fed5cc9` |
+| N2 Server messages | Fixed: token counts checked before indexing | `a041bc8` |
+| N3 Game messages from players | Fixed: bounds-checked parser (`NetMessage`), every index clamped. Fuzzed (`fuzz_message`) | `25c9a52`, `209d55f`, `53dd135` |
+| N4 Room descriptions | Fixed: indexing checked, player count clamped, plain text. Rule values that are multiplied later are clamped | `a041bc8`, `6192e42`, `6f0194e` |
+| N5 Chat, names, room names | Fixed: plain text everywhere, challenge link escaped, challenge cancel and auto-reject accepted only from the right peer | `236982e`, `6192e42`, `6314158` |
+| N6 MOTD, kick text | Fixed: MOTD sanitized to plain text with https links only | `236982e`, `6192e42` |
+| N7 Server list | Fixed: HTTPS only, size capped, line format checked | `5d12330` |
+| N8 Updater | Removed. Notify-only GitHub release check instead. Fuzzed (`fuzz_release_json`) | `5d12330`, `0166946`, `ab5ae44` |
+| N9 Playlist URLs | Fixed: local files only, 1 MiB playlist cap | `635a7a6` |
+| F1 Replays | Fixed: heap overflow, sizes, names; parsing split into `ReplayFile.cpp` and validated before anything is applied; 64 MiB total decompressed budget. Fuzzed (`fuzz_replay`) | `f372c3a`, `6f0194e` |
+| F2 animation.xml | Fixed: TinyXML removed; `QXmlStreamReader` loader with size, depth, element and text limits, no DTDs; null, unknown-name and bind-cycle crashes fixed. Fuzzed (`fuzz_animation_xml`) | `afce01a` |
+| F3 Image and sound names in animation.xml | Fixed: relative names only, no `..`, drive letters, colons or control characters; symlinks resolved and kept inside the pack folder | `afce01a` |
+| F4 Images | Open: no dimension or size cap on `QImage` (file-parser-findings 10). Planned with the Qt 6 port (`QImageReader::setAllocationLimit`) | |
+| F5 Music and sounds | Partly fixed: Vorbis comment overflow, loop recursion, sample rate overflow, stop() race, companion files; vgmstream limited to six formats and its RIFF parser fixed. Open: stb_vorbis is from 2007 (see `dependencies.md`) | `c01d33c`, `110bbf2`, `52b0c1f` |
+| F6 Language JSON | Fixed: no printf formats from translations; parsing limited and exception-free | `af006e4`, `2c3d9c2` |
+| F7 Settings.json | Fixed: exception-free, wrong types fall back to defaults, character ids clamped, folder names must be single plain names | `2c3d9c2`, `3579e1f`, `12d046d` |
+| F8 Updater databases | Removed with the updater | `5d12330` |
+| E1 Command line | `--remove-cruft` removed with the updater | `5d12330` |
+
+Ten riskiest locations from section 6: 1 to 8 and 10 are fixed (commits above). 9 (TinyXML) is
+fixed in `afce01a`.
+
+Still open, in order:
+
+1. Replace the 2007 stb_vorbis decoder (`dependencies.md`).
+2. Legacy server trusts the sender id in packets (network-findings H1). Server-side; the new
+   room protocol (Phase 5) assigns ids on the server.
+3. Image size limits (F4) and the `GLManager` stale pointer (memory-findings L2), both in the
+   Qt 6 port.
+4. MOTD dialogs that are never freed (memory-findings R5) and the keychain nested event loop
+   (memory-findings L4).
+5. Login is still an unsalted MD5 sent in clear to the legacy server. Only the new protocol can
+   fix that.

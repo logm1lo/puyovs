@@ -1,0 +1,63 @@
+# Dependencies
+
+Checked on 2026-12-08 against OSV, NVD, distribution trackers and upstream release pages. CVE
+lists for old vendored code are rarely complete, so "no known CVE" is not "safe". Reachability
+says whether data an attacker controls can get to the code in the Qt client (`PuyoVS`), the SDL
+client (`vs2`, ClientNG) or both.
+
+Generate a CycloneDX SBOM for a release with `tools/gen-sbom.py -o puyovs-<version>.cdx.json`
+(standard library only). Vendored copies have no git metadata and are listed by hand in the
+script; update its table together with the one below.
+
+## Submodules (pinned by commit)
+
+| Library | Pin | Latest checked | Used by | Untrusted input reaching it | Known issues at the pin | Action |
+|---|---|---|---|---|---|---|
+| ENet | `5a9c537` (1.3.18 + 17) | same | PuyoVS | Every UDP packet from the server | None known | Done (`fed5cc9`). Packet size and waiting data are capped in `PVS_Limits.cpp` |
+| jsoncpp | `69098a1` (1.9.5 + 6, 2023-06) | 1.9.6 released; 1.9.7 referenced by Aikido | PuyoVS | Language packs, Settings.json | AIKIDO-2024-10261 (out-of-bounds read, up to 1.9.5, fixed in 1.9.6); AIKIDO-2026-10453/10454 (up to 1.9.6). No CVE ids. Whether the six commits after 1.9.5 include the 1.9.6 fix is not checked | Update to the newest tag. Exposure is already reduced: size 4 MiB, depth 64, no exceptions (`2c3d9c2`) |
+| zlib-ng | `b56a2fd` (2.0.6, 2021-12) | 2.2.x | Puyolib (replays), libspng | Replay blocks through `uncompress()` | CVE-2022-37434 needs `inflateGetHeader()`, which nothing here calls: not reachable | Update to the current 2.2 release in the next dependency pass |
+| SDL2 | `8c9beb0` (2.24.0, 2022-08) | 2.32.x | Inputlib (joysticks) in PuyoVS; all of vs2 | Joystick input only in PuyoVS. vs2 does not load BMPs from packs | CVE-2022-4743 (leak in GLES texture creation, fixed in 2.26.0); older surface CVEs fixed before 2.24 | Update to 2.32.x. Low priority for PuyoVS |
+| SDL_ttf | `4a318f8` (2.22.0) | 2.24.x | vs2 only | Fonts shipped in Assets (not from packs) | Bundles FreeType 2.13.2: CVE-2026-23865 (out-of-bounds read in variable font tables, fixed in 2.14.2). CVE-2025-27363 does not apply to 2.13.2 | Update SDL_ttf and its FreeType when ClientNG is built for release. Not in PuyoVS |
+| libspng | `adc9439` (0.7.4 + 2) | 0.7.4 | vs2 only | PNG images from packs | None found | Keep. Add an image dimension cap where vs2 loads images |
+| glm | `cc98465` | n/a | header-only math | None | None | Keep |
+
+## Vendored copies (no history)
+
+| Library | Version | Used by | Untrusted input | Known issues | Action |
+|---|---|---|---|---|---|
+| stb_vorbis (`Audiolib/minivorbis.cpp`) | 0.99996 (2007) | Audiolib (PuyoVS and vs2) | Every `.ogg` sound and music file, including character and sound packs | This predates every published stb_vorbis fix: CVE-2019-13217 to 13223 (fixed in 1.17), CVE-2023-45675 to 45682 (affect up to 1.22; fixes exist only as downstream patches, for example sezero/stb and libxmp). Only the comment reader was hardened here (`c01d33c`) | **Highest priority.** Replace with current stb_vorbis plus the 2023 patches, or with libvorbis from the system (Linux) and vcpkg (Windows), then fuzz the reader |
+| vgmstream (`ThirdParty/vgmstream`) | about r992 (2012) | Audiolib | Music files | 2026 CVEs are in Relic, G.722.1, Vorbis and MPEG code, which is not compiled or not reachable here. The 2012 meta parsers have had no review | Allowlist: only wav, vag, dsp, stm, adx and xa reach vgmstream (this batch). Update to r2168 with only those metas in Phase 3 |
+| minimp3 (`Audiolib/minimp3.c`) | 2007 | compiled into Audiolib, never called | None | Unreviewed | Remove from the build |
+| speex resampler (`Audiolib/speex`) | unknown | Audiolib | Sample rate and channel count, now range-checked in `stream.cpp` (`110bbf2`) | None known | Keep |
+| TinyThread++ | 1.1 | Audiolib | None | None | Replace with `std::thread` during the Qt 6 port |
+| TinyXML | 2.6.2 | removed in this batch | was: animation.xml | CVE-2021-42260; out-of-bounds read in `ReadText` shown by `Tests/test_animation.cpp` | Done: replaced by `QXmlStreamReader` with size, depth and element limits |
+
+## System libraries
+
+| Library | Where it comes from | Notes |
+|---|---|---|
+| Qt 5.15 | Distribution packages (Linux); upstream CI ships a static 5.15.2 from 2020 on Windows | No open-source 5.15 patch releases after 5.15.2. The Qt 6 port (Phase 3) is also the fix for this |
+| QtKeychain | Distribution package, optional | Used only when found (`f9372c2`) |
+| OpenGL, ALSA/PulseAudio, X11/Wayland | System | Not bundled |
+
+## Update order
+
+1. stb_vorbis: shared sound packs reach it, and it predates every published fix.
+2. vgmstream r2168 with only the allowlisted metas (or drop it and keep wav plus Ogg).
+3. jsoncpp to the newest tag.
+4. Qt 6 (Phase 3), which also replaces the 2020 Windows Qt.
+5. SDL2 2.32.x and zlib-ng 2.2.x.
+6. SDL_ttf/FreeType and libspng before ClientNG ships.
+
+Sources: [OSV CVE-2022-37434](https://osv.dev/vulnerability/CVE-2022-37434),
+[Snyk SDL (conan)](https://security.snyk.io/package/conan/sdl),
+[Mageia bug for CVE-2022-4743](https://bugs.mageia.org/show_bug.cgi?id=31418),
+[CVE-2026-23865](https://packages.altlinux.org/en/vuln/CVE-2026-23865),
+[Debian CVE-2025-27363](https://security-tracker.debian.org/tracker/CVE-2025-27363),
+[AIKIDO-2024-10261](https://intel.aikido.dev/cve/AIKIDO-2024-10261),
+[AIKIDO-2026-10454](https://intel.aikido.dev/cve/AIKIDO-2026-10454),
+[jsoncpp releases](https://www.github.com/open-source-parsers/jsoncpp/releases),
+[OSV CVE-2023-45675](https://osv.dev/vulnerability/CVE-2023-45675),
+[Debian CVE-2023-45682](https://security-tracker.debian.org/tracker/CVE-2023-45682),
+[sezero/stb fix commit](https://www.github.com/sezero/stb/commit/65cae52dda8a00129310e8a1ce6578121003e2b3),
+[vgmstream releases](https://github.com/vgmstream/vgmstream/releases).
