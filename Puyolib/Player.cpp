@@ -65,7 +65,7 @@ Player::Player(const PlayerType type, const int playerNum, const int totalPlayer
 	m_colors = 4;
 
 	// Player 1 abides default character
-	m_character = playerNum != 1 ? ARLE : m_currentGame->m_settings->defaultPuyoCharacter;
+	m_character = playerNum != 1 ? ARLE : sanitizeCharacter(m_currentGame->m_settings->defaultPuyoCharacter);
 	m_cpuAi = nullptr;
 	m_divider = 2;
 
@@ -538,7 +538,7 @@ int Player::getRandom(const int in, PuyoRng* rng)
 // Set character and initialize all related values (voice, animation, background)
 void Player::setCharacter(PuyoCharacter character, bool show)
 {
-	m_character = character;
+	m_character = sanitizeCharacter(character);
 	initVoices();
 	const PosVectorFloat offset(
 		m_activeField->getProperties().centerX * 1,
@@ -569,7 +569,7 @@ void Player::setCharacter(PuyoCharacter character, bool show)
 
 void Player::setFieldImage(PuyoCharacter character)
 {
-	FeImage* im = m_data->imgCharField[static_cast<unsigned char>(character)];
+	FeImage* im = m_data->imgCharField[sanitizeCharacter(character)];
 	if (!im || im->error()) {
 		m_fieldSprite.setImage(m_playerNum == 1 ? m_data->imgField1 : m_data->imgField2);
 	} else {

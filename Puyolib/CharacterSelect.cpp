@@ -660,7 +660,7 @@ int CharacterSelect::findCurrentCharacter(const int i) const
 			return j;
 		}
 	}
-	return -1;
+	return 0; // unknown character: select the first slot instead of indexing [-1]
 }
 
 // Sets animation for setting a character, does not actually set the player character if character select is not active!

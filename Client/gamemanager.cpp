@@ -177,7 +177,7 @@ GameWidget* GameManager::createGame(ppvs::GameSettings* gs, const QString& roomN
 	}
 
 	// Set default character
-	gs->defaultPuyoCharacter = ppvs::PuyoCharacter(settings.integer("account", "defaultcharacter", 2));
+	gs->defaultPuyoCharacter = ppvs::sanitizeCharacter(settings.integer("account", "defaultcharacter", 2));
 
 	// Load controls
 	gs->controls["1a"] = settings.string("controlsp1", "a", "x").toStdString();
@@ -560,7 +560,7 @@ void GameManager::peerStatusReceived(QString channel, QString peer, uchar status
 		if (status == 1) {
 			// Set player 1 to human
 			if (game->m_players.size() > 0) {
-				ppvs::PuyoCharacter chara = ppvs::PuyoCharacter(pvsApp->settings().integer("account", "defaultcharacter", 2));
+				ppvs::PuyoCharacter chara = ppvs::sanitizeCharacter(pvsApp->settings().integer("account", "defaultcharacter", 2));
 				pln = 1;
 
 				game->m_players[0]->setPlayerType(ppvs::HUMAN);

@@ -1,6 +1,7 @@
 // Regression tests for parsing of game messages received from other players.
 
 #include "../Puyolib/NetMessage.h"
+#include "../Puyolib/global.h"
 #include "check.h"
 
 #include <string>
@@ -126,6 +127,20 @@ static void testCharacter()
 	CHECK(!parseCharacter("abc", c));
 }
 
+static void testSanitizeCharacter()
+{
+	// Settings.json "defaultcharacter" went straight into imgCharField[24] and friends.
+	using ppvs::sanitizeCharacter;
+	CHECK(sanitizeCharacter(0) == ppvs::ACCORD);
+	CHECK(sanitizeCharacter(2) == ppvs::ARLE);
+	CHECK(sanitizeCharacter(23) == static_cast<ppvs::PuyoCharacter>(23));
+	CHECK(sanitizeCharacter(24) == ppvs::ARLE);
+	CHECK(sanitizeCharacter(97) == ppvs::ARLE);
+	CHECK(sanitizeCharacter(-1) == ppvs::ARLE);
+	CHECK(sanitizeCharacter(1LL << 40) == ppvs::ARLE);
+	CHECK(sanitizeCharacter(255, static_cast<ppvs::PuyoCharacter>(2)) == static_cast<ppvs::PuyoCharacter>(2));
+}
+
 static void testFileComponent()
 {
 	CHECK(sanitizeFileComponent("Arle_123") == "Arle_123");
@@ -149,5 +164,6 @@ int main()
 	testAcceptable();
 	testCharacter();
 	testFileComponent();
+	testSanitizeCharacter();
 	TEST_MAIN_END();
 }

@@ -39,7 +39,9 @@ DropSet dropPattern[] = {
 MovePuyoType getFromDropPattern(const PuyoCharacter p, int i)
 {
 	i %= 16;
-	return dropPattern[static_cast<unsigned char>(p)].mpt[i];
+	if (i < 0)
+		i += 16;
+	return dropPattern[sanitizeCharacter(p)].mpt[i];
 }
 
 int nuisanceDropPattern(const int maxX, int cycle)
