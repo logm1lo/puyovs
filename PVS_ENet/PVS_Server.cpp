@@ -22,18 +22,21 @@ void PVS_Server::checkEvent()
 		case ENET_EVENT_TYPE_CONNECT:
 			connect(event);
 			break;
-		case ENET_EVENT_TYPE_RECEIVE:
-			if (receive(event) == 0)
+		case ENET_EVENT_TYPE_RECEIVE: {
+			// receive() acts on the packet, so call it once (it used to run up to three times).
+			const int result = receive(event);
+			if (result == 0)
 				onReceive();
-			else if (receive(event) == ERROR_PACKET) {
+			else if (result == ERROR_PACKET) {
 				std::snprintf(currentErrorString, sizeof currentErrorString, "Error at reading or writing packet.");
 				onError();
-			} else if (receive(event) == ERROR_OTHER) {
+			} else if (result == ERROR_OTHER) {
 				std::snprintf(currentErrorString, sizeof currentErrorString, "Bad or strange request from peer.");
 				onError();
 			}
 			enet_packet_destroy(event.packet);
 			break;
+		}
 		case ENET_EVENT_TYPE_DISCONNECT:
 			disconnect(event);
 			break;
