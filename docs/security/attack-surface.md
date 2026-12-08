@@ -165,6 +165,22 @@ While checking, the last `sprintf`/`strcpy` calls in our code became bounded cal
 only local data reached them), and the reference server stopped processing a packet up to three
 times (`aa32903`).
 
+Third `/security-review` (fresh session, over all of the above) also found nothing above the bar.
+Its four notes, traced:
+- The MOTD parser opened files. `QTextDocumentFragment::fromHtml` without a resource provider
+  loads `<link>` stylesheets, CSS `@import` and background images through `QFile` while parsing,
+  so `file://host/share` leaked the NTLM hash on Windows. It now gets a provider that loads
+  nothing (`e2c9586`), with a test that fails on the old code. The confidence was only 0.5
+  because the reviewer could not check Qt's source; the Qt 5.15 source settles it.
+- Chat logs were written under a folder named by the server's channel name, so `../` escaped the
+  logs folder when "save chat" was on. The name now goes through `sanitizeFileComponent`
+  (`2c7121f`).
+- vgmstream's RIFF size checks could overflow where `off_t` is 32 bits (MSVC). They now compare
+  by subtraction (`3baced7`). Only Windows was affected, so the new test cases cannot fail on
+  Linux.
+- A possible null `challenge.game` after `createGame()` is not reachable (network-findings,
+  "Needs manual check").
+
 Still open, in order:
 
 1. Replace the 2007 stb_vorbis decoder (`dependencies.md`).

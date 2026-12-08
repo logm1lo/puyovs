@@ -185,6 +185,15 @@ Only items at 80% confidence or higher are listed. Severity assumes the user ins
 - Scenario: A sound pack ships an `.ogg` whose setup header repeats a floor1 X value, which the Vorbis spec forbids but the decoder did not check. Two points then share an x and `draw_line` divides by zero, killing the client; the repeated point also gets an uninitialized neighbour index from the stack.
 - Fix: from current stb_vorbis (1.25): refuse the setup header when the sorted X list has a repeat, and initialize `low`/`hi`. Test: `Tests/data/floor1_dup_x.ogg` (first floor1 X value of `allclear.ogg` set to 0) must be refused.
 
+### 16. vgmstream RIFF size checks overflow where off_t is 32 bits
+
+- Location: `ThirdParty/vgmstream/vgmstream/src/meta/riff.c`, `current_chunk+8+chunk_size` in `parse_adtl` and in the RIFF and RIFX chunk walks, and `riff_size+8` in both truncation checks, at `3baced7^`
+- CWE: CWE-190
+- Severity: Medium on Windows (walk at negative offsets from a shared file); none on 64-bit Linux
+- Confidence: 85% for the overflow (MSVC's `off_t` is a 32-bit `long`); what the negative-offset reads then do in each streamfile was not traced
+- Scenario: A character or music pack ships a `.wav` with a chunk size near `INT_MAX`. On a Windows build the end check wraps negative and passes, and the parser keeps reading chunk headers at negative offsets. `riff_size+8` also wraps in 32-bit unsigned arithmetic on every platform for sizes from `0xFFFFFFF8`, which on Linux only skipped the chunk walk.
+- Fix: compare by subtraction on values already known to be in range. Tests in `test_audio_stream` (chunk size `0x7FFFFFF8` in the main walk and in adtl, `riff_size` `0xFFFFFFF8`) pass on the old code on Linux; Windows CI runs them.
+
 ## Needs manual check
 
 - `Puyolib/tinyxmlparser.cpp:539-543`: CVE-2023-34194 aborts only in builds without `NDEBUG`. `PKGBUILD:15` uses `-DCMAKE_BUILD_TYPE='None'`, and a CMake build with no build type also leaves asserts on. Check what the shipped Windows and Flatpak builds use.

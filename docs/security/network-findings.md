@@ -196,6 +196,22 @@ Severity counts (section "Findings"): critical 0, high 1, medium 2, low 4.
   messages. Traced: the divider is only used as `max(2, m_divider)` (`Player.cpp:1267`); Field
   indexes only after bounds checks. MovePuyo used `m`/`q` positions raw in sprite arithmetic and
   the `q` drop loop (signed overflow, no memory access). Clamped to [-256, 256] in `394486e`.
+- Resolved 2026-12-08 (third `/security-review` notes):
+  - MOTD resource loads, CWE-918/CWE-200. `Client/richtext.cpp` passed the server's HTML to
+    `QTextDocumentFragment::fromHtml` with no resource provider. In Qt 5.15 the importer then
+    uses the fragment's own document, whose `loadResource()` opens `file:` URLs with `QFile` for
+    `<link type="text/css">`, CSS `@import` and `background` attributes. On Windows a
+    `file://host/share` URL connects over SMB and sends the NTLM hash; on Linux `/dev/zero` is
+    read until memory runs out. The MOTD crosses unencrypted ENet, so a network attacker can
+    send one too. Fixed in `e2c9586`: the parser gets a document that loads nothing. The FIFO
+    test in `test_richtext` fails on the old code for all four forms.
+  - Chat log path, CWE-22. `ChatroomForm`'s destructor wrote `User/Logs/<channel>/<date>.html`
+    with the server's channel name as it came, so `../` wrote chat text outside the game folder
+    when "save chat" was on (default off). Fixed in `2c7121f` through `sanitizeFileComponent`.
+  - `Client/chatroomform.cpp:258-260` shows `challenge.game` right after `createGame()` without
+    a null check. Not reachable: `createGame()` always returns a new widget, and the room-full
+    `delete widget` (`gamemanager.cpp:314`) runs later from a network status message. The
+    `QPointer` from the M1 fix covers the deferred uses, which check it. No change.
 
 - `Client/gamemanager.cpp:530-532` and `Puyolib/Player.cpp:2496-2560`: `spectate|` is applied at any
   time from any bound player, with no game-state check. It resets RNG, both fields and the phase
