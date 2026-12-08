@@ -3,6 +3,7 @@
 #include "resampler.h"
 #include "samplereader.h"
 #include <cstring>
+#include <string>
 #include <vector>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +13,27 @@
 #include "readers/vorbisreader.h"
 
 namespace alib {
+
+namespace {
+
+bool vgmstreamAllowed(const std::string& url)
+{
+	const size_t slash = url.find_last_of("/\\");
+	const size_t dot = url.rfind('.');
+	if (dot == std::string::npos || (slash != std::string::npos && dot < slash))
+		return false;
+	std::string ext = url.substr(dot + 1);
+	for (char& c : ext)
+		c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+	static const char* const allowed[] = { "wav", "vag", "dsp", "stm", "adx", "xa" };
+	for (const char* a : allowed) {
+		if (ext == a)
+			return true;
+	}
+	return false;
+}
+
+}
 
 struct Stream::Priv {
 	Priv() = default;
@@ -35,29 +57,35 @@ struct Stream::Priv {
 	Resampler* resampler = nullptr;
 	Buffer resamplingBuffer {};
 
+	// Takes ownership of dataStream: a reader that gets created owns it (and deletes it), and
+	// if no reader takes it, it is deleted here.
 	void loadFromStream(BinaryStream* dataStream)
 	{
 		if (!dataStream || dataStream->error()) {
+			delete dataStream;
 			error = true;
 			return;
 		}
 
-		ALIB_VGM_DETECT(reader, dataStream, dataStream);
+		// vgmstream (2012 code, hundreds of formats) only sees the formats the music dialog offers.
+		// Everything else goes to the Ogg reader, which checks the content itself.
+		if (vgmstreamAllowed(dataStream->url())) {
+			ALIB_VGM_DETECT(reader, dataStream, dataStream);
+		}
 		ALIB_OGG_DETECT(reader, dataStream, dataStream);
 
-		if (!reader || reader->error()) {
+		if (!reader) {
+			delete dataStream;
+			error = true;
+		} else if (reader->error()) {
 			error = true;
 		}
 	}
 
 	void loadFromBuffer(Buffer& buffer)
 	{
-		const auto dataStream = new MemoryStream(buffer);
-		loadFromStream(dataStream);
-
-		if (error) {
-			delete dataStream;
-		}
+		// The stream used to be deleted here on error even when a reader owned it (double free).
+		loadFromStream(new MemoryStream(buffer));
 	}
 
 	bool setFormat(int numChannels, int sampleRate)

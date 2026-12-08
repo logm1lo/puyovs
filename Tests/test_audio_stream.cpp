@@ -8,10 +8,72 @@
 #include "check.h"
 
 #include <alib/stream.h>
+#include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
 static std::string dataDir;
+
+// Little-endian WAV builder for the vgmstream RIFF cases.
+static void put32(std::string& b, uint32_t v)
+{
+	for (int i = 0; i < 4; ++i)
+		b.push_back(static_cast<char>((v >> (8 * i)) & 0xFF));
+}
+static void put16(std::string& b, uint16_t v)
+{
+	b.push_back(static_cast<char>(v & 0xFF));
+	b.push_back(static_cast<char>(v >> 8));
+}
+static std::string fmtChunk(uint16_t format, uint16_t channels, uint32_t rate, uint16_t blockAlign, uint16_t bits)
+{
+	std::string c = "fmt ";
+	put32(c, 16);
+	put16(c, format);
+	put16(c, channels);
+	put32(c, rate);
+	put32(c, rate * blockAlign);
+	put16(c, blockAlign);
+	put16(c, bits);
+	return c;
+}
+static std::string wav(const std::string& chunks)
+{
+	std::string b = "RIFF";
+	put32(b, static_cast<uint32_t>(4 + chunks.size()));
+	b += "WAVE" + chunks;
+	return b;
+}
+static std::string dataChunk(uint32_t size)
+{
+	std::string c = "data";
+	put32(c, size);
+	c.append(size, '\0');
+	return c;
+}
+// Writes bytes to a .wav file and returns whether alib accepted it (and set a format).
+static bool wavAccepted(const std::string& name, const std::string& bytes)
+{
+	const std::string path = dataDir + "/" + name + ".wav";
+	std::FILE* f = std::fopen(path.c_str(), "wb");
+	if (!f)
+		return false;
+	std::fwrite(bytes.data(), 1, bytes.size(), f);
+	std::fclose(f);
+	bool ok = false;
+	{
+		alib::Stream s(path.c_str());
+		ok = !s.error() && s.setFormat(2, 44100);
+		if (ok) {
+			std::vector<float> buf(4096 * 2);
+			int frames = 4096;
+			s.read(buf.data(), frames);
+		}
+	}
+	std::remove(path.c_str());
+	return ok;
+}
 
 static long long readFrames(alib::Stream& s, int calls)
 {
@@ -76,6 +138,60 @@ int main(int argc, char** argv)
 		int frames = 4096;
 		s.read(buf.data(), frames);
 		CHECK(frames == 0);
+	}
+	{
+		// vgmstream only sees the extensions the music dialog offers. The same RIFF file plays as
+		// .wav and is refused as .lwav (another vgmstream RIFF extension).
+		const std::string wav = dataDir + "/../../Assets/Data/Lobby/alert.wav";
+		alib::Stream ok(wav.c_str());
+		CHECK(!ok.error());
+		CHECK(ok.setFormat(2, 44100));
+
+		const std::string lwav = dataDir + "/alert_copy.lwav";
+		{
+			std::FILE* in = std::fopen(wav.c_str(), "rb");
+			std::FILE* out = std::fopen(lwav.c_str(), "wb");
+			CHECK(in && out);
+			if (in && out) {
+				char b[4096];
+				size_t n;
+				while ((n = std::fread(b, 1, sizeof b, in)) > 0)
+					std::fwrite(b, 1, n, out);
+			}
+			if (in)
+				std::fclose(in);
+			if (out)
+				std::fclose(out);
+		}
+		alib::Stream refused(lwav.c_str());
+		CHECK(refused.error());
+		std::remove(lwav.c_str());
+	}
+	{
+		// vgmstream RIFF parser (file-parser-findings 3). Character voices are .wav files.
+		const std::string pcm = fmtChunk(1, 1, 22050, 2, 16);
+		CHECK(wavAccepted("riff_ok", wav(pcm + dataChunk(64))));
+
+		// Chunk size 0xFFFFFFF8: the chunk loop added 0 forever (hang).
+		std::string loop = pcm + dataChunk(64) + "junk";
+		put32(loop, 0xFFFFFFF8u);
+		CHECK(!wavAccepted("riff_negative_chunk", wav(loop)));
+
+		// 0 channels: division by zero while counting samples.
+		CHECK(!wavAccepted("riff_zero_channels", wav(fmtChunk(1, 0, 22050, 2, 16) + dataChunk(64))));
+
+		// MS IMA with block_size == 4 * channels: division by zero in the decoder.
+		CHECK(!wavAccepted("riff_ima_block", wav(fmtChunk(0x11, 1, 22050, 4, 4) + dataChunk(1))));
+
+		// adtl label shorter than "Marker " and not terminated: read past the buffer.
+		std::string list = "LIST";
+		put32(list, 4 + 8 + 4 + 2);
+		list += "adtl";
+		list += "labl";
+		put32(list, 4 + 2);
+		put32(list, 1);
+		list += "Ma";
+		CHECK(wavAccepted("riff_short_label", wav(pcm + list + dataChunk(64))));
 	}
 	TEST_MAIN_END();
 }

@@ -22,6 +22,7 @@ static void alib_streamfile_get_realname(STREAMFILE* sf,char *buffer,size_t leng
 static STREAMFILE *alib_streamfile_open(STREAMFILE* sf, const char * const filename, size_t buffersize);
 static void alib_streamfile_close(STREAMFILE* sf);
 static void alib_streamfile_reset(STREAMFILE* sf);
+static void free_alib_streamfile(ALibStreamFile* sf, bool deleteStream);
 
 struct VgmReader::Priv
 {
@@ -59,10 +60,11 @@ struct VgmReader::Priv
 
 	~Priv()
 	{
+		// A VgmReader that recognised the file owns the stream, like the other readers. One that
+		// did not leaves it to the caller, which hands it to the next reader (Ogg).
+		const bool ownsStream = vgmstream != nullptr;
 		close_vgmstream(vgmstream);
-		// Free only the wrapper: the BinaryStream belongs to the caller, which hands it to the
-		// next reader (Ogg) when vgmstream does not recognise the file.
-		free(stmfile);
+		free_alib_streamfile(stmfile, ownsStream);
 	}
 };
 
@@ -298,6 +300,15 @@ static STREAMFILE* alib_streamfile_open(STREAMFILE* sf, const char* const filena
 		return nullptr;
 	}
 	return &streamfile->sf;
+}
+
+static void free_alib_streamfile(ALibStreamFile* sf, const bool deleteStream)
+{
+	if (!sf)
+		return;
+	if (deleteStream)
+		delete sf->alibStream;
+	free(sf);
 }
 
 static void alib_streamfile_close(STREAMFILE* sf)

@@ -12,6 +12,9 @@ long parse_marker(unsigned char * marker) {
 
     if (4 != sscanf((char*)marker+7,"%ld:%ld:%ld.%ld",&hh,&mm,&ss,&ms))
         return -1;
+    /* PuyoVS: bound the fields so the sum below cannot overflow */
+    if (hh < 0 || hh > 99 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ms < 0 || ms > 999)
+        return -1;
 
     return ((hh*60+mm)*60+ss)*1000+ms;
 }
@@ -28,19 +31,25 @@ void parse_adtl(off_t adtl_offset, off_t adtl_length, STREAMFILE  *streamFile,
         uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
         off_t chunk_size = read_32bitLE(current_chunk+4,streamFile);
 
+        /* PuyoVS: a negative size made the loop stop advancing */
+        if (chunk_size < 0) return;
         if (current_chunk+8+chunk_size > adtl_offset+adtl_length) return;
 
         switch(chunk_type) {
             case 0x6c61626c:    /* labl */
                 {
                     unsigned char *labelcontent;
-                    labelcontent = malloc(chunk_size-4);
+                    /* PuyoVS: parse_marker() compares 7 bytes and runs sscanf on the label, so
+                     * it must be at least that long and NUL-terminated. */
+                    if (chunk_size < 4 + 7 || chunk_size > 4096) break;
+                    labelcontent = malloc(chunk_size-4+1);
                     if (!labelcontent) return;
                     if (read_streamfile(labelcontent,current_chunk+0xc,
                                 chunk_size-4,streamFile)!=chunk_size-4) {
                         free(labelcontent);
                         return;
                     }
+                    labelcontent[chunk_size-4] = '\0';
 
                     switch (read_32bitLE(current_chunk+8,streamFile)) {
                         case 1:
@@ -169,6 +178,19 @@ int read_fmt(int big_endian,
             goto fail;
     }
 
+    /* PuyoVS: callers divide by channel_count and by the per-block payload. 0 channels divided
+     * by zero; block_size <= 4*channels (MS IMA) divided by zero while decoding. */
+    if (fmt->channel_count < 1 || fmt->channel_count > 8)
+        goto fail;
+    if (fmt->sample_rate < 1 || fmt->sample_rate > 384000)
+        goto fail;
+    if (fmt->coding_type == coding_MS_IMA &&
+        (fmt->block_size <= 4u * (uint32_t)fmt->channel_count || fmt->block_size > 0x10000))
+        goto fail;
+    if (fmt->coding_type == coding_MSADPCM &&
+        (fmt->block_size <= 7u * (uint32_t)fmt->channel_count || fmt->block_size > 0x10000))
+        goto fail;
+
     return 0;
 
 fail:
@@ -239,6 +261,8 @@ VGMSTREAM * init_vgmstream_riff(STREAMFILE *streamFile) {
             uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
             off_t chunk_size = read_32bitLE(current_chunk+4,streamFile);
 
+            /* PuyoVS: 0xFFFFFFF8 (-8) made "current_chunk += 8+chunk_size" add 0 forever */
+            if (chunk_size < 0) goto fail;
             if (current_chunk+8+chunk_size > file_size) goto fail;
 
             switch(chunk_type) {
@@ -349,6 +373,8 @@ VGMSTREAM * init_vgmstream_riff(STREAMFILE *streamFile) {
         if (-1 == fact_sample_count) goto fail;
         sample_count = fact_sample_count;
     }
+
+    if (sample_count < 0) goto fail; /* PuyoVS */
 
     /* build the VGMSTREAM */
 
@@ -533,6 +559,7 @@ VGMSTREAM * init_vgmstream_rifx(STREAMFILE *streamFile) {
             uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
             off_t chunk_size = read_32bitBE(current_chunk+4,streamFile);
 
+            if (chunk_size < 0) goto fail; /* PuyoVS: see init_vgmstream_riff */
             if (current_chunk+8+chunk_size > file_size) goto fail;
 
             switch(chunk_type) {
@@ -613,6 +640,8 @@ VGMSTREAM * init_vgmstream_rifx(STREAMFILE *streamFile) {
         default:
             goto fail;
     }
+
+    if (sample_count < 0) goto fail; /* PuyoVS */
 
     /* build the VGMSTREAM */
 
@@ -811,6 +840,8 @@ VGMSTREAM * init_vgmstream_xnbm(STREAMFILE *streamFile) {
         default:
             goto fail;
     }
+
+    if (sample_count < 0) goto fail; /* PuyoVS */
 
     /* build the VGMSTREAM */
 

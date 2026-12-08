@@ -36,6 +36,7 @@ public:
 	 * Creates a stream which reads data from a binary stream.
 	 * @param dataStream Stream to read data from.
 	 */
+	// Takes ownership of dataStream (deleted with the stream, or at once if no reader accepts it).
 	Stream(BinaryStream* dataStream);
 
 	/**
