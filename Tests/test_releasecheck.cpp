@@ -28,6 +28,13 @@ static void testParse()
 	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "https://github.com/someone/else/releases/x"), kRepo, tag, url));
 	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "file:///etc/passwd"), kRepo, tag, url));
 	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "javascript:alert(1)"), kRepo, tag, url));
+	// The prefix check alone let a path climb back out of the repository: a browser opens
+	// /logm1lo/puyovs/releases/../../evil/x/... as /evil/x/....
+	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "https://github.com/logm1lo/puyovs/releases/../../evil/x/releases/tag/v99"), kRepo, tag, url));
+	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "https://github.com/logm1lo/puyovs/releases/%2e%2e/%2e%2e/evil/x/releases/tag/v99"), kRepo, tag, url));
+	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "https://github.com/logm1lo/puyovs/releases/%2E%2E/%2E%2E/evil/x"), kRepo, tag, url));
+	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "https://github.com/logm1lo/puyovs/releases/./tag/v99"), kRepo, tag, url));
+	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "https://github.com/logm1lo/puyovs/releases/..%5c..%5cevil"), kRepo, tag, url));
 
 	// Drafts, prereleases, junk.
 	CHECK(!ReleaseCheck::parseLatestRelease(release("v99", "https://github.com/logm1lo/puyovs/releases/tag/v99", ",\"prerelease\":true"), kRepo, tag, url));

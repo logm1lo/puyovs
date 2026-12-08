@@ -87,6 +87,16 @@ bool ReleaseCheck::parseLatestRelease(const QByteArray& json, const QString& rep
 		|| !page.userInfo().isEmpty() || page.port() != -1
 		|| !page.path().startsWith(QLatin1Char('/') + repo + QLatin1String("/releases/")))
 		return false;
+	// The prefix check alone lets a path climb back out of the repository: a browser opens
+	// /<repo>/releases/../../other/repo as /other/repo. Refuse dot segments and backslashes in the
+	// decoded path, which also covers %2e%2e and %5c.
+	const QString decoded = page.path(QUrl::FullyDecoded);
+	if (decoded.contains(QLatin1Char('\\')))
+		return false;
+	for (const QString& segment : decoded.split(QLatin1Char('/'))) {
+		if (segment == QLatin1String(".") || segment == QLatin1String(".."))
+			return false;
+	}
 
 	tag = tagName;
 	url = page;
