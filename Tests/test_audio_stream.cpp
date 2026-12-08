@@ -202,6 +202,16 @@ int main(int argc, char** argv)
 		put32(loop, 0xFFFFFFF8u);
 		CHECK(!wavAccepted("riff_negative_chunk", wav(loop)));
 
+		// vgmstream keeps file names in 260-byte buffers. Names that do not fit are refused before
+		// vgmstream sees them (it used to get a cut name, which in practice lost its extension and
+		// was refused anyway); 259 characters still play. wavAccepted builds
+		// dataDir + "/" + name + ".wav".
+		const size_t fixed = dataDir.size() + 1 + 4;
+		if (fixed + 1 < 259 && 259 - fixed <= 250) {
+			CHECK(wavAccepted(std::string(259 - fixed, 'a'), wav(pcm + dataChunk(64))));
+			CHECK(!wavAccepted(std::string(260 - fixed, 'b'), wav(pcm + dataChunk(64))));
+		}
+
 		// 0 channels: division by zero while counting samples.
 		CHECK(!wavAccepted("riff_zero_channels", wav(fmtChunk(1, 0, 22050, 2, 16) + dataChunk(64))));
 

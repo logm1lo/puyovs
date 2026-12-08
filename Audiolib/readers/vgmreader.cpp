@@ -8,6 +8,7 @@ extern "C" {
 #include <streamfile.h>
 }
 #include <cstring>
+#include <string>
 #include <cmath>
 
 namespace alib {
@@ -23,6 +24,7 @@ static STREAMFILE *alib_streamfile_open(STREAMFILE* sf, const char * const filen
 static void alib_streamfile_close(STREAMFILE* sf);
 static void alib_streamfile_reset(STREAMFILE* sf);
 static void free_alib_streamfile(ALibStreamFile* sf, bool deleteStream);
+static size_t alib_dir_length(const char* path);
 
 struct VgmReader::Priv
 {
@@ -165,9 +167,34 @@ struct ALibStreamFile
 #include <cmath>
 
 using namespace std;
-#else
-#include <libgen.h>
 #endif
+
+// Copies a whole name into a fixed buffer. vgmstream keeps names in 260-byte buffers. A cut name
+// would also give the companion-file check below a cut folder to compare against, so names that
+// do not fit are refused instead.
+static bool alib_copy_name(char* dst, size_t size, const std::string& src)
+{
+	if (size == 0)
+		return false;
+	if (src.size() >= size || src.find('\0') != std::string::npos)
+	{
+		dst[0] = '\0';
+		return false;
+	}
+	memcpy(dst, src.data(), src.size());
+	dst[src.size()] = '\0';
+	return true;
+}
+
+// Copies as much of src as fits into a buffer vgmstream gave us, always terminated.
+static void alib_copy_truncated(char* dst, size_t size, const char* src)
+{
+	if (size == 0)
+		return;
+	const size_t n = strnlen(src, size - 1);
+	memcpy(dst, src, n);
+	dst[n] = '\0';
+}
 
 static ALibStreamFile* new_alib_streamfile(BinaryStream* alibStream)
 {
@@ -196,20 +223,15 @@ static ALibStreamFile* new_alib_streamfile(BinaryStream* alibStream)
 	streamfile->alibStream = alibStream;
 	streamfile->offset = 0;
 
-	strncpy(streamfile->name, alibStream->url().c_str(), sizeof(streamfile->name));
-	streamfile->name[sizeof(streamfile->name) - 1] = '\0';
-
-#ifdef _WIN32
-	char fn_part[_MAX_FNAME] = { 0 };
-	char ext_part[_MAX_EXT] = { 0 };
-
-	_splitpath(alibStream->url().c_str(), nullptr, nullptr, fn_part, ext_part);
-	strncpy(streamfile->realname, fn_part, min(_MAX_FNAME, 260));
-	strncat(streamfile->realname, ext_part, sizeof(streamfile->realname) - strlen(streamfile->realname) - 1);
-#else
-	strncpy(streamfile->realname, basename(streamfile->name), sizeof(streamfile->realname));
-#endif
-	streamfile->realname[sizeof(streamfile->realname) - 1] = '\0';
+	if (!alib_copy_name(streamfile->name, sizeof(streamfile->name), alibStream->url()))
+	{
+		// The caller still owns alibStream.
+		free(streamfile);
+		return nullptr;
+	}
+	// The real name is the file name without its folder (same separators as alib_dir_length).
+	const char* base = streamfile->name + alib_dir_length(streamfile->name);
+	alib_copy_truncated(streamfile->realname, sizeof(streamfile->realname), base);
 
 	return streamfile;
 }
@@ -245,15 +267,13 @@ static off_t alib_streamfile_get_offset(STREAMFILE* sf)
 static void alib_streamfile_get_name(STREAMFILE* sf, char* buffer, size_t length)
 {
 	auto streamfile = reinterpret_cast<ALibStreamFile*>(sf);
-	strncpy(buffer, streamfile->name, length);
-	buffer[length - 1] = '\0';
+	alib_copy_truncated(buffer, length, streamfile->name);
 }
 
 static void alib_streamfile_get_realname(STREAMFILE* sf, char* buffer, size_t length)
 {
 	auto streamfile = reinterpret_cast<ALibStreamFile*>(sf);
-	strncpy(buffer, streamfile->realname, length);
-	buffer[length - 1] = '\0';
+	alib_copy_truncated(buffer, length, streamfile->realname);
 }
 
 // Length of the directory part of a path, including the last separator (0 if none).
