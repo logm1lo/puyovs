@@ -52,10 +52,10 @@ static std::string dataChunk(uint32_t size)
 	c.append(size, '\0');
 	return c;
 }
-// Writes bytes to a .wav file and returns whether alib accepted it (and set a format).
-static bool wavAccepted(const std::string& name, const std::string& bytes)
+// Writes bytes to dataDir/fileName and returns whether alib accepted it (and set a format).
+static bool fileAccepted(const std::string& fileName, const std::string& bytes)
 {
-	const std::string path = dataDir + "/" + name + ".wav";
+	const std::string path = dataDir + "/" + fileName;
 	std::FILE* f = std::fopen(path.c_str(), "wb");
 	if (!f)
 		return false;
@@ -73,6 +73,27 @@ static bool wavAccepted(const std::string& name, const std::string& bytes)
 	}
 	std::remove(path.c_str());
 	return ok;
+}
+static bool wavAccepted(const std::string& name, const std::string& bytes)
+{
+	return fileAccepted(name + ".wav", bytes);
+}
+// A mono PS2 VAGp file of silence. Mono VAGp is one of the types vgmstream pairs with a
+// left/right companion file (try_dual_file_stereo).
+static std::string monoVag()
+{
+	std::string b = "VAGp";
+	auto be32 = [&b](uint32_t v) {
+		for (int i = 3; i >= 0; --i)
+			b.push_back(static_cast<char>((v >> (8 * i)) & 0xFF));
+	};
+	be32(0x20); // version; 4 would mean stereo
+	be32(0);
+	be32(0x100); // data size
+	be32(22050); // sample rate
+	b.append(0x30 - b.size(), '\0');
+	b.append(0x100, '\0');
+	return b;
 }
 
 static long long readFrames(alib::Stream& s, int calls)
@@ -244,6 +265,19 @@ int main(int argc, char** argv)
 		bigLabel += "labl";
 		put32(bigLabel, 0x7FFFFFF8u);
 		CHECK(wavAccepted("riff_huge_label", wav(pcm + bigLabel + dataChunk(64))));
+
+		// try_dual_file_stereo turns ...left.vag into ...right.vag in a 260-byte buffer. A
+		// 259-byte path put the terminator one byte past it (ASan: stack-buffer-overflow). The
+		// file still plays as mono when there is no right file.
+		CHECK(fileAccepted("song_left.vag", monoVag()));
+		CHECK(fileAccepted("left.vag", monoVag()));
+		const size_t prefix = dataDir.size() + 1; // dataDir + "/"
+		const std::string tail = "left.vag";
+		if (prefix + tail.size() < 259) {
+			CHECK(fileAccepted(std::string(259 - prefix - tail.size(), 'a') + tail, monoVag()));
+			CHECK(fileAccepted(std::string(258 - prefix - tail.size(), 'a') + tail, monoVag()));
+			CHECK(fileAccepted(std::string(259 - prefix - tail.size(), 'a') + "Left.vag", monoVag()));
+		}
 	}
 	TEST_MAIN_END();
 }
