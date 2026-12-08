@@ -48,5 +48,21 @@ int main()
 		CHECK(store.load("evil.example", "Arle").isEmpty());
 		CHECK(settings.string("account", "password", "").isEmpty());
 	}
+	{
+		// The key the keychain build migrates a hash under: only the account it was saved for.
+		Settings settings;
+		settings.setString("account", "server", "evil.example");
+		settings.setString("account", "name", "Arle");
+		settings.setString("account", "password", "0123abcd");
+		CHECK(CredentialStore::legacyHashKey(settings).isEmpty());
+
+		CredentialStore store(settings);
+		CHECK(store.save("bayoen.fr", "Arle", "0123abcd"));
+		settings.setString("account", "server", "evil.example"); // closeEvent, as above
+		CHECK(CredentialStore::legacyHashKey(settings) == CredentialStore::keyFor("bayoen.fr", "Arle"));
+
+		settings.setString("account", "password", "");
+		CHECK(CredentialStore::legacyHashKey(settings).isEmpty());
+	}
 	TEST_MAIN_END();
 }

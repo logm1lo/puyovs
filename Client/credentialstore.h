@@ -33,6 +33,11 @@ public:
 
 	static QString keyFor(const QString& server, const QString& user);
 
+	// The account an existing Settings.json hash belongs to, as keyFor() gives it, or an empty
+	// string when that is unknown. Older versions did not record it, and account/server follows
+	// the login box (MainWindow::closeEvent), so it cannot stand in.
+	static QString legacyHashKey(Settings& settings);
+
 	// True when a hash saved for savedServer/savedUser may be sent for server/user.
 	static bool sameAccount(const QString& savedServer, const QString& savedUser, const QString& server, const QString& user);
 

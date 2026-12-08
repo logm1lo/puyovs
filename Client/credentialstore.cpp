@@ -83,26 +83,28 @@ QString CredentialStore::keyFor(const QString& server, const QString& user)
 	return server.trimmed().toLower() + QLatin1Char('/') + user;
 }
 
+QString CredentialStore::legacyHashKey(Settings& settings)
+{
+	if (settings.string("account", "password", "").isEmpty())
+		return {};
+	return settings.string("account", "password_for", "");
+}
+
 void CredentialStore::migrate()
 {
-#ifdef PVS_HAVE_KEYCHAIN
 	const QString old = m_settings.string("account", "password", "");
 	if (old.isEmpty())
 		return;
-	const QString server = m_settings.string("account", "server", "");
-	const QString user = m_settings.string("account", "name", "");
-	if (server.isEmpty() || user.isEmpty())
-		return;
-	if (keychainWrite(keyFor(server, user), old)) {
-		m_settings.setString("account", "password", "");
-		m_settings.save();
-	}
+	// A hash whose account is unknown is dropped; the user types the password once more.
+	const QString key = legacyHashKey(m_settings);
+#ifdef PVS_HAVE_KEYCHAIN
+	if (!key.isEmpty() && !keychainWrite(key, old))
+		return; // keep it in Settings.json and try again next start
+	m_settings.setString("account", "password", "");
+	m_settings.setString("account", "password_for", "");
+	m_settings.save();
 #else
-	// Older versions did not record which account a hash belongs to, and the account fields
-	// could already point at a different server (see load()). Drop such a hash; the user types
-	// the password once more.
-	if (!m_settings.string("account", "password", "").isEmpty()
-		&& m_settings.string("account", "password_for", "").isEmpty()) {
+	if (key.isEmpty()) {
 		m_settings.setString("account", "password", "");
 		m_settings.save();
 	}
