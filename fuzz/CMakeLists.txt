@@ -1,7 +1,7 @@
 # libFuzzer targets. Configure with clang and -DPVS_FUZZ=ON, for example:
 #   CC=clang CXX=clang++ cmake -S . -B .build-fuzz -G Ninja -DPVS_FUZZ=ON -DENABLE_ASAN=ON \
 #     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-#   cmake --build .build-fuzz --target fuzz_message fuzz_packet
+#   cmake --build .build-fuzz --target fuzz_message fuzz_packet fuzz_animation_xml fuzz_replay fuzz_release_json
 #   .build-fuzz/fuzz/fuzz_message fuzz/corpus/message -max_total_time=600
 
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -18,3 +18,10 @@ endfunction()
 
 pvs_fuzzer(fuzz_message Puyolib::Puyolib)
 pvs_fuzzer(fuzz_packet PVS_ENet)
+pvs_fuzzer(fuzz_animation_xml Puyolib::Puyolib)
+pvs_fuzzer(fuzz_replay Puyolib::Puyolib)
+
+find_package(Qt5 COMPONENTS Core Network REQUIRED)
+pvs_fuzzer(fuzz_release_json Qt5::Core Qt5::Network)
+target_sources(fuzz_release_json PRIVATE ../Client/releasecheck.cpp ../Client/releasecheck.h)
+set_target_properties(fuzz_release_json PROPERTIES AUTOMOC ON)

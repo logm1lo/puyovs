@@ -73,6 +73,14 @@ endif()
 
 set(OPT_DEF_LIBC ON)
 
+# Fuzz builds: coverage instrumentation (and UBSan) for every library the harnesses link, not just
+# the harness files. Without this libFuzzer gets no feedback from the parsers it is testing.
+option(PVS_FUZZ "Build libFuzzer targets in fuzz/" OFF)
+if(PVS_FUZZ)
+  add_compile_options(-fsanitize=fuzzer-no-link,undefined -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=undefined)
+endif()
+
 include(ThirdParty/zlib-ng/config.cmake)
 include(ThirdParty/glm/config.cmake)
 include(ThirdParty/jsoncpp/config.cmake)
@@ -100,7 +108,6 @@ if(PVS_BUILD_TESTS)
 endif()
 
 # Fuzzing (clang only)
-option(PVS_FUZZ "Build libFuzzer targets in fuzz/" OFF)
 if(PVS_FUZZ)
   add_subdirectory(fuzz)
 endif()
