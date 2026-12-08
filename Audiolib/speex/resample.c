@@ -591,7 +591,7 @@ static void update_filter(SpeexResamplerState *st)
       for (i=0;i<st->den_rate;i++)
       {
          spx_int32_t j;
-         for (j=0;j<st->filt_len;j++)
+         for (j=0;j<(spx_int32_t)st->filt_len;j++)
          {
             st->sinc_table[i*st->filt_len+j] = sinc(st->cutoff,((j-(spx_int32_t)st->filt_len/2+1)-((float)i)/st->den_rate), st->filt_len, quality_map[st->quality].window_func);
          }
@@ -672,7 +672,7 @@ static void update_filter(SpeexResamplerState *st)
             olen = old_length + 2*st->magic_samples[i];
             for (j=old_length-2+st->magic_samples[i];j>=0;j--)
                st->mem[i*st->mem_alloc_size+j+st->magic_samples[i]] = st->mem[i*old_alloc_size+j];
-            for (j=0;j<st->magic_samples[i];j++)
+            for (j=0;j<(spx_int32_t)st->magic_samples[i];j++)
                st->mem[i*st->mem_alloc_size+j] = 0;
             st->magic_samples[i] = 0;
          }
@@ -680,17 +680,17 @@ static void update_filter(SpeexResamplerState *st)
          {
             /* If the new filter length is still bigger than the "augmented" length */
             /* Copy data going backward */
-            for (j=0;j<olen-1;j++)
+            for (j=0;j<(spx_int32_t)olen-1;j++)
                st->mem[i*st->mem_alloc_size+(st->filt_len-2-j)] = st->mem[i*st->mem_alloc_size+(olen-2-j)];
             /* Then put zeros for lack of anything better */
-            for (;j<st->filt_len-1;j++)
+            for (;j<(spx_int32_t)st->filt_len-1;j++)
                st->mem[i*st->mem_alloc_size+(st->filt_len-2-j)] = 0;
             /* Adjust last_sample */
             st->last_sample[i] += (st->filt_len - olen)/2;
          } else {
             /* Put back some of the magic! */
             st->magic_samples[i] = (olen - st->filt_len)/2;
-            for (j=0;j<st->filt_len-1+st->magic_samples[i];j++)
+            for (j=0;j<(spx_int32_t)(st->filt_len-1+st->magic_samples[i]);j++)
                st->mem[i*st->mem_alloc_size+j] = st->mem[i*st->mem_alloc_size+j+st->magic_samples[i]];
          }
       }
@@ -856,10 +856,10 @@ EXPORT int speex_resampler_process_float(SpeexResamplerState *st, spx_uint32_t c
         spx_uint32_t ochunk = olen;
  
         if (in) {
-           for(j=0;j<ichunk;++j)
+           for(j=0;j<(int)ichunk;++j)
               x[j+filt_offs]=in[j*istride];
         } else {
-          for(j=0;j<ichunk;++j)
+          for(j=0;j<(int)ichunk;++j)
             x[j+filt_offs]=0;
         }
         speex_resampler_process_native(st, channel_index, &ichunk, out, &ochunk);
@@ -912,14 +912,14 @@ EXPORT int speex_resampler_process_int(SpeexResamplerState *st, spx_uint32_t cha
      }
      if (! st->magic_samples[channel_index]) {
        if (in) {
-         for(j=0;j<ichunk;++j)
+         for(j=0;j<(int)ichunk;++j)
 #ifdef FIXED_POINT
            x[j+st->filt_len-1]=WORD2INT(in[j*istride_save]);
 #else
            x[j+st->filt_len-1]=in[j*istride_save];
 #endif
        } else {
-         for(j=0;j<ichunk;++j)
+         for(j=0;j<(int)ichunk;++j)
            x[j+st->filt_len-1]=0;
        }
 
@@ -929,7 +929,7 @@ EXPORT int speex_resampler_process_int(SpeexResamplerState *st, spx_uint32_t cha
        ochunk = 0;
      }
 
-     for (j=0;j<ochunk+omagic;++j)
+     for (j=0;j<(int)(ochunk+omagic);++j)
 #ifdef FIXED_POINT
         out[j*ostride_save] = ystack[j];
 #else
