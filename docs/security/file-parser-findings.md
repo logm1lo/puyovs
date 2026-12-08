@@ -13,6 +13,11 @@ names, `7fe22d4` for Settings.json names), 9 (`30ce963`), 11 (`649fc1e`, total b
 per-frame event scan is still open), 13 (updater removed, `6a934e2`). Open: 10 (image limits,
 planned with Qt 6), 12 (ClientNG only).
 
+14 and 15 were found later the same day, while clearing compiler warnings (GCC `-Wtype-limits`
+and `-Wmaybe-uninitialized` pointed at them). Both were reproduced with crafted files and are
+fixed: 14 (`9e79690`), 15 (`83f2d88`). Their line numbers refer to the parent of the fix, not to
+the snapshot above.
+
 ## Review of the replay fix
 
 `Game::loadReplay` (`Puyolib/Game.cpp:1263-1431`) and `Game::saveReplay` (`Puyolib/Game.cpp:1077-1261`).
@@ -161,10 +166,31 @@ Only items at 80% confidence or higher are listed. Severity assumes the user ins
 - Scenario: `fnLength = 0xFFFFFFFF` wraps `fnLength + 1` to 0. `QIODevice::read` rejects the negative length, so I found no overflow, but a large `fnLength` makes the unchecked `malloc` return null and `memset` crash, and `numEntries = 0xFFFFFFFF` spins for billions of iterations at EOF.
 - Minimal fix: cap `numEntries` and `fnLength`, check `dataStream.status()` after each read, use `QByteArray` instead of `malloc`.
 
+### 14. stb_vorbis reads 4 GiB past the segment table on an empty Ogg page
+
+- Location: `Audiolib/minivorbis.cpp:856` (`uint32 ... i`) and `:881` (`for (i=f->segment_count-1; i >= 0; --i)`) in `start_page_no_capturepattern`, at `9e79690^`
+- CWE: CWE-125 (the unsigned loop index makes `i >= 0` always true)
+- Severity: Medium (crash from a shared file)
+- Confidence: 95% (reproduced: UBSan reports index 4294967295 for `segments[255]`, and the hardened build dies)
+- Scenario: A music or sound pack ships an `.ogg` with a page that has no segments, which RFC 3533 allows, or a page whose segments are all 255. The backwards search starts at or wraps to index 4294967295 and reads about 4 GiB past `segments[]`, so the client crashes when the file is played.
+- Reach: same as finding 1, every `.ogg` goes through `VorbisReader`.
+- Fix: signed index. An empty page also used to feed a stale `segments[0]` to the packet reader; it now counts as used up and the reader moves to the next page. Test: `Tests/data/empty_page.ogg` and `empty_page_audio.ogg` must decode to the same frame count as `allclear.ogg`.
+
+### 15. stb_vorbis divides by zero on a floor with repeated X values
+
+- Location: `Audiolib/minivorbis.cpp:1544` (`base = dy / adx` in `draw_line`), `:3342-3348` (no repeat check after the `qsort`, `int low,hi;` left unset by `neighbors`), used at `:2707-2710`, at `83f2d88^`
+- CWE: CWE-369, CWE-457
+- Severity: Medium (crash from a shared file)
+- Confidence: 95% (reproduced: UBSan reports the division, the hardened build exits with SIGFPE)
+- Scenario: A sound pack ships an `.ogg` whose setup header repeats a floor1 X value, which the Vorbis spec forbids but the decoder did not check. Two points then share an x and `draw_line` divides by zero, killing the client; the repeated point also gets an uninitialized neighbour index from the stack.
+- Fix: from current stb_vorbis (1.25): refuse the setup header when the sorted X list has a repeat, and initialize `low`/`hi`. Test: `Tests/data/floor1_dup_x.ogg` (first floor1 X value of `allclear.ogg` set to 0) must be refused.
+
 ## Needs manual check
 
 - `Puyolib/tinyxmlparser.cpp:539-543`: CVE-2023-34194 aborts only in builds without `NDEBUG`. `PKGBUILD:15` uses `-DCMAKE_BUILD_TYPE='None'`, and a CMake build with no build type also leaves asserts on. Check what the shipped Windows and Flatpak builds use.
 - `ClientNG/Renderers/Renderer.cpp:18-24`: when `spng_decoded_image_size` fails, `outSize` is uninitialized and `upload()` then reads `width * height * 4` bytes from a buffer of random size (heap over-read). This depends on libspng not writing `*len` on error. The libspng submodule (pinned `adc94393`) is not checked out in the snapshot, so I could not confirm it.
+- Vendored vgmstream warnings under clang (it is built with its own flags, so they do not fail the build): `src/coding/xa_decoder.c:66` shifts the negative constant `-32768` (undefined in C, folded as expected by GCC and clang, not input-dependent); `src/meta/fsb.c:580` and `:730` test `mp3ID&0x7FF != 0x7FF`, which is `mp3ID & 0` and never fails, but FSB is not one of the six formats vgmstream may open. Both go away with the vgmstream update.
+- `Audiolib/minivorbis.cpp` `vorbis_analyze_page`: the granule position is assembled with `header[9] << 16` instead of `<< 24` (fixed upstream). Only the `stb_vorbis_seek` path calls it, and Audiolib only uses `stb_vorbis_seek_start` and `stb_vorbis_seek_forward`, so it looks unreachable. Left for the decoder replacement.
 - `Audiolib/minivorbis.cpp`: the other 2023 stb_vorbis bugs (CVE-2023-45676 to 45680, 45682, and Talos CVE-2023-47212) were not checked one by one against this modified copy.
 - `Audiolib/stream.cpp:121-127`: a Vorbis or vgmstream sample rate that is 0, negative or very large gives a negative or huge `fullLengthIn`, then `new float[...]`. Not traced through `Resampler`.
 - The rest of the vendored vgmstream. Music folders take every file (`Playlist::discover` has no extension filter), so all ~230 metas from 2012 are reachable. I only read RIFF, MS IMA, dual-file stereo and `.mus`. Old metas such as `pc_sob.c:21` also open files directly through stdio, bypassing Audiolib.

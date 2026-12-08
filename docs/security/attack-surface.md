@@ -123,7 +123,7 @@ where the table says otherwise.
 | F2 animation.xml | Fixed: TinyXML removed; `QXmlStreamReader` loader with size, depth, element and text limits, no DTDs; null, unknown-name and bind-cycle crashes fixed. Fuzzed (`fuzz_animation_xml`) | `d0e543f` |
 | F3 Image and sound names in animation.xml | Fixed: relative names only, no `..`, drive letters, colons or control characters; symlinks resolved and kept inside the pack folder | `d0e543f` |
 | F4 Images | Open: no dimension or size cap on `QImage` (file-parser-findings 10). Planned with the Qt 6 port (`QImageReader::setAllocationLimit`) | |
-| F5 Music and sounds | Partly fixed: Vorbis comment overflow, loop recursion, sample rate overflow, stop() race, companion files; vgmstream limited to six formats and its RIFF parser fixed. Open: stb_vorbis is from 2007 (see `dependencies.md`) | `8fa991b`, `81b4421`, `393c8bf` |
+| F5 Music and sounds | Partly fixed: Vorbis comment overflow, loop recursion, sample rate overflow, stop() race, companion files, empty Ogg pages, repeated floor X values; vgmstream limited to six formats and its RIFF parser fixed. Open: stb_vorbis is from 2007 (see `dependencies.md`) | `8fa991b`, `81b4421`, `393c8bf`, `9e79690`, `83f2d88` |
 | F6 Language JSON | Fixed: no printf formats from translations; parsing limited and exception-free | `cacdcd6`, `b181778` |
 | F7 Settings.json | Fixed: exception-free, wrong types fall back to defaults, character ids clamped, folder names must be single plain names | `b181778`, `368a928`, `7fe22d4` |
 | F8 Updater databases | Removed with the updater | `6a934e2` |
@@ -136,7 +136,19 @@ fixed in `d0e543f`.
 found nothing above its 80% bar. Its below-bar notes are fixed: saved login hash bound to its
 account (`51eef27`), shared audio device released instead of deleted (`3a43836`), chat room
 tooltips escaped (`11d25c6`), network share paths refused in playlists (`d8a2f9c`), and the
-reference server's channel cleanup on disconnect (this commit).
+reference server's channel cleanup on disconnect (`04eab82`).
+
+Compiler warnings, same day: every target that gets `pvs_harden()` (PuyoVS, Puyolib, Audiolib,
+Inputlib, PVS_ENet, tests, fuzz targets) builds with no warnings under GCC and clang at `-Wall
+-Wextra -Wformat=2 -Wimplicit-fallthrough`, and the Linux presets now build with `-Werror`
+(`PVS_WERROR`, off by default for distro builds). Clearing them found real bugs: two crashes in
+stb_vorbis from crafted `.ogg` files (file-parser-findings 14 and 15), an uninitialized return
+value in `FShaderGL::setParameter`, a send on the wrong ENet subchannel, an uninitialized
+`MusicPlayer` loop mode, a `struct`/`class` mismatch that breaks MSVC linking, leaked random
+generators, and broken dead code that was deleted. vgmstream file names are now copied whole or
+refused (`0d8c17e`) instead of cut with `strncpy`. Not covered yet: ClientNG, Audiotest and
+Inputtest (built without our warning flags; they get a pass before ClientNG ships), and MSVC
+`/W4`, which needs the Windows CI of Phase 6.
 
 Still open, in order:
 
