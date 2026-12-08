@@ -215,6 +215,7 @@ static std::map<std::string, std::function<void()>> cases()
 		gs.puyo = "..";
 		gs.sfx = "C:\\x";
 		gs.characterSetup[ppvs::ARLE] = "../../etc";
+		gs.language = "../../x";
 		ppvs::TokenFnTranslator t(&gs);
 		const std::string bg = t.token2fn(ppvs::AnimationToken::bg);
 		const std::string ch = t.token2fn(ppvs::AnimationToken::characterPack, ppvs::ARLE);
@@ -224,6 +225,10 @@ static std::map<std::string, std::function<void()>> cases()
 		CHECK(ch.find("..") == std::string::npos);
 		CHECK(sfx.find("Default") != std::string::npos);
 		CHECK(sfx.find(':') == std::string::npos);
+		// %lang is not used by any asset path yet; it must not let a folder name escape either.
+		const std::string lang = t.token2fn(std::string("%lang/a.png"));
+		CHECK(lang.find("..") == std::string::npos);
+		CHECK(lang == "EN/a.png");
 
 		CHECK(ppvs::isSafeFolderName("Forest"));
 		CHECK(ppvs::isSafeFolderName("Puyo Puyo 20th"));

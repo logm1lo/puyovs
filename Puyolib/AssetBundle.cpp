@@ -43,7 +43,7 @@ void TokenFnTranslator::reload()
 {
 	specialTokens = {
 		{ "%base%", gameSettings->baseAssetDir + "." }, // HACK: fix importing from GameSetttings
-		{ "%lang", gameSettings->language },
+		{ "%lang", folderOr(gameSettings->language, "EN") },
 		{ "%background%", kFolderUserBackgrounds + "/" + folderOr(gameSettings->background, "Forest") },
 		{ "%puyo%", kFolderUserPuyo + "/" + folderOr(gameSettings->puyo, "Default") },
 		{ "%sfx%", folderOr(gameSettings->sfx, "Default") },
