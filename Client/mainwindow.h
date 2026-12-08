@@ -50,7 +50,6 @@ public:
 
 	bool isLoggedIn() const;
 
-	void reviewRulesDialog(ppvs::RuleSetInfo& rs);
 
 	void updateServerList();
 	QNetworkReply* serverListReply = nullptr;

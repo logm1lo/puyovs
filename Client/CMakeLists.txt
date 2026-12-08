@@ -42,6 +42,7 @@ add_executable(PuyoVS WIN32
     pvsapplication.cpp
     credentialstore.cpp
     formatmessage.cpp
+    rulesdialog.cpp
     jsonsafe.cpp
     releasecheck.cpp
     richtext.cpp
@@ -85,6 +86,7 @@ add_executable(PuyoVS WIN32
     pvsapplication.h
     credentialstore.h
     formatmessage.h
+    rulesdialog.h
     jsonsafe.h
     releasecheck.h
     richtext.h

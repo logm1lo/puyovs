@@ -71,6 +71,12 @@ target_compile_features(test_json_files PRIVATE cxx_std_17)
 add_test(NAME json_files COMMAND test_json_files)
 set_tests_properties(json_files PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_rulesdialog test_rulesdialog.cpp ../Client/rulesdialog.cpp ../Client/formatmessage.cpp)
+target_link_libraries(test_rulesdialog Puyolib::Puyolib Qt5::Widgets)
+target_compile_features(test_rulesdialog PRIVATE cxx_std_17)
+add_test(NAME rulesdialog COMMAND test_rulesdialog)
+set_tests_properties(rulesdialog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_animation test_animation.cpp stub_frontend.h)
 target_link_libraries(test_animation Puyolib::Puyolib)
 target_compile_features(test_animation PRIVATE cxx_std_17)

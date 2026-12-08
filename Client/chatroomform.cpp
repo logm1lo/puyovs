@@ -1,4 +1,5 @@
 #include "formatmessage.h"
+#include "rulesdialog.h"
 #include "chatroomform.h"
 #include "../Puyolib/GameSettings.h"
 #include "chatroomtextedit.h"
@@ -606,24 +607,7 @@ void ChatroomForm::on_ChallengeNoButton_clicked()
 
 void ChatroomForm::on_ReviewRulesButton_clicked()
 {
-	reviewRulesDialog(challenge.rules);
-}
-
-void ChatroomForm::reviewRulesDialog(ppvs::RuleSetInfo& rs)
-{
-	// MainWindow contains the exact same function
-	// Don't know where I can move this function so both classes can call this
-	QString ruleStr;
-	ruleStr = formatMessage(tr("Margin Time: %i\nTarget Point: %i\nRequired Chain: %i\n"
-								   "Initial Fever Count: %i\nFever Power: %i\nPuyo To Clear: %i\n"
-								   "Quick Drop: %i\nNumber of players: %i\nChoose colors: %i",
-									"Messages:ReviewRules"),
-		{ QString::number(rs.marginTime), QString::number(rs.targetPoint), QString::number(rs.requiredChain), QString::number(rs.initialFeverCount), QString::number(rs.feverPower), QString::number(rs.puyoToClear), QString::number(rs.quickDrop), QString::number(rs.numPlayers), QString::number(rs.colors) });
-	QMessageBox* msgBox = new QMessageBox(this);
-	msgBox->setTextFormat(Qt::PlainText);
-	msgBox->setText(ruleStr);
-	msgBox->setWindowTitle("Rules");
-	msgBox->show();
+	showRulesDialog(this, challenge.rules);
 }
 
 void ChatroomForm::inviteToMatch()

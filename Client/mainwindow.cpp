@@ -9,6 +9,7 @@
 
 #include "credentialstore.h"
 #include "formatmessage.h"
+#include "rulesdialog.h"
 #include "mainwindow.h"
 #include "richtext.h"
 #include "ui_mainwindow.h"
@@ -972,7 +973,7 @@ void MainWindow::on_ReviewRulesFriendlyButton_clicked()
 
 	ppvs::RuleSetInfo rs;
 	readRulesetString(chan.description, &rs);
-	reviewRulesDialog(rs);
+	showRulesDialog(this, rs);
 }
 
 void MainWindow::on_FriendlyMatchesTreeWidget_itemSelectionChanged() const
@@ -997,20 +998,6 @@ void MainWindow::on_ReplaysToolButton_clicked()
 	dlg->show();
 	dlg->raise();
 	dlg->activateWindow();
-}
-
-void MainWindow::reviewRulesDialog(ppvs::RuleSetInfo& rs)
-{
-	QString ruleStr;
-	ruleStr = formatMessage(tr("Margin Time: %i\nTarget Point: %i\nRequired Chain: %i\n"
-								   "Initial Fever Count: %i\nFever Power: %i\nPuyo To Clear: %i\n"
-								   "Quick Drop: %i\nNumber of players: %i\nChoose colors: %i",
-									"Messages:ReviewRules"),
-		{ QString::number(rs.marginTime), QString::number(rs.targetPoint), QString::number(rs.requiredChain), QString::number(rs.initialFeverCount), QString::number(rs.feverPower), QString::number(rs.puyoToClear), QString::number(rs.quickDrop), QString::number(rs.numPlayers), QString::number(rs.colors) });
-	QMessageBox* msgBox = new QMessageBox;
-	msgBox->setText(ruleStr);
-	msgBox->setWindowTitle("Rules");
-	msgBox->show();
 }
 
 void MainWindow::startReleaseCheck()

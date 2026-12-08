@@ -69,7 +69,6 @@ public:
 	void updateChallengeDisplay();
 	bool isAutoRejectEnabled() const;
 	ppvs::RuleSetInfo createRules() const;
-	void reviewRulesDialog(ppvs::RuleSetInfo& rs);
 	void inviteToMatch();
 	void getInvitation(QString invite) const;
 	void setAutoreject() const;
