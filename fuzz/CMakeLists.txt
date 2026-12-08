@@ -14,6 +14,8 @@ function(pvs_fuzzer name)
   target_link_options(${name} PRIVATE -fsanitize=fuzzer,address,undefined)
   target_compile_features(${name} PRIVATE cxx_std_17)
   target_link_libraries(${name} ${ARGN})
+  # Same warnings (and -Werror with PVS_WERROR) as the rest of our code.
+  pvs_harden(${name})
 endfunction()
 
 pvs_fuzzer(fuzz_message Puyolib::Puyolib)
