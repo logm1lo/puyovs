@@ -196,39 +196,6 @@ long BinaryStream::size()
 	return size;
 }
 
-char* BinaryStream::readAll(int* len)
-{
-	if (error()) {
-		*len = 0;
-		return nullptr;
-	}
-
-	int bufferlen = 1024, bufferread;
-	char *buffer = static_cast<char*>(malloc(bufferlen)), *bufferptr = buffer;
-
-	do {
-		bufferread = read(bufferptr, 1024);
-
-		bufferptr += bufferread;
-		buffer = static_cast<char*>(realloc(buffer, bufferlen += bufferread));
-	} while (!eof() && bufferread > 0);
-
-	*len = bufferread;
-	return static_cast<char*>(realloc(buffer, bufferread));
-}
-
-Buffer BinaryStream::readAll()
-{
-	if (error() || !hasEof())
-		return {};
-
-	int len;
-
-	char* data = readAll(&len);
-
-	return { data, static_cast<size_t>(len) };
-}
-
 std::string BinaryStream::url() const
 {
 	std::ostringstream ss;
@@ -333,22 +300,6 @@ long FileStream::size()
 	const long size = ftell(p->file);
 	fseek(p->file, pos, SEEK_SET);
 	return size;
-}
-
-char* FileStream::readAll(int* len)
-{
-	fseek(p->file, 0, SEEK_END);
-	const long size = ftell(p->file);
-	fseek(p->file, 0, SEEK_SET);
-	const auto data = static_cast<char*>(malloc(size));
-	*len = size;
-	fread(data, 1, size, p->file);
-	return data;
-}
-
-Buffer FileStream::readAll()
-{
-	return BinaryStream::readAll();
 }
 
 std::string FileStream::url() const

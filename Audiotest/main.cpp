@@ -168,8 +168,6 @@ public:
 	void rewind() override { m_i = 0; }
 	bool error() override { return m_stream->error(); }
 	long size() override { return 0; }
-	char* readAll(int* len) override { return m_stream->readAll(len); }
-	alib::Buffer readAll() override { return m_stream->readAll(); }
     [[nodiscard]] std::string url() const override { return m_stream->url(); }
 };
 
