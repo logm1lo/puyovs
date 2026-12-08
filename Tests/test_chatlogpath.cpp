@@ -9,7 +9,7 @@ static bool directlyUnder(const QString& logsDir, const QString& file)
 {
 	if (!file.startsWith(logsDir + "/") || file.contains(".."))
 		return false;
-	const QString rest = file.mid(logsDir.size() + 1); // <folder>/<date>.html
+	const QString rest = file.mid(logsDir.size() + 1); // <folder>/<date>.txt
 	return rest.count('/') == 1 && !rest.contains('\\') && !rest.contains(':');
 }
 
@@ -18,9 +18,9 @@ int main()
 	const QString logs = "/home/u/PuyoVS/User/Logs";
 	const QDate day(2026, 12, 8);
 
-	CHECK(chatLogFile(logs, "FreePlay", day) == logs + "/FreePlay/2026-12-8.html");
-	CHECK(chatLogFile(logs, "Free Play", day) == logs + "/Free_Play/2026-12-8.html");
-	CHECK(chatLogFile(logs, "", day) == logs + "/channel/2026-12-8.html");
+	CHECK(chatLogFile(logs, "FreePlay", day) == logs + "/FreePlay/2026-12-8.txt");
+	CHECK(chatLogFile(logs, "Free Play", day) == logs + "/Free_Play/2026-12-8.txt");
+	CHECK(chatLogFile(logs, "", day) == logs + "/channel/2026-12-8.txt");
 
 	const char* const hostile[] = {
 		"../../../.config/autostart", "..", "../..", "/etc", "C:\\Windows\\Start Menu",

@@ -61,7 +61,7 @@ void SettingsDialog::load()
 	ui->EnableMusicCheckBox->setChecked(settings.boolean("launcher", "enablemusic", true));
 	ui->EnableSoundCheckBox->setChecked(settings.boolean("launcher", "enablesound", true));
 	ui->AutosaveReplaysCheckBox->setChecked(settings.boolean("launcher", "savereplays", true));
-	ui->SaveLogsCheckBox->setChecked(settings.boolean("launcher", "savechat", true));
+	ui->SaveLogsCheckBox->setChecked(settings.boolean("launcher", "savechat", false));
 	ui->AutorejectCheckBox->setChecked(settings.boolean("launcher", "autoreject", true));
 	ui->AlertNameCheckBox->setChecked(settings.boolean("launcher", "alertname", true));
 	ui->CheckReleasesCheckBox->setChecked(settings.boolean("launcher", "checkreleases", true));
