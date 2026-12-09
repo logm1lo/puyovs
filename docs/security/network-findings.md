@@ -190,6 +190,15 @@ Severity counts (section "Findings"): critical 0, high 1, medium 2, low 4.
 - Fix: upstream d7e5470 (reliable) and 657eaf9 (unreliable) add `fragmentLength <= 0` and
   `totalLength < fragmentCount` checks; backport or update.
 
+### L5. PT_CONNECT after a disconnect writes through a null peer
+
+- Location: `PVS_ENet/PVS_Client.cpp:248` (as of `dd9d392`)
+- CWE: CWE-476
+- Severity: Low (client crash, server only)
+- Confidence: 95%
+- Scenario: `disconnect()` deletes the peer data and clears `serverPeer->data`, so `getPVS_Peer()` returns null. A server that sends `PT_CONNECT` again at that point, or before any connection, makes the client write the id through the null pointer and crash.
+- Status: fixed in `c327b83`; `test_pvs_client` segfaults on the parent commit. Found as a below-bar note by the eighth `/security-review`.
+
 ## Needs manual check
 
 - Resolved 2026-12-08 (second `/security-review` note): positions and divider in `p`, `m` and `q`

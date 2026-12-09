@@ -215,6 +215,12 @@ bar. Its two low notes are fixed: a resampler that `Stream::setFormat` could fre
 (memory-findings L9, `7d2ebdd`), and the garbage divisor from a peer's `p` message, which was
 already safe at its one use and is now clamped when parsed (`39fe3f1`).
 
+Eighth `/security-review` (fresh session, whole branch up to `dd9d392`) found nothing above the
+bar. Three of its notes are fixed: a `PT_CONNECT` after a disconnect crashed the client
+(network-findings L5, `c327b83`); a peer's `g|N` garbage count is clamped to the 30 that
+`dropGarbage` already capped it at (`b4fd62e`); and the audio device is opened once instead of on
+every settings save (`a381853`).
+
 Still open, in order:
 
 1. Legacy server trusts the sender id in packets (network-findings H1). Server-side; the new
