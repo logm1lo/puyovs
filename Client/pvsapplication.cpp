@@ -10,6 +10,9 @@ PVSApplication* pvsApp = nullptr;
 
 struct PVSApplication::Priv {
 	Settings* settings;
+	// Opened once and deliberately never closed: this reference keeps the device (and its volume
+	// settings) alive for the whole program, between games and music tracks.
+	alib::Device* device = nullptr;
 
 	Playlist normalPlaylist, feverPlaylist;
 	MusicPlayer normalPlayer, feverPlayer;
@@ -46,6 +49,7 @@ PVSApplication::PVSApplication(int& argc, char** argv)
 
 	pvsApp = this;
 
+	p->device = alib::open();
 	reloadSettings();
 	connect(p->settings, &Settings::saved, this, &PVSApplication::reloadSettings);
 }
@@ -144,11 +148,9 @@ void PVSApplication::reloadSettings() const
 	else
 		p->normalPlayer.setLoopMode(MusicPlayer::LoopMode::LoopAll);
 
-	// Deliberately never closed: this reference keeps the device (and its volume settings) alive
-	// for the whole program, between games and music tracks.
-	alib::Device* device = alib::open();
-	int soundVolume = qBound(qint64(0), p->settings->integer("music", "soundvolume", 100), qint64(100));
-	int musicVolume = qBound(qint64(0), p->settings->integer("music", "musicvolume", 100), qint64(100));
-	device->setSoundVolume(soundVolume / 100.0f);
-	device->setMusicVolume(musicVolume / 100.0f);
+	// Runs after every settings save; only the volumes change, the device stays open once.
+	const int soundVolume = int(qBound(qint64(0), p->settings->integer("music", "soundvolume", 100), qint64(100)));
+	const int musicVolume = int(qBound(qint64(0), p->settings->integer("music", "musicvolume", 100), qint64(100)));
+	p->device->setSoundVolume(soundVolume / 100.0f);
+	p->device->setMusicVolume(musicVolume / 100.0f);
 }
