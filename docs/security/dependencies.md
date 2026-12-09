@@ -38,15 +38,35 @@ script; update its table together with the one below.
 
 | Library | Where it comes from | Notes |
 |---|---|---|
-| Qt 6 (6.4 or newer; 6.12 on the development machine) | Distribution packages on Linux. Windows needs a Qt 6 build from CI (Phase 6) | Ported in `a696349` (QOpenGLWidget renderer) and `6805ea3` (Qt 6 build); Qt 5 is no longer supported. The Flatpak manifest, the Nix flake and upstream's `compile.yml` still name Qt 5.15 and are replaced in Phase 6 |
+| Qt 6 (6.4 or newer; 6.12 on the development machine) | Distribution packages on Linux. On Windows, CI installs the official Qt 6.12.1 MSVC 2022 x64 build with aqtinstall | Ported in `a696349` (QOpenGLWidget renderer) and `6805ea3` (Qt 6 build); Qt 5 is no longer supported. The Flatpak manifest and the Nix flake still name Qt 5.15 and are replaced in Phase 6 stage 2; upstream's `compile.yml` is replaced by `ci.yml` |
 | QtKeychain | Distribution package (`qtkeychain-qt6`), optional | Used when found (`adaea4f`, `6805ea3`). When the keychain does not answer (on Linux: no Secret Service running), the login hash goes to `Settings.json`, bound to its server and user, and the file is written with mode 0600 (`2df2040`, `98d9f2f`) |
 | OpenGL, ALSA/PulseAudio, X11/Wayland | System | Not bundled |
+
+## CI tools (`.github/`)
+
+Only used to build and check the code on GitHub; nothing here ships in the game. Every action is
+pinned to the full commit SHA of its release tag (checked with `gh api` on 2026-12-10), with the
+tag in a comment. Dependabot proposes updates for the actions and submodules. The container image
+digests in `ci.yml` are bumped by hand.
+
+| Name | Version | Upstream | License | Why |
+|---|---|---|---|---|
+| actions/checkout | v7.0.1 (`3d3c42e`) | https://github.com/actions/checkout | MIT | Checks out the repo and submodules, without keeping the token (`persist-credentials: false`) |
+| actions/upload-artifact | v7.0.2 (`cf430e0`) | https://github.com/actions/upload-artifact | MIT | Keeps the test log of a failed job for 7 days |
+| github/codeql-action | v4.39.6 (`8195958`) | https://github.com/github/codeql-action | MIT | C/C++ code scanning (`security-extended` queries), and uploading the Scorecard results |
+| actions/dependency-review-action | v5.0.1 (`bbc44d1`) | https://github.com/actions/dependency-review-action | MIT | Fails a PR that adds a dependency with a known moderate or worse vulnerability |
+| ossf/scorecard-action | v2.6.0 (`23f22cd`) | https://github.com/ossf/scorecard-action | Apache-2.0 | Weekly supply-chain checks of the repo settings and workflows |
+| aqtinstall | 3.3.0 (PyPI) | https://github.com/miurahr/aqtinstall | MIT | Installs the official Qt binaries on the Windows runner. Installed with `pip --require-hashes --only-binary=:all:` from `.github/ci/aqt-requirements.txt`, which pins it and its 22 dependencies by SHA-256. aqtinstall checks each Qt archive against the SHA-256 in Qt's own repository index (over HTTPS) |
+| Container images | `ubuntu:24.04`, `debian:13`, `fedora:45`, `archlinux:latest`, each pinned by digest | Docker Hub official images | Various (distribution licenses) | The Linux build matrix. Ubuntu 24.04 is the oldest Qt we support (6.4) |
+
+MSVC itself comes from the `windows-2025` runner image; its environment is set up with Visual
+Studio's own `vswhere` and `vcvars64.bat`, so no third-party action is involved.
 
 ## Update order
 
 1. vgmstream r2168 with only the allowlisted metas (or drop it and keep wav plus Ogg).
 2. jsoncpp to the newest tag.
-3. Qt 6: done for Linux (`6805ea3`). The Windows build still needs a current Qt 6 in CI (Phase 6).
+3. Qt 6: done for Linux (`6805ea3`). Windows builds with Qt 6.12.1 in CI.
 4. SDL2 2.32.x and zlib-ng 2.2.x.
 5. SDL_ttf/FreeType and libspng before ClientNG ships.
 6. libvorbis: the next upstream release, when there is one (stb_vorbis, formerly first, is done).

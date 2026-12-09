@@ -1,0 +1,13 @@
+# Keeps the pinned action SHAs and submodules current. The container image digests in ci.yml are
+# bumped by hand. Submodule bumps still need the dependency report
+# (docs/security/dependencies.md) and a review before merging.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: monthly

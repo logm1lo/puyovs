@@ -1,4 +1,4 @@
-# Puyo VS [![Build](https://github.com/puyonexus/puyovs/actions/workflows/compile.yml/badge.svg)](https://github.com/puyonexus/puyovs/actions/workflows/compile.yml)
+# Puyo VS [![CI](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml/badge.svg)](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml)
 
 Welcome to the Puyo VS 2 source code.
 
@@ -103,7 +103,7 @@ You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS 
 
 ```sh
 sudo apt update
-sudo apt install gcc cmake make pkg-config libpulse-dev libasound2-dev libx11-dev libgl-dev qt6-base-dev libvorbis-dev libogg-dev qtkeychain-qt6-dev
+sudo apt install gcc cmake make pkg-config libpulse-dev libasound2-dev libx11-dev libxext-dev libgl-dev qt6-base-dev libvorbis-dev libogg-dev qtkeychain-qt6-dev
 ```
 
 On Arch, they can be installed with:
