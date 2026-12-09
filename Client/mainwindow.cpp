@@ -1,5 +1,6 @@
 #include <QCloseEvent>
 #include <QCryptographicHash>
+#include <QDir>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
@@ -1087,7 +1088,12 @@ void MainWindow::initAssetManagerTemplate()
 {
 	// TODO: solve the "/./" in file paths problems
 	assetManagerTemplate->loadBundle(generateFolderBundle("")); // Standard
-	assetManagerTemplate->loadBundle(generateDefaultBundle()); // Emergency in case of a broken installation
+	// Emergency in case of a broken installation. Only when the install folder exists and is not
+	// the folder the standard bundle already reads (portable mode, or started from the install).
+	const QDir installDir(QString::fromUtf8(defaultAssetPath));
+	if (installDir.exists() && installDir.canonicalPath() != QDir::current().canonicalPath()) {
+		assetManagerTemplate->loadBundle(generateDefaultBundle());
+	}
 	assetManagerTemplate->init(); // Allow others interact with the object
 }
 

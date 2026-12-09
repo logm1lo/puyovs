@@ -312,10 +312,11 @@ void SettingsDialog::fetchFileLists()
 	// Puyo
 	ui->PuyoComboBox->addItems(convertToQStringList(am_template->listPuyoSkins()));
 
-	// Characters
+	// Characters: listed once for all 24 boxes. An empty entry means "automatic".
+	const QStringList characterSkins = convertToQStringList(am_template->listCharacterSkins());
 	foreach (QComboBox* combobox, characterComboBoxList) {
 		combobox->addItem("");
-		combobox->addItems(convertToQStringList(am_template->listCharacterSkins()));
+		combobox->addItems(characterSkins);
 	}
 
 	// Sound
