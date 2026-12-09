@@ -12,7 +12,9 @@
 // them: only User/{Characters,Backgrounds,Puyo,Sounds,Music,Replays}, regular files only,
 // symlinks skipped (never followed), every destination checked to stay inside its folder,
 // existing files never overwritten, and hard limits on file count and total size. Copies are
-// readable by the user only. Settings.json is not imported: b29's predates the folder name
+// readable by the user only. The playlists and playlist cache directly in User/Music are made
+// by the game and hold paths into their own folder, so they are neither imported nor counted as
+// user content. Settings.json is not imported: b29's predates the folder name
 // checks, and its login hash records no account.
 
 struct ImportLimits {
@@ -33,7 +35,8 @@ struct ImportResult {
 // subfolders above.
 bool looksLikeOldInstall(const QString& folder);
 
-// True when the data folder has no user content yet (its User/ subfolders are empty).
+// True when the data folder has no user content yet: its User/ subfolders hold no files other
+// than the ones the game makes itself.
 bool hasNoUserContent(const QString& dataRoot);
 
 // progress is called after each copied file with the count so far; returning false cancels.

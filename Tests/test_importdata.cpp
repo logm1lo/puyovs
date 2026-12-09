@@ -99,5 +99,31 @@ int main()
 		CHECK(none.copied == 0);
 	}
 	CHECK(hasNoUserContent(tmp.filePath("empty")));
+
+	// The files the game makes in User/Music before the import is offered are not user content,
+	// and an old folder's copies of them are not imported.
+	{
+		const QString made = tmp.filePath("made");
+		write(made + "/User/Music/Normal.m3u", "playlist");
+		write(made + "/User/Music/Fever.m3u", "playlist");
+		write(made + "/User/Music/cache.db", "cache");
+		CHECK(QDir().mkpath(made + "/User/Characters"));
+		CHECK(hasNoUserContent(made));
+		write(made + "/User/Music/Normal/song.ogg", "ogg");
+		CHECK(!hasNoUserContent(made));
+
+		const QString oldMusic = tmp.filePath("old_music");
+		write(oldMusic + "/User/Music/Normal.m3u", "/old/path/song.ogg");
+		write(oldMusic + "/User/Music/cache.db", "old cache");
+		write(oldMusic + "/User/Music/Normal/song.ogg", "ogg");
+		write(oldMusic + "/User/Music/Normal/Normal.m3u", "inside a subfolder: copied");
+		const QString target = tmp.filePath("music_target");
+		const ImportResult m = importUserContent(oldMusic, target);
+		CHECK(!m.failed && m.copied == 2 && m.skipped == 2);
+		CHECK(!QFileInfo::exists(target + "/User/Music/Normal.m3u"));
+		CHECK(!QFileInfo::exists(target + "/User/Music/cache.db"));
+		CHECK(read(target + "/User/Music/Normal/song.ogg") == "ogg");
+		CHECK(QFileInfo::exists(target + "/User/Music/Normal/Normal.m3u"));
+	}
 	TEST_MAIN_END();
 }

@@ -9,6 +9,22 @@ namespace {
 
 const char* const kFolders[] = { "Characters", "Backgrounds", "Puyo", "Sounds", "Music", "Replays" };
 
+// Files the game makes itself directly in User/Music: the playlists (PVSApplication, built
+// before the main window) and the playlist cache (playlist.cpp). They are not user content, and
+// an old folder's copies list paths into that folder, so they are never imported.
+const char* const kGeneratedMusicFiles[] = { "cache.db", "Normal.m3u", "Fever.m3u" };
+
+bool isGeneratedMusicFile(const char* folder, const QString& relative)
+{
+	if (qstrcmp(folder, "Music") != 0)
+		return false;
+	for (const char* name : kGeneratedMusicFiles) {
+		if (relative == QLatin1String(name))
+			return true;
+	}
+	return false;
+}
+
 // relative must be a plain path below its folder: not absolute, no "." or ".." parts.
 bool isPlainRelative(const QString& relative)
 {
@@ -43,10 +59,12 @@ bool looksLikeOldInstall(const QString& folder)
 bool hasNoUserContent(const QString& dataRoot)
 {
 	for (const char* sub : kFolders) {
-		QDirIterator it(dataRoot + QStringLiteral("/User/") + QLatin1String(sub), QDir::Files | QDir::Hidden | QDir::System,
-			QDirIterator::Subdirectories);
-		if (it.hasNext())
-			return false;
+		const QString folder = dataRoot + QStringLiteral("/User/") + QLatin1String(sub);
+		QDirIterator it(folder, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+		while (it.hasNext()) {
+			if (!isGeneratedMusicFile(sub, QDir(folder).relativeFilePath(it.next())))
+				return false;
+		}
 	}
 	return true;
 }
@@ -75,7 +93,8 @@ ImportResult importUserContent(const QString& oldRoot, const QString& dataRoot, 
 			const QFileInfo info = it.fileInfo();
 			const QString relative = QDir(source).relativeFilePath(path);
 			const QString destination = target + QLatin1Char('/') + relative;
-			if (info.isSymLink() || !isPlainRelative(relative) || !isInside(target, destination)) {
+			if (info.isSymLink() || !isPlainRelative(relative) || !isInside(target, destination)
+				|| isGeneratedMusicFile(sub, relative)) {
 				++result.skipped;
 				continue;
 			}
