@@ -226,7 +226,7 @@ void MainWindow::connectToServer()
 		credentials->save(server, reqUsername, passHash);
 	}
 
-	if (client->connectToHost(ui->ServerComboBox->currentText())) {
+	if (client->connectToHost(server)) {
 		ui->ConnectButton->setEnabled(false);
 		ui->AutoLoginCheckbox->setEnabled(false);
 	} else {
