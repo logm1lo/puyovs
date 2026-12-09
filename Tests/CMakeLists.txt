@@ -63,6 +63,11 @@ target_compile_features(test_enet_limits PRIVATE cxx_std_17)
 add_test(NAME enet_limits COMMAND test_enet_limits)
 set_tests_properties(enet_limits PROPERTIES TIMEOUT 60)
 
+add_executable(test_pvs_client test_pvs_client.cpp)
+target_link_libraries(test_pvs_client PVS_ENet)
+target_compile_features(test_pvs_client PRIVATE cxx_std_17)
+add_test(NAME pvs_client COMMAND test_pvs_client)
+
 add_executable(test_audio_stream test_audio_stream.cpp)
 target_link_libraries(test_audio_stream Audiolib::Audiolib)
 target_compile_features(test_audio_stream PRIVATE cxx_std_17)

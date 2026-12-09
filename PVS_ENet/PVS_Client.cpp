@@ -244,8 +244,10 @@ void PVS_Client::receive(ENetEvent& event)
 	// Process package
 	switch (type) {
 	case PT_CONNECT: {
-		// Get id from server: call onConnect
-		if (!pr.getValue(getPVS_Peer()->id))
+		// Get id from server: call onConnect. After a disconnect the peer data is gone, so a
+		// late or repeated PT_CONNECT has nowhere to go.
+		PVS_Peer* self = getPVS_Peer();
+		if (self == nullptr || !pr.getValue(self->id))
 			return;
 		idSet = true;
 		onConnect();
