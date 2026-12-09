@@ -65,9 +65,63 @@ else()
   )
   target_include_directories(pvs_ogg SYSTEM PUBLIC ${PVS_OGG_DIR}/include ${PVS_OGG_GEN})
 
+  # Fixes for libvorbis bugs found by fuzz_vorbis, present in 1.3.7 and in master c2aa86b0
+  # (checked 2026-12-09). Each patched file is copied into the build tree with its replacements;
+  # configure stops if an old text is missing, so a submodule update cannot drop a fix silently.
+  # The system library on Linux does not get these.
   set(PVS_VORBIS_SOURCES)
+  function(pvs_patch_vorbis_source file count)
+    set(in ${PVS_VORBIS_DIR}/lib/${file}.c)
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/ThirdParty/vorbis/${file}.c)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${in})
+    file(READ ${in} src)
+    foreach(n RANGE 1 ${count})
+      string(FIND "${src}" "${PVS_PATCH_OLD${n}}" pos)
+      if(pos EQUAL -1)
+        message(FATAL_ERROR "libvorbis lib/${file}.c changed: re-check fix ${n} in ${CMAKE_CURRENT_FUNCTION_LIST_FILE}")
+      endif()
+      string(REPLACE "${PVS_PATCH_OLD${n}}" "${PVS_PATCH_NEW${n}}" src "${src}")
+    endforeach()
+    file(WRITE ${out}.tmp "${src}")
+    configure_file(${out}.tmp ${out} COPYONLY)
+    set(PVS_VORBIS_SOURCES ${PVS_VORBIS_SOURCES} ${out} PARENT_SCOPE)
+  endfunction()
+
+  # vorbisfile.c: _bisect_forward_serialno leaks next_serialno_list, and vi and vc when the
+  # recursive call fails, when opening a chained file fails part way. A crafted file leaks a few
+  # bytes per BOS page, once per load. Seed: fuzz/corpus/vorbis/leak_serialno_list.
+  set(PVS_PATCH_OLD1 [=[
+    ret=_fetch_headers(vf,&vi,&vc,&next_serialno_list,&next_serialnos,NULL);
+    if(ret)return(ret);
+]=])
+  set(PVS_PATCH_NEW1 [=[
+    ret=_fetch_headers(vf,&vi,&vc,&next_serialno_list,&next_serialnos,NULL);
+    if(ret){
+      /* PuyoVS: the list was leaked here */
+      if(next_serialno_list)_ogg_free(next_serialno_list);
+      return(ret);
+    }
+]=])
+  set(PVS_PATCH_OLD2 [=[
+                                 next_serialno_list,next_serialnos,m+1);
+    if(ret)return(ret);
+
+    if(next_serialno_list)_ogg_free(next_serialno_list);
+]=])
+  set(PVS_PATCH_NEW2 [=[
+                                 next_serialno_list,next_serialnos,m+1);
+    /* PuyoVS: the list, vi and vc were leaked when the recursive call failed */
+    if(next_serialno_list)_ogg_free(next_serialno_list);
+    if(ret){
+      vorbis_info_clear(&vi);
+      vorbis_comment_clear(&vc);
+      return(ret);
+    }
+]=])
+  pvs_patch_vorbis_source(vorbisfile 2)
+
   foreach(f mdct smallft block envelope window lsp lpc analysis synthesis psy info floor1 floor0
-            res0 mapping0 registry codebook sharedbook lookup bitrate vorbisfile)
+            res0 mapping0 registry codebook sharedbook lookup bitrate)
     list(APPEND PVS_VORBIS_SOURCES ${PVS_VORBIS_DIR}/lib/${f}.c)
   endforeach()
   add_library(pvs_vorbisfile STATIC ${PVS_VORBIS_SOURCES})
@@ -80,5 +134,5 @@ else()
     target_link_libraries(pvs_vorbisfile PRIVATE m)
   endif()
   add_library(PVS::vorbisfile ALIAS pvs_vorbisfile)
-  message(STATUS "libvorbis/libogg: bundled submodules (vorbis 1.3.7+21, ogg 1.3.6)")
+  message(STATUS "libvorbis/libogg: bundled submodules (vorbis 1.3.7+21 with PuyoVS fixes, ogg 1.3.6)")
 endif()
