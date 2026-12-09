@@ -86,7 +86,7 @@ set_tests_properties(audio_stream PROPERTIES TIMEOUT 60)
 
 add_executable(test_gameaudio test_gameaudio.cpp ../Client/gameaudio.cpp)
 set_target_properties(test_gameaudio PROPERTIES AUTOMOC ON)
-target_link_libraries(test_gameaudio Audiolib::Audiolib Qt6::Widgets)
+target_link_libraries(test_gameaudio Audiolib::Audiolib Qt6::Widgets JsonCpp::JsonCpp)
 target_compile_features(test_gameaudio PRIVATE cxx_std_17)
 add_test(NAME gameaudio COMMAND test_gameaudio ${CMAKE_CURRENT_SOURCE_DIR}/data)
 set_tests_properties(gameaudio PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_AUDIODRIVER=dummy")
