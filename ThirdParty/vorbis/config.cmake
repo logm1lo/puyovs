@@ -9,6 +9,10 @@
 #
 # Either way the result is one target: PVS::vorbisfile.
 #
+# Builds the project ships itself (the linux-release preset, the Flatpak manifest, Windows) use
+# the submodules, so they get the local fixes below. Distro packages keep the default and use the
+# system library, as distro policy asks; VorbisReader avoids the two crashes there on its own.
+#
 # Fuzz builds (PVS_FUZZ) always use the submodules, so libvorbis is built with the same sanitizer
 # and coverage instrumentation as the fuzz targets.
 

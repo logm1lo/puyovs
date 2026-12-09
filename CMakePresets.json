@@ -24,7 +24,10 @@
       "name": "linux-release",
       "displayName": "Linux release (hardened)",
       "inherits": "linux-base",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "PVS_BUNDLED_VORBIS": "ON"
+      }
     },
     {
       "name": "linux-debug",

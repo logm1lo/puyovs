@@ -18,6 +18,7 @@ modules:
     config-opts:
       - "-DENABLE_UPDATER=Off"
       - "-DCMAKE_DISABLE_FIND_PACKAGE_SDL2=On"
+      - "-DPVS_BUNDLED_VORBIS=On"
     sources:
       - type: dir
         path: .
