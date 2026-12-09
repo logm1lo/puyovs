@@ -1,4 +1,5 @@
 #include "common.h"
+#include "paths.h"
 #include "../Puyolib/Game.h"
 #include "../Puyolib/NetMessage.h"
 #include <QCryptographicHash>
@@ -51,8 +52,10 @@ QString getCryptographicHash(QString str)
 
 QString getDataLocation()
 {
-	// Qt 5's DataLocation, which Qt 6 removed, was the same as AppLocalDataLocation, so settings
-	// stay where they were (~/.local/share/PuyoVS, %LOCALAPPDATA%\PuyoVS).
+	// Set at startup (Client/paths.cpp): the per-user folder, which is Qt 5's DataLocation
+	// (~/.local/share/PuyoVS, %LOCALAPPDATA%\PuyoVS), or the portable folder.
+	if (!appPaths().data.isEmpty())
+		return appPaths().data;
 	return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 }
 

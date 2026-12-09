@@ -7,7 +7,6 @@
 #include "common.h"
 #include "gameaudio.h"
 #include "gamewidgetgl.h"
-#include "main.h"
 #include "mainwindow.h"
 #include "netclient.h"
 #include "settings.h"

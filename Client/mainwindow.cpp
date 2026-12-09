@@ -12,6 +12,7 @@
 #include "formatmessage.h"
 #include "rulesdialog.h"
 #include "mainwindow.h"
+#include "paths.h"
 #include "richtext.h"
 #include "ui_mainwindow.h"
 
@@ -26,7 +27,6 @@
 #include "gamewidget.h"
 #include "glmanager.h"
 #include "language.h"
-#include "main.h"
 #include "offlinedialog.h"
 #include "passworddialog.h"
 #include "pvsapplication.h"
@@ -1072,7 +1072,7 @@ ppvs::AssetBundle* MainWindow::generateDefaultBundle()
 {
 	Settings& settings = pvsApp->settings();
 	auto* assetSettings = new ppvs::GameAssetSettings();
-	assetSettings->baseAssetDir = std::string(defaultAssetPath) + "/";
+	assetSettings->baseAssetDir = appPaths().assets.toStdString() + "/";
 	assetSettings->background = "Forest";
 	assetSettings->puyo = "Default";
 	assetSettings->sfx = "Default";
@@ -1090,7 +1090,7 @@ void MainWindow::initAssetManagerTemplate()
 	assetManagerTemplate->loadBundle(generateFolderBundle("")); // Standard
 	// Emergency in case of a broken installation. Only when the install folder exists and is not
 	// the folder the standard bundle already reads (portable mode, or started from the install).
-	const QDir installDir(QString::fromUtf8(defaultAssetPath));
+	const QDir installDir(appPaths().assets);
 	if (installDir.exists() && installDir.canonicalPath() != QDir::current().canonicalPath()) {
 		assetManagerTemplate->loadBundle(generateDefaultBundle());
 	}

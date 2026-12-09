@@ -1,9 +1,12 @@
 #include "pvsapplication.h"
 #include "common.h"
+#include "paths.h"
 #include "musicplayer.h"
 #include "playlist.h"
 #include "../Puyolib/AssetManager.h"
+#include <QDebug>
 #include <QDir>
+#include <QFileInfo>
 #include <alib/audiolib.h>
 
 PVSApplication* pvsApp = nullptr;
@@ -30,22 +33,29 @@ struct PVSApplication::Priv {
 
 PVSApplication::PVSApplication(int& argc, char** argv)
 	: QApplication(argc, argv)
-	, p(new Priv)
+	, p(nullptr)
 {
-	// Copy settings.json if necessary
-	if (!QDir(getDataLocation()).exists()) {
-		QDir().mkpath(getDataLocation());
-	}
-	if (QFile("Settings.json").exists() && !QFile(getDataLocation() + "/Settings.json").exists()) {
-		QFile("Settings.json").copy(getDataLocation() + "/Settings.json");
+	// Folders first: everything below, the playlists included, reads and writes through them.
+	const PathInputs inputs = currentPathInputs();
+	const AppPaths paths = resolvePaths(inputs);
+	setAppPaths(paths);
+	if (!ensureDataRoot(paths.data, !paths.portable))
+		qWarning() << "Could not create the data folder" << paths.data;
+	if (!QDir::setCurrent(paths.assets))
+		qWarning() << "Game data folder not found:" << paths.assets;
+
+	// A portable folder that has no Settings.json yet takes the per-user one once, so a setup
+	// that used to keep its settings there (they always went to the per-user folder) keeps them.
+	const QString settingsFile = paths.data + QStringLiteral("/Settings.json");
+	const QString standardSettings = QDir::cleanPath(inputs.standardDataDir) + QStringLiteral("/Settings.json");
+	if (paths.portable && !QFileInfo::exists(settingsFile) && QFileInfo(standardSettings).isFile()
+		&& QDir::cleanPath(standardSettings) != QDir::cleanPath(settingsFile)) {
+		if (QFile::copy(standardSettings, settingsFile))
+			QFile::setPermissions(settingsFile, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 	}
 
+	p = new Priv;
 	p->settings = new Settings(this);
-
-	// Make sure these exist.
-	QDir().mkdir("User/Music");
-	QDir().mkdir("User/Music/Fever");
-	QDir().mkdir("User/Music/Normal");
 
 	pvsApp = this;
 

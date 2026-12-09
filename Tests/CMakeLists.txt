@@ -27,6 +27,11 @@ target_link_libraries(test_credentialstore Qt6::Core JsonCpp::JsonCpp)
 target_compile_features(test_credentialstore PRIVATE cxx_std_17)
 add_test(NAME credentialstore COMMAND test_credentialstore)
 
+add_executable(test_paths test_paths.cpp ../Client/paths.cpp)
+target_link_libraries(test_paths Qt6::Core)
+target_compile_features(test_paths PRIVATE cxx_std_17)
+add_test(NAME paths COMMAND test_paths)
+
 add_executable(test_playlisturl test_playlisturl.cpp ../Client/playlisturl.cpp)
 target_link_libraries(test_playlisturl Qt6::Core)
 target_compile_features(test_playlisturl PRIVATE cxx_std_17)

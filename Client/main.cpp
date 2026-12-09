@@ -14,12 +14,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-#include "main.h"
+#include "paths.h"
 #include "mainwindow.h"
 #include "pvsapplication.h"
 #include <QDebug>
 #include <QDir>
-#include <QSettings>
 #include <QSurfaceFormat>
 
 #ifdef Q_OS_WIN
@@ -55,36 +54,9 @@ int main(int argc, char* argv[])
 	PVSApplication a(argc, argv);
 	QStringList args = a.arguments();
 
-#ifdef PUYOVS_PACKAGED
-	QDir::setCurrent(defaultAssetPath);
-	QDebug() << "Running in packaged mode. puyovs.conf will be ignored.";
-#else
-	QString applicationPath = QCoreApplication::applicationDirPath();
-	QDir applicationDir(applicationPath);
-
-	// Check if a file named puyovs.conf exists.
-	QString binPath = applicationDir.absolutePath();
-	QString assetsPath = defaultAssetPath;
-
-	// If puyovs.conf exists, use it.
-	if (applicationDir.exists("puyovs.conf")) {
-		QDir::setCurrent(binPath);
-		QSettings settings("puyovs.conf", QSettings::IniFormat);
-		if (settings.contains("paths/bin")) {
-			binPath = settings.value("paths/bin").toString();
-		}
-		if (settings.contains("paths/assets")) {
-			assetsPath = settings.value("paths/assets").toString();
-		}
-	}
-
-	if (!assetsPath.isEmpty()) {
-		QDir::setCurrent(assetsPath);
-	}
-
-	qDebug() << "Bin Path: " << binPath;
-	qDebug() << "Asset Path: " << assetsPath;
-#endif
+	// PVSApplication has resolved the folders and made the asset folder current (Client/paths.h).
+	qDebug() << "Asset Path:" << appPaths().assets;
+	qDebug() << "Data Path:" << appPaths().data << (appPaths().portable ? "(portable)" : "");
 
 	MainWindow* w = new MainWindow();
 	w->showTelemetryPrompt();
