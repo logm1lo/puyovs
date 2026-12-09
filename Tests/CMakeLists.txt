@@ -37,6 +37,10 @@ target_link_libraries(test_chatlogpath Puyolib::Puyolib Qt5::Core)
 target_compile_features(test_chatlogpath PRIVATE cxx_std_17)
 add_test(NAME chatlogpath COMMAND test_chatlogpath)
 
+add_executable(test_qpadefault test_qpadefault.cpp ../Client/qpadefault.cpp)
+target_compile_features(test_qpadefault PRIVATE cxx_std_17)
+add_test(NAME qpadefault COMMAND test_qpadefault)
+
 add_executable(test_vorbis_comments test_vorbis_comments.cpp)
 target_link_libraries(test_vorbis_comments Audiolib::Audiolib)
 target_compile_features(test_vorbis_comments PRIVATE cxx_std_17)

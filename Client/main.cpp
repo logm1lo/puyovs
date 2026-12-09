@@ -17,6 +17,7 @@
 #include "main.h"
 #include "mainwindow.h"
 #include "pvsapplication.h"
+#include "qpadefault.h"
 #include <QDebug>
 #include <QDir>
 #include <QSettings>
@@ -48,6 +49,21 @@ int main(int argc, char* argv[])
 // Rewrite this using QT_VERSION_CHECK macro.
 #if QT_VERSION >= QT_VERSION_CHECK(5, 6, 0)
 	QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+#endif
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0) && defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+	// Must happen before the application object picks its platform plugin.
+	{
+		bool platformArg = false;
+		for (int i = 1; i < argc; ++i) {
+			const QByteArray arg(argv[i]);
+			platformArg = platformArg || arg == "-platform" || arg == "--platform";
+		}
+		const char* platform = defaultQpaPlatform(qEnvironmentVariableIsSet("QT_QPA_PLATFORM"), platformArg,
+			!qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"), !qEnvironmentVariableIsEmpty("DISPLAY"));
+		if (platform) {
+			qputenv("QT_QPA_PLATFORM", platform);
+		}
+	}
 #endif
 	QApplication::setApplicationName("PuyoVS");
 	PVSApplication a(argc, argv);

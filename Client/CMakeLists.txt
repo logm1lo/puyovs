@@ -47,6 +47,7 @@ add_executable(PuyoVS WIN32
     releasecheck.cpp
     richtext.cpp
     chatlogpath.cpp
+    qpadefault.cpp
     chatroomtextedit.cpp
     searchdialog.cpp
     passworddialog.cpp
