@@ -80,15 +80,13 @@ struct MusicPlayer::Priv : QObject {
 		if (!pvsApp->settings().boolean("music", "randomorder", true))
 			playlistPtr++;
 		else {
-			// On Qt 5.10 and above, use QRandomGenerator instead.
-#if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
-			playlistPtr = int(int(QRandomGenerator::global()->generate()) * 1.0 / RAND_MAX * playlist.childCount());
-#else
-			playlistPtr = int(qrand() * 1.0 / RAND_MAX * playlist.childCount());
-#endif
+			// The old formula cast the 32-bit random number to int, so about half the time it gave
+			// a negative index, which the check below did not catch.
+			const int count = playlist.childCount();
+			playlistPtr = count > 0 ? int(QRandomGenerator::global()->bounded(count)) : 0;
 		}
 
-		if (playlistPtr >= playlist.childCount())
+		if (playlistPtr < 0 || playlistPtr >= playlist.childCount())
 			playlistPtr = 0;
 
 		play();

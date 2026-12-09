@@ -158,7 +158,7 @@ key(Qt::Key_plusminus, "plusminus")
 key(Qt::Key_twosuperior, "twosuperior")
 key(Qt::Key_threesuperior, "threesuperior")
 key(Qt::Key_acute, "acute")
-key(Qt::Key_mu, "mu")
+key(Qt::Key_micro, "mu") // Qt::Key_mu in Qt 5, same key code
 key(Qt::Key_paragraph, "paragraph")
 key(Qt::Key_periodcentered, "·")
 key(Qt::Key_cedilla, "cedilla")

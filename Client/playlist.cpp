@@ -19,7 +19,8 @@ CacheDB* CacheDB::instance = nullptr;
 CacheDB::CacheDB()
 {
 	QFile cache("User/Music/cache.db");
-	cache.open(QIODevice::ReadOnly);
+	if (!cache.open(QIODevice::ReadOnly))
+		return; // no cache yet
 	QDataStream dataStream(&cache);
 
 	hashes.reserve(static_cast<int>(cache.size() / sizeof(unsigned)));
@@ -60,7 +61,8 @@ void CacheDB::removeHashCode(unsigned hash)
 void CacheDB::write()
 {
 	QFile cache("User/Music/cache.db");
-	cache.open(QIODevice::WriteOnly);
+	if (!cache.open(QIODevice::WriteOnly))
+		return;
 	QDataStream dataStream(&cache);
 
 	foreach (unsigned hash, hashes) {
@@ -178,7 +180,8 @@ void Playlist::write()
 		return;
 
 	QFile file(mFilename);
-	file.open(QIODevice::WriteOnly);
+	if (!file.open(QIODevice::WriteOnly))
+		return;
 
 	foreach (PlaylistEntry entry, mChildren)
 		file.write((entry.toString() + "\r\n").toUtf8());

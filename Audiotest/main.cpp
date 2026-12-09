@@ -66,7 +66,7 @@ public:
 			qApp->processEvents();
 		}
 
-		fprintf(stderr, "[HTTP] Read %u of %u.\n", data.size(), static_cast<unsigned int>(size));
+		fprintf(stderr, "[HTTP] Read %lld of %llu.\n", static_cast<long long>(data.size()), static_cast<unsigned long long>(size));
 
 		memcpy(ptr, data.data(), data.size());
 		return data.size();

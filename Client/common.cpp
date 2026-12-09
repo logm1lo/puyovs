@@ -5,6 +5,7 @@
 #include <QDesktopServices>
 #include <QKeyEvent>
 #include <QMessageBox>
+#include <QStandardPaths>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -50,13 +51,9 @@ QString getCryptographicHash(QString str)
 
 QString getDataLocation()
 {
-#if QT_VERSION >= 0x050000
-	// Qt5: QStandardPaths::StandardLocation
-	return QStandardPaths::writableLocation(QStandardPaths::DataLocation);
-#else
-	// Qt4
-	return QDesktopServices::storageLocation(QDesktopServices::DataLocation);
-#endif
+	// Qt 5's DataLocation, which Qt 6 removed, was the same as AppLocalDataLocation, so settings
+	// stay where they were (~/.local/share/PuyoVS, %LOCALAPPDATA%\PuyoVS).
+	return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 }
 
 void readRulesetString(QString str, ppvs::RuleSetInfo* rs)

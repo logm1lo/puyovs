@@ -615,14 +615,7 @@ void ChatroomForm::inviteToMatch()
 	QString rules = createRulesetString(&challenge.rules);
 
 	// Check if challenge roomName contains a password
-	QStringList items = challenge.room.split(
-		':',
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-		Qt::SkipEmptyParts
-#else
-		QString::SkipEmptyParts
-#endif
-	);
+	QStringList items = challenge.room.split(':', Qt::SkipEmptyParts);
 	if (items.count() > 1 && !items[1].isEmpty()) {
 		return;
 	}

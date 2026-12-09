@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QImage>
+#include <QObject>
 #include <QString>
 
 #include "../Puyolib/Frontend.h"

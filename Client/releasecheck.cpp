@@ -108,7 +108,7 @@ bool ReleaseCheck::isNewer(const QString& tag, const QString& current)
 	QString t = tag;
 	if (t.startsWith(QLatin1Char('v')) || t.startsWith(QLatin1Char('V')))
 		t.remove(0, 1);
-	int suffix = -1;
+	qsizetype suffix = -1;
 	const QVersionNumber latest = QVersionNumber::fromString(t, &suffix);
 	if (latest.isNull() || suffix != t.size())
 		return false;

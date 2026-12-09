@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <cstdlib>
 #include <string>
 
 static QString gDataDir;
@@ -26,8 +27,8 @@ QString getDataLocation()
 static void writeFile(const QString& path, const QByteArray& data)
 {
 	QFile f(path);
-	f.open(QFile::WriteOnly | QFile::Truncate);
-	f.write(data);
+	if (!f.open(QFile::WriteOnly | QFile::Truncate) || f.write(data) != data.size())
+		std::abort(); // a test that cannot write its input must not pass
 }
 
 static bool languageSurvives(const QString& path, const QByteArray& data)

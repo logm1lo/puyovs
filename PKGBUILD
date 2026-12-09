@@ -6,7 +6,8 @@ arch=('x86_64')
 url='https://puyovs.com/'
 license=('MIT')
 makedepends=('cmake' 'gcc' 'make')
-depends=('libx11' 'alsa-lib' 'libpulse' 'qt5-base')
+depends=('libx11' 'alsa-lib' 'libpulse' 'qt6-base')
+optdepends=('qtkeychain-qt6: keep the login in the system keychain')
 source=("${pkgname}::git+https://github.com/puyonexus/puyovs.git")
 md5sums=('SKIP')
 

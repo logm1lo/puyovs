@@ -174,7 +174,7 @@ MainWindow::~MainWindow()
 void MainWindow::exec()
 {
 	show();
-	if (ui->AutoLoginCheckbox->isChecked() && ui->UsernameLineEdit->text().count())
+	if (ui->AutoLoginCheckbox->isChecked() && !ui->UsernameLineEdit->text().isEmpty())
 		connectToServer();
 	gameManager->exec();
 }
@@ -182,11 +182,11 @@ void MainWindow::exec()
 void MainWindow::connectToServer()
 {
 	QString reqUsername = ui->UsernameLineEdit->text();
-	if (reqUsername.count() < 3 || reqUsername.count() > 255) {
+	if (reqUsername.size() < 3 || reqUsername.size() > 255) {
 		showError(tr("Invalid username.", "Messages:ErrorName"));
 		return;
 	}
-	for (int i = 0; i < reqUsername.count(); ++i) {
+	for (int i = 0; i < reqUsername.size(); ++i) {
 		ushort unichar = reqUsername.at(i).unicode();
 		if (unichar <= 32 || unichar > 122 || unichar == '|') {
 			showError(tr("Invalid username.", "Messages:ErrorName"));
@@ -213,7 +213,7 @@ void MainWindow::connectToServer()
 	if (passHash.isEmpty() || passEdited) {
 		// Check password length
 		QString password = ui->PasswordLineEdit->text();
-		if (password.count() < 3) {
+		if (password.size() < 3) {
 			showError(tr("Password too short.", "Messages:ErrorPassword"));
 			return;
 		}

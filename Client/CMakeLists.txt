@@ -1,4 +1,4 @@
-find_package(Qt5 COMPONENTS Widgets Network REQUIRED)
+find_package(Qt6 6.4 COMPONENTS Widgets OpenGL OpenGLWidgets Network REQUIRED)
 find_package(OpenGL REQUIRED)
 
 set(CMAKE_AUTOMOC ON)
@@ -145,21 +145,22 @@ target_link_libraries(PuyoVS
 	Inputlib::Inputlib
     $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     ZLIB::ZLIB
-    Qt5::Widgets
-    Qt5::Network
+    Qt6::Widgets
+    Qt6::OpenGLWidgets
+    Qt6::Network
     OpenGL::GL
 )
 
 # Login hash in the OS keychain (Windows Credential Manager, Secret Service, KWallet).
 option(PVS_USE_KEYCHAIN "Store the login in the system keychain with QtKeychain" ON)
 if(PVS_USE_KEYCHAIN)
-    find_package(Qt5Keychain CONFIG QUIET)
-    if(Qt5Keychain_FOUND)
-        target_link_libraries(PuyoVS ${QTKEYCHAIN_LIBRARIES})
-        target_compile_definitions(PuyoVS PRIVATE PVS_HAVE_KEYCHAIN=1 "QTKEYCHAIN_HEADER=<qt5keychain/keychain.h>")
-        message(STATUS "Login is stored in the system keychain (QtKeychain ${Qt5Keychain_VERSION})")
+    find_package(Qt6Keychain CONFIG QUIET)
+    if(Qt6Keychain_FOUND)
+        target_link_libraries(PuyoVS Qt6Keychain::Qt6Keychain)
+        target_compile_definitions(PuyoVS PRIVATE PVS_HAVE_KEYCHAIN=1 "QTKEYCHAIN_HEADER=<qt6keychain/keychain.h>")
+        message(STATUS "Login is stored in the system keychain (QtKeychain ${Qt6Keychain_VERSION})")
     else()
-        message(WARNING "QtKeychain for Qt 5 not found: the login hash stays in Settings.json. Install qtkeychain or set PVS_USE_KEYCHAIN=OFF.")
+        message(WARNING "QtKeychain for Qt 6 not found: the login hash stays in Settings.json. Install qtkeychain (Qt 6) or set PVS_USE_KEYCHAIN=OFF.")
     endif()
 endif()
 
