@@ -80,11 +80,11 @@ public slots:
 	void updateJoinButton() const;
 	void showSettings();
 	void showTelemetryPrompt() const;
-	void on_StartupDialog_Finished(int result) const;
-	void on_SettingsDialog_Finished(int result);
-	void on_SearchDialog_Finished(int result);
-	void on_OfflineDialog_Finished(int result);
-	void on_CreateChatroomDialog_Finished(CreateChatroomDialog*) const;
+	void startupDialogFinished(int result) const;
+	void settingsDialogFinished(int result);
+	void searchDialogFinished(int result);
+	void offlineDialogFinished(int result);
+	void createChatroomDialogFinished(CreateChatroomDialog*) const;
 
 	int refreshAssetManagerTemplate();
 

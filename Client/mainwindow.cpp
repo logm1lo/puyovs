@@ -497,7 +497,7 @@ void MainWindow::showSettings()
 {
 	if (!showSettingsDlg) {
 		SettingsDialog* settingsDlg = new SettingsDialog(languageManager, assetManagerTemplate);
-		connect(settingsDlg, &QDialog::finished, this, &MainWindow::on_SettingsDialog_Finished);
+		connect(settingsDlg, &QDialog::finished, this, &MainWindow::settingsDialogFinished);
 		settingsDlg->show();
 		showSettingsDlg = true;
 	}
@@ -514,7 +514,7 @@ void MainWindow::showTelemetryPrompt() const
 	delete telemetryDialog;
 }
 
-void MainWindow::on_StartupDialog_Finished(int result) const
+void MainWindow::startupDialogFinished(int result) const
 {
 	if (result == 1)
 		client->createChannel(client->chatRoomPrefix() + "Main", "PuyoVS main lobby.", false, true);
@@ -524,7 +524,7 @@ void MainWindow::on_StartupDialog_Finished(int result) const
 		startRankedMatch(false);
 }
 
-void MainWindow::on_SettingsDialog_Finished(int result)
+void MainWindow::settingsDialogFinished(int result)
 {
 	if (result == QDialog::Accepted) {
 		// Update chatroomforms
@@ -538,7 +538,7 @@ void MainWindow::on_SettingsDialog_Finished(int result)
 	showSettingsDlg = false;
 }
 
-void MainWindow::on_SearchDialog_Finished(int /*result*/)
+void MainWindow::searchDialogFinished(int /*result*/)
 {
 	showSearchDlg = false;
 }
@@ -753,7 +753,7 @@ void MainWindow::motdMessageReceived(QString message)
 	motd = message;
 
 	StartupDialog* dlg = new StartupDialog(motd, this);
-	connect(dlg, &QDialog::finished, this, &MainWindow::on_StartupDialog_Finished);
+	connect(dlg, &QDialog::finished, this, &MainWindow::startupDialogFinished);
 	dlg->show();
 }
 
@@ -796,7 +796,7 @@ void MainWindow::on_ChatroomListWidget_itemClicked(QListWidgetItem* item) const
 void MainWindow::on_CreateChatroomButton_clicked()
 {
 	CreateChatroomDialog* createChatDlg = new CreateChatroomDialog(this);
-	connect(createChatDlg, &CreateChatroomDialog::createChatroom, this, &MainWindow::on_CreateChatroomDialog_Finished);
+	connect(createChatDlg, &CreateChatroomDialog::createChatroom, this, &MainWindow::createChatroomDialogFinished);
 	createChatDlg->show();
 }
 
@@ -878,7 +878,7 @@ void MainWindow::on_OfflineToolButton_clicked()
 	}
 	mGameSettings = new ppvs::GameSettings();
 	OfflineDialog* dlg = new OfflineDialog(mGameSettings);
-	connect(dlg, &QDialog::finished, this, &MainWindow::on_OfflineDialog_Finished);
+	connect(dlg, &QDialog::finished, this, &MainWindow::offlineDialogFinished);
 	dlg->show();
 }
 
@@ -1163,7 +1163,7 @@ void MainWindow::on_RankedFeverSpectateButton_clicked() const
 	spectateRankedMatch(false);
 }
 
-void MainWindow::on_OfflineDialog_Finished(int result)
+void MainWindow::offlineDialogFinished(int result)
 {
 	if (!mGameSettings)
 		return;
@@ -1187,7 +1187,7 @@ void MainWindow::on_OfflineDialog_Finished(int result)
 	}
 }
 
-void MainWindow::on_CreateChatroomDialog_Finished(CreateChatroomDialog* createChatDlg) const
+void MainWindow::createChatroomDialogFinished(CreateChatroomDialog* createChatDlg) const
 {
 	client->createChannel(client->chatRoomPrefix() + createChatDlg->name(), createChatDlg->description(), false, true);
 }
@@ -1223,7 +1223,7 @@ void MainWindow::on_ActionSearch_triggered()
 {
 	if (!showSearchDlg) {
 		searchDlg = new SearchDialog(this, client);
-		connect(searchDlg, &QDialog::finished, this, &MainWindow::on_SearchDialog_Finished);
+		connect(searchDlg, &QDialog::finished, this, &MainWindow::searchDialogFinished);
 		searchDlg->show();
 		showSearchDlg = true;
 	}
