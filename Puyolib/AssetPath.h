@@ -1,6 +1,9 @@
 #pragma once
 
+#include "global.h"
+
 #include <string>
+#include <vector>
 
 namespace ppvs {
 
@@ -16,5 +19,11 @@ bool isSafeFolderName(const std::string& name);
 // Joins folderU8 and nameU8 into outU8 if the name is safe and the result, with symlinks
 // resolved, stays inside the folder. folderU8 must not be empty.
 bool resolveAssetPath(const std::string& folderU8, const std::string& nameU8, std::string& outU8);
+
+// The character folder to use when the player has not picked one: the folder in folders (names
+// from User/Characters) whose name, without an optional leading "[tag]" such as "[PP20] ", is
+// one of the character's names, compared without ASCII case. An untagged match wins, then the
+// first in sorted order. Names that fail isSafeFolderName are skipped. Returns "" if none match.
+std::string defaultCharacterFolder(PuyoCharacter character, std::vector<std::string> folders);
 
 }

@@ -1,5 +1,8 @@
 #include "AssetPath.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <iterator>
 #include <system_error>
@@ -72,6 +75,88 @@ bool resolveAssetPath(const std::string& folderU8, const std::string& nameU8, st
 	const char last = folderU8.back();
 	outU8 = (last == '/' || last == '\\') ? folderU8 + nameU8 : folderU8 + "/" + nameU8;
 	return true;
+}
+
+namespace {
+
+bool equalsNoCase(const std::string& a, const char* b)
+{
+	const std::size_t n = std::strlen(b);
+	if (a.size() != n)
+		return false;
+	for (std::size_t i = 0; i < n; ++i) {
+		if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+			return false;
+	}
+	return true;
+}
+
+// The names character packs use for each character, in PuyoCharacter order. The first is the
+// GameSettings default folder name.
+const std::vector<const char*>& characterNames(PuyoCharacter character)
+{
+	static const std::vector<const char*> names[kNumCharacters] = {
+		{ "Accord", "Ms. Accord" },
+		{ "Amitie" },
+		{ "Arle" },
+		{ "Dongurigaeru" },
+		{ "Draco", "Draco Centauros" },
+		{ "Carbuncle" },
+		{ "Ecolo" },
+		{ "Feli" },
+		{ "Klug" },
+		{ "Lemres" },
+		{ "Maguro" },
+		{ "Ocean Prince" },
+		{ "Oshare Bones" },
+		{ "Raffine" },
+		{ "Rider" },
+		{ "Risukuma" },
+		{ "Ringo" },
+		{ "Rulue" },
+		{ "Satan" },
+		{ "Schezo" },
+		{ "Sig" },
+		{ "Suketoudara" },
+		{ "Witch" },
+		{ "Yu", "Yu & Rei", "Yu and Rei" },
+	};
+	static const std::vector<const char*> none;
+	const int index = static_cast<int>(character);
+	return index >= 0 && index < kNumCharacters ? names[index] : none;
+}
+
+}
+
+std::string defaultCharacterFolder(PuyoCharacter character, std::vector<std::string> folders)
+{
+	std::sort(folders.begin(), folders.end());
+	const std::vector<const char*>& names = characterNames(character);
+
+	std::string tagged;
+	for (const std::string& folder : folders) {
+		if (!isSafeFolderName(folder))
+			continue;
+		std::string bare = folder;
+		bool hasTag = false;
+		if (!bare.empty() && bare.front() == '[') {
+			const std::size_t close = bare.find(']');
+			if (close == std::string::npos)
+				continue;
+			bare.erase(0, close + 1);
+			bare.erase(0, bare.find_first_not_of(' '));
+			hasTag = true;
+		}
+		for (const char* name : names) {
+			if (!equalsNoCase(bare, name))
+				continue;
+			if (!hasTag)
+				return folder;
+			if (tagged.empty())
+				tagged = folder;
+		}
+	}
+	return tagged;
 }
 
 }

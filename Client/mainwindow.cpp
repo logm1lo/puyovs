@@ -14,6 +14,7 @@
 #include "richtext.h"
 #include "ui_mainwindow.h"
 
+#include "../Puyolib/AssetPath.h"
 #include "../Puyolib/GameSettings.h"
 #include "admindialog.h"
 #include "chatroomform.h"
@@ -865,6 +866,7 @@ void MainWindow::spectateRankedMatch(bool tsu) const
 }
 
 #include "../Puyolib/Game.h"
+#include "../Puyolib/AssetPath.h"
 #include "../Puyolib/GameSettings.h"
 
 void MainWindow::on_OfflineToolButton_clicked()
@@ -1048,13 +1050,21 @@ ppvs::AssetBundle* MainWindow::generateFolderBundle(const QString& base_path)
 	assetSettings->background = settings.string("custom", "background", "Forest").toUtf8().data();
 	assetSettings->puyo = settings.string("custom", "puyo", "Default").toUtf8().data();
 	assetSettings->sfx = settings.string("custom", "sound", "Default").toUtf8().data();
-	QStringList characters(settings.charMap());
-	for (int i = 0; i < characters.count() && i < ppvs::kNumCharacters; i++) {
+	auto* bundle = new ppvs::FolderAssetBundle(nullptr, assetSettings);
+
+	// A character the player has not picked a folder for (every one on a fresh profile) gets
+	// the installed folder that matches its name, such as "[PP20] Amitie". The bundle keeps
+	// assetSettings, so filling it in now is seen by the bundle.
+	const QStringList characters(settings.charMap());
+	const std::list<std::string> listed = bundle->listCharacterSkins();
+	const std::vector<std::string> installed(listed.begin(), listed.end());
+	for (int i = 0; i < ppvs::kNumCharacters; i++) {
 		auto ch = ppvs::PuyoCharacter(i);
-		assetSettings->characterSetup[ch] = characters.at(i).toStdString();
+		const std::string chosen = i < characters.count() ? characters.at(i).toStdString() : std::string();
+		assetSettings->characterSetup[ch] = chosen.empty() ? ppvs::defaultCharacterFolder(ch, installed) : chosen;
 	}
 
-	return new ppvs::FolderAssetBundle(nullptr, assetSettings);
+	return bundle;
 }
 
 ppvs::AssetBundle* MainWindow::generateDefaultBundle()

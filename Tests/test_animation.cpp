@@ -18,6 +18,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <vector>
 #include <set>
 #include <string>
 
@@ -241,6 +242,20 @@ static std::map<std::string, std::function<void()>> cases()
 		CHECK(!ppvs::isSafeAssetName("sub/../a.png"));
 		CHECK(!ppvs::isSafeAssetName("\\\\server\\share\\a.png"));
 		CHECK(!ppvs::isSafeAssetName("a.png:stream"));
+
+		// Character folders picked automatically for empty slots (fresh profiles).
+		const std::vector<std::string> pp20 = { "[PP20] Ms. Accord", "[PP20] Amitie", "[PP20] Onion Pixy",
+			"[PP20] Yu & Rei", "[PP20] Draco Centauros" };
+		CHECK(ppvs::defaultCharacterFolder(ppvs::AMITIE, pp20) == "[PP20] Amitie");
+		CHECK(ppvs::defaultCharacterFolder(ppvs::ACCORD, pp20) == "[PP20] Ms. Accord");
+		CHECK(ppvs::defaultCharacterFolder(ppvs::YU_REI, pp20) == "[PP20] Yu & Rei");
+		CHECK(ppvs::defaultCharacterFolder(ppvs::DRACO, pp20) == "[PP20] Draco Centauros");
+		CHECK(ppvs::defaultCharacterFolder(ppvs::OSHARE_BONES, pp20).empty());
+		CHECK(ppvs::defaultCharacterFolder(ppvs::AMITIE, { "[PP20] Amitie", "amitie" }) == "amitie");
+		CHECK(ppvs::defaultCharacterFolder(ppvs::AMITIE, { "[PP20] Amitie", "[Fan] Amitie" }) == "[Fan] Amitie");
+		CHECK(ppvs::defaultCharacterFolder(ppvs::AMITIE, { "../Amitie", "[x/y] Amitie", "[PP20 Amitie" }).empty());
+		CHECK(ppvs::defaultCharacterFolder(ppvs::AMITIE, {}).empty());
+		CHECK(ppvs::defaultCharacterFolder(static_cast<ppvs::PuyoCharacter>(99), pp20).empty());
 	};
 	return c;
 }
