@@ -157,6 +157,31 @@ int main(int argc, char** argv)
 		std::remove(path.c_str());
 	}
 
+	// Found by fuzz_vorbis: a codebook fails decoder setup on the first read. libvorbis keeps the
+	// zeroed books, and the setup after reset() (a replayed sound effect) used them and divided
+	// by zero in res0.c (SIGFPE). The reader now stops calling libvorbis after the first error.
+	{
+		const std::string path = std::string(argv[3]) + "/zero_book_reinit.ogg";
+		auto* stream = alib::BinaryStream::openUrl(path.c_str(), "rb");
+		CHECK(stream != nullptr);
+		if (stream) {
+			alib::VorbisReader reader(stream);
+			if (!reader.error()) {
+				std::vector<float> buf(4096 * static_cast<size_t>(reader.numChannels()));
+				for (int pass = 0; pass < 3; ++pass) {
+					for (int i = 0; i < 100; ++i) {
+						int frames = 4096;
+						reader.read(buf.data(), frames);
+						if (frames <= 0)
+							break;
+					}
+					reader.reset();
+				}
+				CHECK(reader.atEnd());
+			}
+		}
+	}
+
 	// LOOPSTART=99999999999 does not fit in an int (atoi was undefined there) and LOOPLENGTH=-5
 	// is negative: both count as no loop, so the file plays once, with no hang or crash.
 	CHECK(decodeAll(std::string(argv[3]) + "/loop_huge.ogg") == decodeAll(argv[1]));

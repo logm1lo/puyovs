@@ -68,7 +68,7 @@ else()
   # Fixes for libvorbis bugs found by fuzz_vorbis, present in 1.3.7 and in master c2aa86b0
   # (checked 2026-12-09). Each patched file is copied into the build tree with its replacements;
   # configure stops if an old text is missing, so a submodule update cannot drop a fix silently.
-  # The system library on Linux does not get these.
+  # The system library on Linux does not get these; VorbisReader works around the crash itself.
   set(PVS_VORBIS_SOURCES)
   function(pvs_patch_vorbis_source file count)
     set(in ${PVS_VORBIS_DIR}/lib/${file}.c)
@@ -120,7 +120,39 @@ else()
 ]=])
   pvs_patch_vorbis_source(vorbisfile 2)
 
-  foreach(f mdct smallft block envelope window lsp lpc analysis synthesis psy info floor1 floor0
+  # block.c: when a codebook fails decoder setup, _vds_shared_init frees the source books but
+  # keeps ci->fullbooks, zeroed from the failing book on. The next vorbis_synthesis_init on the
+  # same stream (vorbisfile retries on the next read or seek) skips the rebuild and decodes with
+  # the zeroed books, which divides by zero in res0.c. Free them so the retry fails cleanly.
+  # Test: Tests/data/zero_book_reinit.ogg.
+  set(PVS_PATCH_OLD1 [=[
+ abort_books:
+  for(i=0;i<ci->books;i++){
+    if(ci->book_param[i]!=NULL){
+      vorbis_staticbook_destroy(ci->book_param[i]);
+      ci->book_param[i]=NULL;
+    }
+  }
+]=])
+  set(PVS_PATCH_NEW1 [=[
+ abort_books:
+  for(i=0;i<ci->books;i++){
+    if(ci->book_param[i]!=NULL){
+      vorbis_staticbook_destroy(ci->book_param[i]);
+      ci->book_param[i]=NULL;
+    }
+  }
+  /* PuyoVS: do not keep half-built books for the next init to use */
+  if(ci->fullbooks){
+    for(i=0;i<ci->books;i++)
+      vorbis_book_clear(ci->fullbooks+i);
+    _ogg_free(ci->fullbooks);
+    ci->fullbooks=NULL;
+  }
+]=])
+  pvs_patch_vorbis_source(block 1)
+
+  foreach(f mdct smallft envelope window lsp lpc analysis synthesis psy info floor1 floor0
             res0 mapping0 registry codebook sharedbook lookup bitrate)
     list(APPEND PVS_VORBIS_SOURCES ${PVS_VORBIS_DIR}/lib/${f}.c)
   endforeach()

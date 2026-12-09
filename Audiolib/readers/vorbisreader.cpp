@@ -126,6 +126,12 @@ struct VorbisReader::Priv
 	OggVorbis_File file {};
 	bool opened = false;
 	bool ended = false;
+	// Set after libvorbis reports a decode error (other than a hole) or a failed seek. From then on
+	// nothing calls into libvorbis except ov_clear. libvorbis (1.3.7 and master) leaves zeroed
+	// codebooks behind when decoder setup fails, and the next setup on the same file, which a
+	// seek or the next read does, decodes with them and divides by zero in res0.c. Sound effects
+	// are reset and replayed, and music loops, so that second setup always came.
+	bool failed = false;
 	int loopStart = 0, loopEnd = 0, loopLen = 0, cursor = 0;
 	int sampleRate = 0, numChannels = 0, numSamples = 0;
 	bool error = true;
@@ -171,6 +177,9 @@ struct VorbisReader::Priv
 		if (got == OV_HOLE) {
 			return -1;
 		}
+		if (got < 0) {
+			failed = true;
+		}
 		if (got <= 0) {
 			ended = true;
 			return 0;
@@ -201,7 +210,7 @@ struct VorbisReader::Priv
 
 		const bool looping = loopLen > 0 && numSamples > 0;
 		int wantLen = length, total = 0, stalls = 0;
-		while (wantLen > 0 && stalls < kMaxStalls) {
+		while (wantLen > 0 && stalls < kMaxStalls && !failed) {
 			if (looping && cursor >= loopEnd) {
 				if (!seekTo(loopStart)) {
 					break;
@@ -246,7 +255,11 @@ struct VorbisReader::Priv
 	// after a failed seek (CVE-2026-137078). Do not call those until a fixed release is pinned.
 	bool seekTo(int sample)
 	{
+		if (failed) {
+			return false;
+		}
 		if (ov_pcm_seek(&file, sample) != 0) {
+			failed = true;
 			ended = true;
 			return false;
 		}
@@ -264,6 +277,9 @@ struct VorbisReader::Priv
 
 	bool atEnd() const
 	{
+		if (failed) {
+			return true;
+		}
 		return numSamples > 0 ? cursor >= numSamples && loopLen == 0 : ended;
 	}
 };
