@@ -3,6 +3,7 @@
 #include "resampler.h"
 #include "samplereader.h"
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 #include <stdio.h>
@@ -39,7 +40,6 @@ struct Stream::Priv {
 	Priv() = default;
 	~Priv()
 	{
-		delete resampler;
 		delete reader;
 	}
 
@@ -54,7 +54,7 @@ struct Stream::Priv {
 	bool music = false;
 	StreamObserver* observer = nullptr;
 	SampleReader* reader = nullptr;
-	Resampler* resampler = nullptr;
+	std::unique_ptr<Resampler> resampler;
 	Buffer resamplingBuffer {};
 
 	// Takes ownership of dataStream: a reader that gets created owns it (and deletes it), and
@@ -114,10 +114,10 @@ struct Stream::Priv {
 
 		needConversion = inNumChannels != outNumChannels || inSampleRate != outSampleRate;
 
-		delete resampler;
-
+		// A stream can be given a new format; the old resampler must not outlive it.
+		resampler.reset();
 		if (needConversion) {
-			resampler = new Resampler(inNumChannels, inSampleRate, outNumChannels, outSampleRate);
+			resampler = std::make_unique<Resampler>(inNumChannels, inSampleRate, outNumChannels, outSampleRate);
 		}
 
 		return true;
@@ -188,8 +188,7 @@ struct Stream::Priv {
 		// inside read() for this stream.
 		delete reader;
 		reader = nullptr;
-		delete resampler;
-		resampler = nullptr;
+		resampler.reset();
 		error = true;
 		observer = nullptr;
 	}

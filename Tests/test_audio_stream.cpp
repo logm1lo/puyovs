@@ -128,6 +128,15 @@ int main(int argc, char** argv)
 		CHECK(frames < 4096LL * 1000);
 	}
 	{
+		// A second setFormat that needs no conversion. allclear.ogg is 48 kHz mono, so the first
+		// call creates a resampler and the second one drops it. The old code deleted it without
+		// clearing the pointer, so the destructor freed it a second time.
+		alib::Stream s((dataDir + "/../../Assets/User/Sounds/Default/allclear.ogg").c_str());
+		CHECK(s.setFormat(2, 44100));
+		CHECK(s.setFormat(1, 48000));
+		CHECK(readFrames(s, 10) > 0);
+	}
+	{
 		// A valid loop keeps producing audio for longer than the file is.
 		alib::Stream plain((dataDir + "/../../Assets/User/Sounds/Default/allclear.ogg").c_str());
 		CHECK(plain.setFormat(2, 44100));
