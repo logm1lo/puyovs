@@ -751,7 +751,8 @@ void Field::createPuyo()
 			m_player->m_scoreVal = net::intField(f, 12);
 			m_player->m_dropBonus = net::intField(f, 13);
 			const int marginTime = net::intField(f, 14);
-			m_player->m_divider = net::intField(f, 15, 2);
+			// Divisor for the garbage sent (Player.cpp applies max(2, ...) too); kept in range from the start.
+			m_player->m_divider = net::clampInt(net::intField(f, 15, 2), 2, net::kMaxOnlinePlayers);
 			const int bEq = net::intField(f, 16);
 
 			// Adjust margin time downwards with 30 second error interval
