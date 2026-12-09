@@ -1,12 +1,16 @@
 #include "imageload.h"
 
+#include <QFile>
 #include <QImageReader>
 
 namespace {
 
-QImage readAs(const QString& path, const char* format)
+QImage readAs(QFile& file, const char* format)
 {
-	QImageReader reader(path, format);
+	if (!file.seek(0)) {
+		return {};
+	}
+	QImageReader reader(&file, format);
 	// With a format set and detection off, QImageReader uses that one handler and no other.
 	reader.setAutoDetectImageFormat(false);
 	reader.setDecideFormatFromContent(false);
@@ -24,9 +28,14 @@ QImage readAs(const QString& path, const char* format)
 
 QImage loadPackImage(const QString& path)
 {
-	QImage image = readAs(path, "png");
+	// A missing file is normal (an empty character slot); opening it here keeps that quiet.
+	QFile file(path);
+	if (!file.open(QIODevice::ReadOnly) || file.size() > kMaxPackImageFileSize) {
+		return {};
+	}
+	QImage image = readAs(file, "png");
 	if (image.isNull()) {
-		image = readAs(path, "jpeg");
+		image = readAs(file, "jpeg");
 	}
 	return image;
 }

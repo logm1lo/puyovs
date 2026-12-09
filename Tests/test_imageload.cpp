@@ -106,5 +106,20 @@ int main(int argc, char** argv)
 	CHECK(loadPackImage(path("text.png")).isNull());
 	CHECK(loadPackImage(path("missing.png")).isNull());
 
+	// A file over the size limit is refused before it is read, even if it is a valid PNG.
+	{
+		QFile big(path("big.png"));
+		CHECK(big.open(QIODevice::WriteOnly));
+		QFile small(path("small.png"));
+		CHECK(small.open(QIODevice::ReadOnly));
+		const QByteArray png = small.readAll();
+		CHECK(big.write(png) == png.size());
+		CHECK(big.resize(kMaxPackImageFileSize + 1)); // trailing zeros after IEND
+		big.close();
+		CHECK(loadPackImage(path("big.png")).isNull());
+		CHECK(QFile::resize(path("big.png"), kMaxPackImageFileSize)); // at the limit it loads
+		CHECK(!loadPackImage(path("big.png")).isNull());
+	}
+
 	TEST_MAIN_END();
 }
