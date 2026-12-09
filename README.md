@@ -179,6 +179,21 @@ sudo cmake --install .build
 open ./.build/Client/PuyoVS.app
 ```
 
+## Where Puyo VS keeps files
+
+Puyo VS reads its shipped game data (`Data/`, `Language/` and the default background, puyo skin and sounds) from the install folder and never writes there. Everything that belongs to you goes in one data folder:
+
+- Linux: `~/.local/share/PuyoVS`
+- Windows: `%LOCALAPPDATA%\PuyoVS`
+
+The data folder holds `Settings.json` and `User/` with your characters, backgrounds, puyo skins, sounds, music and playlists, replays and chat logs. On Linux it is readable by you only. Put new character packs in `User/Characters` there; the game looks in your folder first, then in the shipped data. File names in packs may differ in case (`Field.PNG` works for `field.png`).
+
+**Portable mode**: if a `puyovs.conf` file sits next to the executable, the data folder is the executable's folder instead, as in older versions. `paths/assets` in that file points at the game data (relative to the executable). Add `portable = false` under `[paths]` to keep that game data but use the normal data folder.
+
+**Older versions**: on the first start that uses the normal data folder, Puyo VS offers once to copy characters, backgrounds, puyo skins, sounds, music and replays from an older Puyo VS folder (on Linux it suggests `~/.local/share/puyovs` if that has a `User` folder). Settings are not copied. The old folder is left as it is.
+
+**Windows install location**: `cmake --install` defaults to `%LOCALAPPDATA%\Programs\PuyoVS`, which needs no administrator rights and which other accounts cannot change.
+
 ## Source Organization
 
 - Audiolib: An audio file loading, audio output and mixing library. Written by John Chadwick, but contains some vendored libraries.

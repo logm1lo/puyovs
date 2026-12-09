@@ -128,6 +128,9 @@ where the table says otherwise.
 | F7 Settings.json | Fixed: exception-free, wrong types fall back to defaults, character ids clamped, folder names must be single plain names. Saved atomically with mode 0600, since it holds the login hash when no keychain works | `b181778`, `368a928`, `7fe22d4`, `98d9f2f` |
 | F8 Updater databases | Removed with the updater | `6a934e2` |
 | E1 Command line | `--remove-cruft` removed with the updater | `6a934e2` |
+| W1 Files written (section 4) | Fixed: every write goes under one data folder (`Client/paths.h`): the per-user folder, created 0700, or the portable folder. Replays, chat logs, playlists and `cache.db` no longer go to the current directory or next to the executable; replay folder names are sanitized and creation errors checked. `Settings.json` is no longer copied from the start folder | `05b0954`, `a43e73e` |
+| W2 Import from an older folder | New: copies only regular files under known `User/` folders, never follows symlinks, never overwrites, 50,000 files and 8 GiB at most, copies readable by the user only | `3b46a39` |
+| E2 DLL and plugin loading (Windows) | Fixed in code, not yet built on Windows: `SetDefaultDllDirectories` first in `main()`, `dinput8.dll` from System32 only, Qt plugins only from next to the executable, per-user install prefix instead of `C:\PuyoVS`, UTF-8 code page manifest | `fd9efdd` |
 
 Ten riskiest locations from section 6: 1 to 8 and 10 are fixed (commits above). 9 (TinyXML) is
 fixed in `d0e543f`.
@@ -221,6 +224,20 @@ bar. Three of its notes are fixed: a `PT_CONNECT` after a disconnect crashed the
 `dropGarbage` already capped it at (`b4fd62e`); and the audio device is opened once instead of on
 every settings save (`a381853`).
 
+Phase 4 (paths and platform), 2026-12-09:
+- One module decides the asset folder (shipped data, read only) and the data folder
+  (`Settings.json` and `User/`). A `puyovs.conf` next to the executable still means portable;
+  `paths/portable=false` uses the per-user folder with the conf's assets (`05b0954`).
+- All writes moved into the data folder, and pack lookups try the user's folder, then the shipped
+  data, then the shipped defaults (`a43e73e`).
+- Pack files are found whatever their case, without following symlinks out of the pack
+  (`ed35f96`).
+- A one-time import from an older folder (`3b46a39`).
+- Windows DLL search, plugin path and install location (`fd9efdd`), which still need a Windows
+  build and `check-hardening.ps1` in CI (Phase 6).
+- Linux needed no change: our libraries are static, nothing sets `LD_LIBRARY_PATH`, and
+  `check-hardening.sh` already rejects unsafe RPATH entries.
+
 Still open, in order:
 
 1. Legacy server trusts the sender id in packets (network-findings H1). Server-side; the new
@@ -229,3 +246,4 @@ Still open, in order:
    (memory-findings L4).
 3. Login is still an unsalted MD5 sent in clear to the legacy server. Only the new protocol can
    fix that.
+4. The Windows changes from Phase 4 are untested until Windows CI exists (Phase 6).
