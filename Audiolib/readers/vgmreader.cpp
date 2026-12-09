@@ -70,11 +70,6 @@ struct VgmReader::Priv
 	}
 };
 
-VgmReader::VgmReader(Buffer& buffer)
-	: p(new Priv(new MemoryStream(buffer)))
-{
-}
-
 VgmReader::VgmReader(BinaryStream* stream)
 	: p(new Priv(stream))
 {
