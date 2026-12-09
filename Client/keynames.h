@@ -158,7 +158,12 @@ key(Qt::Key_plusminus, "plusminus")
 key(Qt::Key_twosuperior, "twosuperior")
 key(Qt::Key_threesuperior, "threesuperior")
 key(Qt::Key_acute, "acute")
-key(Qt::Key_micro, "mu") // Qt::Key_mu in Qt 5, same key code
+// Qt 6.7 renamed Key_mu to Key_micro (same key code) and deprecated the old name.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+key(Qt::Key_micro, "mu")
+#else
+key(Qt::Key_mu, "mu")
+#endif
 key(Qt::Key_paragraph, "paragraph")
 key(Qt::Key_periodcentered, "·")
 key(Qt::Key_cedilla, "cedilla")
