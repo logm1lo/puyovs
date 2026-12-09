@@ -59,6 +59,7 @@ int main(int argc, char* argv[])
 	qDebug() << "Data Path:" << appPaths().data << (appPaths().portable ? "(portable)" : "");
 
 	MainWindow* w = new MainWindow();
+	w->offerOldDataImport();
 	w->showTelemetryPrompt();
 	w->exec();
 	return 0;

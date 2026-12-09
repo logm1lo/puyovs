@@ -82,6 +82,9 @@ public slots:
 	void updateJoinButton() const;
 	void showSettings();
 	void showTelemetryPrompt() const;
+	// Once, on the first start that uses the per-user folder: offers to copy user content from an
+	// older Puyo VS folder (Client/importdata.h).
+	void offerOldDataImport();
 	void startupDialogFinished(int result) const;
 	void settingsDialogFinished(int result);
 	void searchDialogFinished(int result);

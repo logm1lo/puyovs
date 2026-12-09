@@ -1,15 +1,19 @@
 #include <QCloseEvent>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QFileDialog>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
+#include <QProgressDialog>
+#include <QPushButton>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTreeWidgetItem>
 
 #include "credentialstore.h"
 #include "formatmessage.h"
+#include "importdata.h"
 #include "rulesdialog.h"
 #include "mainwindow.h"
 #include "paths.h"
@@ -512,6 +516,73 @@ void MainWindow::showTelemetryPrompt() const
 		}
 	}
 	delete telemetryDialog;
+}
+
+void MainWindow::offerOldDataImport()
+{
+	Settings& settings = pvsApp->settings();
+	if (appPaths().portable || settings.boolean("launcher", "importasked", false) || !hasNoUserContent(appPaths().data))
+		return;
+
+	QString suggestion;
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+	// Where the 2014 Linux release was commonly unpacked.
+	const QString old = QDir::homePath() + "/.local/share/puyovs";
+	if (looksLikeOldInstall(old))
+		suggestion = old;
+#endif
+
+	// Asked once, whatever the answer.
+	settings.setBoolean("launcher", "importasked", true);
+	settings.save();
+
+	QMessageBox box(QMessageBox::Question, windowTitle(),
+		suggestion.isEmpty()
+			? tr("Copy your characters, music, backgrounds and replays from an older Puyo VS folder?", "Messages:ImportAsk")
+			: tr("Copy your characters, music, backgrounds and replays from the older Puyo VS folder %1?", "Messages:ImportAskFolder").arg(suggestion),
+		QMessageBox::NoButton, this);
+	box.setTextFormat(Qt::PlainText);
+	QPushButton* copyButton = suggestion.isEmpty() ? nullptr : box.addButton(tr("Copy", "Messages:ImportCopy"), QMessageBox::AcceptRole);
+	QPushButton* chooseButton = box.addButton(tr("Choose folder...", "Messages:ImportChoose"), QMessageBox::ActionRole);
+	box.addButton(tr("Skip", "Messages:ImportSkip"), QMessageBox::RejectRole);
+	box.exec();
+
+	QString source;
+	if (copyButton && box.clickedButton() == copyButton) {
+		source = suggestion;
+	} else if (box.clickedButton() == chooseButton) {
+		source = QFileDialog::getExistingDirectory(this, tr("Older Puyo VS folder", "Messages:ImportFolderTitle"), QDir::homePath());
+		if (source.isEmpty())
+			return;
+		if (!looksLikeOldInstall(source)) {
+			QMessageBox error(QMessageBox::Warning, windowTitle(), tr("That folder has no User folder from Puyo VS.", "Messages:ImportNotOld"), QMessageBox::Ok, this);
+			error.setTextFormat(Qt::PlainText);
+			error.exec();
+			return;
+		}
+	} else {
+		return;
+	}
+
+	QProgressDialog progress(tr("Copying...", "Messages:ImportProgress"), tr("Cancel"), 0, 0, this);
+	progress.setWindowModality(Qt::WindowModal);
+	progress.setMinimumDuration(500);
+	const ImportResult result = importUserContent(source, appPaths().data, ImportLimits(), [&progress](qint64 copied) {
+		progress.setLabelText(tr("Copying... %1 files", "Messages:ImportProgressCount").arg(copied));
+		QCoreApplication::processEvents();
+		return !progress.wasCanceled();
+	});
+	progress.close();
+
+	QString summary = tr("Copied %1 files.", "Messages:ImportDone").arg(result.copied);
+	if (result.limitReached)
+		summary += " " + tr("Stopped at the size limit; copy the rest by hand.", "Messages:ImportLimit");
+	if (result.failed)
+		summary += " " + tr("Some files could not be copied.", "Messages:ImportFailed");
+	QMessageBox done(QMessageBox::Information, windowTitle(), summary, QMessageBox::Ok, this);
+	done.setTextFormat(Qt::PlainText);
+	done.exec();
+	refreshAssetManagerTemplate();
 }
 
 void MainWindow::startupDialogFinished(int result) const

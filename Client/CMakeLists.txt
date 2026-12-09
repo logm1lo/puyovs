@@ -20,6 +20,7 @@ add_executable(PuyoVS WIN32
     offlinedialog.cpp
     common.cpp
     paths.cpp
+    importdata.cpp
     gamewidget.cpp
     gamemanager.cpp
     inputwidget.cpp
