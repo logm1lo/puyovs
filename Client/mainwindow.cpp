@@ -121,7 +121,7 @@ MainWindow::MainWindow(QWidget* parent)
 	ui->UsernameLineEdit->setText(settings.string("account", "name", ""));
 	ui->ServerComboBox->addItem(settings.string("account", "server", PUYOVS_DEFAULT_SERVER));
 	ui->ServerComboBox->lineEdit()->setText(settings.string("account", "server", PUYOVS_DEFAULT_SERVER));
-	credentials = new CredentialStore(settings);
+	credentials = std::make_unique<CredentialStore>(settings);
 	credentials->migrate();
 	passHash = credentials->load(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text());
 	if (!passHash.isEmpty()) {
@@ -162,7 +162,7 @@ MainWindow::~MainWindow()
 	delete gameManager;
 	delete assetManagerTemplate;
 	delete netMan;
-	delete credentials;
+	credentials.reset();
 
 	GlobalGLDeInit();
 

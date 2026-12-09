@@ -5,6 +5,8 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
+#include <memory>
+
 #include "netclient.h"
 
 class QListWidgetItem;
@@ -148,7 +150,7 @@ private:
 	// be hashed: that saved the hash of "*********" for another server or after a refused login.
 	bool passPlaceholder = false;
 	void clearPasswordPlaceholder();
-	CredentialStore* credentials = nullptr;
+	std::unique_ptr<CredentialStore> credentials;
 	mutable QString passHash; // legacy login hash for the current server and user
 	bool showSettingsDlg = false;
 	bool showSearchDlg = false;
