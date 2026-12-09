@@ -21,7 +21,7 @@ to grab submodules.
 
 ## Development Setup
 
-Puyo VS is a C++ application using the Qt framework, built using the CMake build system. Therefore, you need a C++ compiler, a copy of CMake, and an installation of the Qt framework SDK (version 5) to build it.
+Puyo VS is a C++ application using the Qt framework, built using the CMake build system. Therefore, you need a C++ compiler, a copy of CMake, and an installation of the Qt framework SDK (version 6.4 or newer) to build it. Qt 5 is no longer supported.
 
 Instructions for how to get started are provided here. The TL;DR is: Set up Qt SDK, set up CMake, run the install target once so that assets are available, and the Puyo VS binary is what you want to run.
 
@@ -40,6 +40,8 @@ You can [install winget here](https://aka.ms/getwinget) if you don't have it.
 #### Setup Qt SDK
 
 We don't recommend them, but the [Qt official download page](https://www.qt.io/download) offers official installers for Qt for various platforms. They are discouraged because they require you to sign in.
+
+**Note**: the minimal Qt SDK builds below are Qt 5.15.2, which this version no longer builds with. Use the official Qt 6 installer until there is a Qt 6 build. The steps are kept for reference.
 
 If you want to avoid this, you can use one of our minimal Qt SDK builds:
 
@@ -97,11 +99,11 @@ Other IDEs and text editors that support CMake should work just fine. For most t
 
 #### Install Dependencies
 
-You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS also depends on `libpulse`, `libasound2`, `libx11`, and Qt 5, so you need to install the development packages for these. The packages vary per distro, but on Ubuntu you can install them with:
+You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS also depends on `libpulse`, `libasound2`, `libx11`, OpenGL and Qt 6 (6.4 or newer), so you need to install the development packages for these. libvorbis and libogg are used from the system when found, and built from the submodules otherwise. QtKeychain is optional: with it, the saved login goes to the system keychain instead of `Settings.json`. The packages vary per distro, but on Ubuntu 24.04 or Debian 12 you can install them with:
 
 ```sh
 sudo apt update
-sudo apt install gcc cmake make libpulse-dev libasound2-dev libx11-dev qt5-default
+sudo apt install gcc cmake make pkg-config libpulse-dev libasound2-dev libx11-dev libgl-dev qt6-base-dev libvorbis-dev libogg-dev qtkeychain-qt6-dev
 ```
 
 On Arch, they can be installed with:
@@ -110,7 +112,7 @@ On Arch, they can be installed with:
 # This will upgrade your system - check archlinux.org for breakage info first.
 # This is done to avoid unsupported "partial upgrades" that can render your system unusable.
 # https://wiki.archlinux.org/title/system_maintenance#Partial_upgrades_are_unsupported
-pacman -Syu cmake gcc make libx11 alsa-lib libpulse qt5-base
+pacman -Syu cmake gcc make pkgconf libx11 alsa-lib libpulse qt6-base libvorbis libogg qtkeychain-qt6
 ```
 
 #### Building
@@ -128,8 +130,12 @@ cmake --build .build --parallel 8
 sudo cmake --install .build
 
 # Run build!
-./.build/Client/PuyoVS.exe
+./.build/Client/PuyoVS
 ```
+
+The client runs natively on Wayland and on X11. To force XWayland, start it with `QT_QPA_PLATFORM=xcb`.
+
+With the fcitx5 input method, Qt may print `QObject::startTimer: Timers can only be used with threads started with QThread` when the game exits. That comes from fcitx5's Qt plugin while Qt shuts down, not from Puyo VS, and does no harm.
 
 ### macOS
 
@@ -140,6 +146,8 @@ You can install XCode from the Mac App Store. Once installed, you need to run it
 #### Setup Qt SDK
 
 We don't recommend them, but the [Qt official download page](https://www.qt.io/download) offers official installers for Qt for various platforms. They are discouraged because they require you to sign in.
+
+**Note**: the minimal Qt SDK builds below are Qt 5.15.2, which this version no longer builds with. Use the official Qt 6 installer until there is a Qt 6 build. The steps are kept for reference.
 
 If you want to avoid this, you can use one of our minimal Qt SDK builds:
 

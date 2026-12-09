@@ -13,8 +13,9 @@ Counts: 0 critical, 0 high, 6 medium, 8 low. Remote: 6. Local only: 8.
 
 Fixed: R1 (`dfa8443`), R2, R3, R4, L3 (`81b4421`), R6 and L5 (`b181778`), L1 (`368a928`), L8
 (`6003aeb`, the code is deleted). The stream leaks in L6 that come from reader ownership are fixed
-in `393c8bf`. The `loopMode` half of L7 is fixed in `341faf6`. Open: R5, L2, L4, the rest of L6,
-the `SDL_OpenAudio` half of L7.
+in `393c8bf`. The `loopMode` half of L7 is fixed in `341faf6`. L2 went away with the renderer
+rewrite on 2026-12-09: there is no shared widget any more, and `GlobalGLDeInit` resets `glMan`
+(`a696349`). Open: R5, L4, the rest of L6, the `SDL_OpenAudio` half of L7.
 
 ## Findings (remote)
 

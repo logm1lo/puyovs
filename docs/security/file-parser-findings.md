@@ -27,6 +27,13 @@ no longer apply to the code; their tests still run against the new decoder and p
 refused, 14 decodes in full). `fuzz_vorbis` (`6af8637`) found three bugs in libvorbis itself,
 listed as 18 to 20.
 
+Finding 10 is fixed with the Qt 6 port: every pack image goes through `loadPackImage`
+(`Client/imageload.cpp`), which decodes only PNG and JPEG content, refuses files over 32 MiB, and
+reads the size from the header and refuses more than 4096 px on a side before decoding
+(`a696349`, `3a15243`). The format check matters more than the finding said: on Plasma, the
+installed `kimageformats` plugins (XCF, PSD, EXR, RAW and others) were all reachable from a file
+named `.png`.
+
 ## Review of the replay fix
 
 `Game::loadReplay` (`Puyolib/Game.cpp:1263-1431`) and `Game::saveReplay` (`Puyolib/Game.cpp:1077-1261`).

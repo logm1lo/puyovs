@@ -122,10 +122,10 @@ where the table says otherwise.
 | F1 Replays | Fixed: heap overflow, sizes, names; parsing split into `ReplayFile.cpp` and validated before anything is applied; 64 MiB total decompressed budget. Fuzzed (`fuzz_replay`) | `4083283`, `649fc1e` |
 | F2 animation.xml | Fixed: TinyXML removed; `QXmlStreamReader` loader with size, depth, element and text limits, no DTDs; null, unknown-name and bind-cycle crashes fixed. Fuzzed (`fuzz_animation_xml`) | `d0e543f` |
 | F3 Image and sound names in animation.xml | Fixed: relative names only, no `..`, drive letters, colons or control characters; symlinks resolved and kept inside the pack folder | `d0e543f` |
-| F4 Images | Open: no dimension or size cap on `QImage` (file-parser-findings 10). Planned with the Qt 6 port (`QImageReader::setAllocationLimit`) | |
+| F4 Images | Fixed: only PNG and JPEG content is decoded, whatever the file name, so other installed image plugins (KDE's XCF, PSD, EXR and others) are never asked; files over 32 MiB and images over 4096 px on a side are refused before decoding (file-parser-findings 10) | `a696349`, `3a15243` |
 | F5 Music and sounds | Partly fixed: Vorbis comment overflow, loop recursion, sample rate overflow, stop() race, companion files, empty Ogg pages, repeated floor X values; vgmstream limited to six formats and its RIFF parser fixed. stb_vorbis replaced by libvorbis, with a 64 MiB file cap, chained-format and loop checks; three libvorbis bugs found by fuzzing fixed or avoided (file-parser-findings 18 to 20). Fuzzed (`fuzz_vorbis`) | `8fa991b`, `81b4421`, `393c8bf`, `9e79690`, `83f2d88`, `7a889da`, `6af8637`, `10d3407`, `61ca1b5`, `85315cc` |
 | F6 Language JSON | Fixed: no printf formats from translations; parsing limited and exception-free | `cacdcd6`, `b181778` |
-| F7 Settings.json | Fixed: exception-free, wrong types fall back to defaults, character ids clamped, folder names must be single plain names | `b181778`, `368a928`, `7fe22d4` |
+| F7 Settings.json | Fixed: exception-free, wrong types fall back to defaults, character ids clamped, folder names must be single plain names. Saved atomically with mode 0600, since it holds the login hash when no keychain works | `b181778`, `368a928`, `7fe22d4`, `98d9f2f` |
 | F8 Updater databases | Removed with the updater | `6a934e2` |
 | E1 Command line | `--remove-cruft` removed with the updater | `6a934e2` |
 
@@ -202,13 +202,19 @@ format and length. `fuzz_vorbis` (`6af8637`) found two crashes and a leak inside
 (file-parser-findings 18 to 20, fixed in `61ca1b5`, `85315cc` and `10d3407`). Two published libvorbis CVEs
 (CVE-2026-137079, CVE-2026-137078) are unfixed upstream and not on paths the reader uses.
 
+Qt 6 port, 2026-12-09: the renderer moved from `QGLWidget` to `QOpenGLWidget` (`a696349`) and
+the build to Qt 6.4 or newer (`6805ea3`). Pack images now go through one loader with format, file
+size and dimension limits (F4). The hidden shared `QGLWidget` is gone, and with it the stale
+pointer in memory-findings L2. The client runs on native Wayland, so the XWayland default from
+`4d918f3` is removed (`54f8c3c`). Qt 6 finds QtKeychain on most desktops; where the keychain does
+not answer, the login hash falls back to `Settings.json` (`2df2040`), which is now written
+atomically, readable by the user only (`98d9f2f`).
+
 Still open, in order:
 
 1. Legacy server trusts the sender id in packets (network-findings H1). Server-side; the new
    room protocol (Phase 5) assigns ids on the server.
-2. Image size limits (F4) and the `GLManager` stale pointer (memory-findings L2), both in the
-   Qt 6 port.
-3. MOTD dialogs that are never freed (memory-findings R5) and the keychain nested event loop
+2. MOTD dialogs that are never freed (memory-findings R5) and the keychain nested event loop
    (memory-findings L4).
-4. Login is still an unsalted MD5 sent in clear to the legacy server. Only the new protocol can
+3. Login is still an unsalted MD5 sent in clear to the legacy server. Only the new protocol can
    fix that.

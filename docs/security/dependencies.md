@@ -38,15 +38,15 @@ script; update its table together with the one below.
 
 | Library | Where it comes from | Notes |
 |---|---|---|
-| Qt 5.15 | Distribution packages (Linux); upstream CI ships a static 5.15.2 from 2020 on Windows | No open-source 5.15 patch releases after 5.15.2. The Qt 6 port (Phase 3) is also the fix for this |
-| QtKeychain | Distribution package, optional | Used only when found (`adaea4f`) |
+| Qt 6 (6.4 or newer; 6.12 on the development machine) | Distribution packages on Linux. Windows needs a Qt 6 build from CI (Phase 6) | Ported in `a696349` (QOpenGLWidget renderer) and `6805ea3` (Qt 6 build); Qt 5 is no longer supported. The Flatpak manifest, the Nix flake and upstream's `compile.yml` still name Qt 5.15 and are replaced in Phase 6 |
+| QtKeychain | Distribution package (`qtkeychain-qt6`), optional | Used when found (`adaea4f`, `6805ea3`). When the keychain does not answer (on Linux: no Secret Service running), the login hash goes to `Settings.json`, bound to its server and user, and the file is written with mode 0600 (`2df2040`, `98d9f2f`) |
 | OpenGL, ALSA/PulseAudio, X11/Wayland | System | Not bundled |
 
 ## Update order
 
 1. vgmstream r2168 with only the allowlisted metas (or drop it and keep wav plus Ogg).
 2. jsoncpp to the newest tag.
-3. Qt 6 (Phase 3), which also replaces the 2020 Windows Qt.
+3. Qt 6: done for Linux (`6805ea3`). The Windows build still needs a current Qt 6 in CI (Phase 6).
 4. SDL2 2.32.x and zlib-ng 2.2.x.
 5. SDL_ttf/FreeType and libspng before ClientNG ships.
 6. libvorbis: the next upstream release, when there is one (stb_vorbis, formerly first, is done).
