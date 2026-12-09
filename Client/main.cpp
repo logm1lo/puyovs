@@ -17,7 +17,6 @@
 #include "main.h"
 #include "mainwindow.h"
 #include "pvsapplication.h"
-#include "qpadefault.h"
 #include <QDebug>
 #include <QDir>
 #include <QSettings>
@@ -39,22 +38,8 @@ void qSleep(int ms)
 
 int main(int argc, char* argv[])
 {
-	// Qt 6 uses UTF-8 and high-DPI scaling by default.
-#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-	// Must happen before the application object picks its platform plugin.
-	{
-		bool platformArg = false;
-		for (int i = 1; i < argc; ++i) {
-			const QByteArray arg(argv[i]);
-			platformArg = platformArg || arg == "-platform" || arg == "--platform";
-		}
-		const char* platform = defaultQpaPlatform(qEnvironmentVariableIsSet("QT_QPA_PLATFORM"), platformArg,
-			!qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"), !qEnvironmentVariableIsEmpty("DISPLAY"));
-		if (platform) {
-			qputenv("QT_QPA_PLATFORM", platform);
-		}
-	}
-#endif
+	// Qt 6 uses UTF-8 and high-DPI scaling by default, and runs natively on Wayland.
+
 	// Every game window has its own OpenGL context; sharing lets them use one set of textures.
 	// The renderer uses fixed-function OpenGL, so it needs a compatibility context, and the game
 	// draws with depth tests.
