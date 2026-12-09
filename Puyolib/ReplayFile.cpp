@@ -129,4 +129,18 @@ bool readReplayFile(const std::string& pathU8, ReplayData& out)
 	return parseReplay(data.data(), data.size(), out);
 }
 
+std::string replayFolderFor(const std::string& base, bool spectating, std::size_t numPlayers, const std::string& opponent, const std::string& date)
+{
+	std::string folder = base;
+	if (!folder.empty() && folder.back() != '/' && folder.back() != '\\')
+		folder += '/';
+	if (spectating)
+		folder += "Spectator/";
+	else if (numPlayers > 2)
+		folder += std::to_string(numPlayers) + "p/";
+	else
+		folder += net::sanitizeFileComponent(opponent) + "/";
+	return folder + date + "/";
+}
+
 }

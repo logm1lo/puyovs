@@ -1,4 +1,5 @@
 #include "settingsdialog.h"
+#include "paths.h"
 #include "../Puyolib/AssetManager.h"
 #include "language.h"
 #include "playlist.h"
@@ -377,7 +378,7 @@ void SettingsDialog::on_PlaylistComboBox_currentIndexChanged(int index) const
 
 void SettingsDialog::on_PlaylistAddButton_clicked()
 {
-	QStringList files = QFileDialog::getOpenFileNames(this, tr("Select Music Files"), QString(),
+	QStringList files = QFileDialog::getOpenFileNames(this, tr("Select Music Files"), userPath("User/Music"),
 		"Audio Files (*.ogg *.logg *.wav *.vag *.dsp *.stm *.adx *.xa);;"
 		"Ogg Vorbis (*.ogg *.logg);;"
 		"Microsoft WAV (*.wav);;"

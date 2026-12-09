@@ -1,12 +1,6 @@
 #include "global.h"
 #include <cmath>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/stat.h>
-#include <sys/types.h>
-#endif
 #include <ctype.h>
 #include <stdio.h>
 
@@ -136,15 +130,6 @@ void splitString(std::string& in, char delimiter, StringList& v)
 	{
 		v.push_back(token);
 	}
-}
-
-void createFolder(std::string folderName)
-{
-#ifdef _WIN32
-	CreateDirectoryA(folderName.c_str(), nullptr);
-#else
-	mkdir(folderName.c_str(), 0777);
-#endif
 }
 
 // This only needs to be called once

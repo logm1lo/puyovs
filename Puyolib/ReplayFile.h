@@ -48,6 +48,11 @@ bool parseReplay(const unsigned char* data, std::size_t size, ReplayData& out);
 // Reads at most kMaxReplayFileSize bytes from pathU8 and parses them.
 bool readReplayFile(const std::string& pathU8, ReplayData& out);
 
+// The folder a new replay goes in, as UTF-8: base/Spectator/, base/<N>p/ for more than two
+// players, or base/<opponent>/, then the date (YYYY-MM-DD). The opponent's name comes from the
+// network and goes through net::sanitizeFileComponent, so it cannot shape the path.
+std::string replayFolderFor(const std::string& base, bool spectating, std::size_t numPlayers, const std::string& opponent, const std::string& date);
+
 // XOR obfuscation used by replay blocks (not encryption).
 void encode(const char* key, char* in, int length);
 

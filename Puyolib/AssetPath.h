@@ -2,6 +2,7 @@
 
 #include "global.h"
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,9 @@ bool isSafeAssetName(const std::string& name);
 // One folder name (background, puyo skin, sound set, character from Settings.json): a safe
 // asset name with no separators and not "." or "..".
 bool isSafeFolderName(const std::string& name);
+
+// A filesystem path from UTF-8. On Windows a narrow string would be read in the ANSI code page.
+std::filesystem::path pathFromUtf8(const std::string& u8);
 
 // Joins folderU8 and nameU8 into outU8 if the name is safe and the result, with symlinks
 // resolved, stays inside the folder. folderU8 must not be empty.

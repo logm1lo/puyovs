@@ -78,6 +78,11 @@ bool ensureDataRoot(const QString& path, bool tighten)
 	return true;
 }
 
+QString userPath(const QString& relative)
+{
+	return gPaths.data + QLatin1Char('/') + relative;
+}
+
 void setAppPaths(const AppPaths& paths)
 {
 	gPaths = paths;

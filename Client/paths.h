@@ -36,6 +36,9 @@ PathInputs currentPathInputs();
 // ours, while a portable folder belongs to the user and keeps its mode.
 bool ensureDataRoot(const QString& path, bool tighten);
 
+// A path inside the data folder, for example userPath("User/Replays").
+QString userPath(const QString& relative);
+
 // The folders for this run, set once at startup by PVSApplication.
 void setAppPaths(const AppPaths& paths);
 const AppPaths& appPaths();

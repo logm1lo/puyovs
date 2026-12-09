@@ -1,4 +1,5 @@
 #include "playlist.h"
+#include "paths.h"
 #include "playlisturl.h"
 #include "common.h"
 #include <QApplication>
@@ -18,7 +19,7 @@ CacheDB* CacheDB::instance = nullptr;
 
 CacheDB::CacheDB()
 {
-	QFile cache("User/Music/cache.db");
+	QFile cache(userPath("User/Music/cache.db"));
 	if (!cache.open(QIODevice::ReadOnly))
 		return; // no cache yet
 	QDataStream dataStream(&cache);
@@ -60,7 +61,7 @@ void CacheDB::removeHashCode(unsigned hash)
 
 void CacheDB::write()
 {
-	QFile cache("User/Music/cache.db");
+	QFile cache(userPath("User/Music/cache.db"));
 	if (!cache.open(QIODevice::WriteOnly))
 		return;
 	QDataStream dataStream(&cache);

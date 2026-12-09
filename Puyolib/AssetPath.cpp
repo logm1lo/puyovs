@@ -38,9 +38,11 @@ bool isSafeFolderName(const std::string& name)
 	return isSafeAssetName(name) && name != "." && name.find_first_of("/\\") == std::string::npos;
 }
 
-static fs::path toPath(const std::string& u8)
+fs::path pathFromUtf8(const std::string& u8)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && defined(__cpp_char8_t)
+	return fs::path(std::u8string(u8.begin(), u8.end()));
+#elif defined(_WIN32)
 	return fs::u8path(u8);
 #else
 	return fs::path(u8);
@@ -54,10 +56,10 @@ bool resolveAssetPath(const std::string& folderU8, const std::string& nameU8, st
 
 	// Symlinks inside the pack could still point outside it: compare resolved paths.
 	std::error_code ec;
-	const fs::path base = fs::weakly_canonical(toPath(folderU8), ec);
+	const fs::path base = fs::weakly_canonical(pathFromUtf8(folderU8), ec);
 	if (ec)
 		return false;
-	const fs::path full = fs::weakly_canonical(base / toPath(nameU8), ec);
+	const fs::path full = fs::weakly_canonical(base / pathFromUtf8(nameU8), ec);
 	if (ec)
 		return false;
 

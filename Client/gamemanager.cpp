@@ -1,4 +1,5 @@
 #include "formatmessage.h"
+#include "paths.h"
 #include "gamemanager.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "../Puyolib/Game.h"
@@ -203,8 +204,10 @@ GameWidget* GameManager::createGame(ppvs::GameSettings* gs, const QString& roomN
 		game->m_network = network->client();
 		game->m_forceStatusText = spectating;
 
-		if (settings.boolean("launcher", "savereplays", true))
+		if (settings.boolean("launcher", "savereplays", true)) {
 			gs->recording = ppvs::RecordState::RECORDING;
+			gs->replayFolder = userPath("User/Replays/").toStdString();
+		}
 
 		proxy = new NetChannelProxy(roomName, network);
 	} else {

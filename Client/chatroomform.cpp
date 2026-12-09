@@ -1,4 +1,5 @@
 #include "formatmessage.h"
+#include "paths.h"
 #include "rulesdialog.h"
 #include "chatroomform.h"
 #include "chatlogpath.h"
@@ -60,7 +61,7 @@ ChatroomForm::~ChatroomForm()
 	// Save chat
 	Settings& settings = pvsApp->settings();
 	if (settings.boolean("launcher", "savechat", false)) {
-		const QString path = chatLogFile(QCoreApplication::applicationDirPath() + "/User/Logs",
+		const QString path = chatLogFile(userPath("User/Logs"),
 			mProxy->friendlyChannel(), QDate::currentDate());
 		QFile file(path);
 		if (QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly | QIODevice::Append)) {

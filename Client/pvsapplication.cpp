@@ -21,13 +21,13 @@ struct PVSApplication::Priv {
 	MusicPlayer normalPlayer, feverPlayer;
 
 	Priv()
-		: normalPlaylist("User/Music/Normal.m3u")
-		, feverPlaylist("User/Music/Fever.m3u")
+		: normalPlaylist(userPath("User/Music/Normal.m3u"))
+		, feverPlaylist(userPath("User/Music/Fever.m3u"))
 		, normalPlayer(normalPlaylist)
 		, feverPlayer(feverPlaylist)
 	{
-		normalPlaylist.discover("User/Music/Normal");
-		feverPlaylist.discover("User/Music/Fever");
+		normalPlaylist.discover(userPath("User/Music/Normal"));
+		feverPlaylist.discover(userPath("User/Music/Fever"));
 	}
 };
 

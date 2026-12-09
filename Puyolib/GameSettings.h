@@ -56,6 +56,8 @@ struct GameSettings {
 	bool rankedMatch;
 	int maxWins;
 	RecordState recording;
+	// Where saveReplay() puts replays, as UTF-8. The client sets it to <data folder>/User/Replays/.
+	std::string replayFolder = "User/Replays/";
 
 	// Custom settings
 	bool playSound;

@@ -1086,12 +1086,16 @@ ppvs::AssetBundle* MainWindow::generateDefaultBundle()
 
 void MainWindow::initAssetManagerTemplate()
 {
-	// TODO: solve the "/./" in file paths problems
-	assetManagerTemplate->loadBundle(generateFolderBundle("")); // Standard
-	// Emergency in case of a broken installation. Only when the install folder exists and is not
-	// the folder the standard bundle already reads (portable mode, or started from the install).
-	const QDir installDir(appPaths().assets);
-	if (installDir.exists() && installDir.canonicalPath() != QDir::current().canonicalPath()) {
+	// Each load tries the bundles in order: the user's own content in the data folder, then the
+	// shipped game data with the same choices, then the shipped defaults (Forest, Default) in case
+	// a chosen folder is gone. In portable mode the data and asset folders are the same.
+	const QString dataDir = QDir(appPaths().data).canonicalPath();
+	const QString assetDir = QDir(appPaths().assets).canonicalPath();
+	assetManagerTemplate->loadBundle(generateFolderBundle(appPaths().data + "/"));
+	if (!assetDir.isEmpty() && assetDir != dataDir) {
+		assetManagerTemplate->loadBundle(generateFolderBundle(appPaths().assets + "/"));
+	}
+	if (!assetDir.isEmpty()) {
 		assetManagerTemplate->loadBundle(generateDefaultBundle());
 	}
 	assetManagerTemplate->init(); // Allow others interact with the object

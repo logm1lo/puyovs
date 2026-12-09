@@ -179,7 +179,6 @@ void setBuffer(Sound& s, FeSound* sb);
 int sign(int i);
 double interpolate(std::string type, double startVal, double endVal, double t, double alpha = 1, double beta = 1);
 void splitString(std::string& in, char delimiter, StringList& v);
-void createFolder(std::string folderName);
 
 
 /* PUYOLIB DEBUGGING MODE

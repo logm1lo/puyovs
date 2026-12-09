@@ -2,6 +2,7 @@
 #include "../PVS_ENet/PVS_Channel.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "AssetBundle.h"
+#include "AssetPath.h"
 #include "NetMessage.h"
 #include <memory>
 #include <vector>
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <zlib.h>
 
@@ -1075,28 +1077,17 @@ void Game::saveReplay() const
 	localtime_r(&rawTime, &timeInfo);
 #endif
 
-	// Open file
-	std::ofstream outfile;
-	std::string replayfolder = "User/Replays/";
-
-	// Create userfolder
-	if (!m_settings->spectating) {
-		if (m_players.size() > 2) {
-			replayfolder += toString(m_players.size()) + "p/";
-		} else {
-			// Opponent names come from the network: never let them shape the path.
-			replayfolder += net::sanitizeFileComponent(toString(m_players[1]->m_previousName)) + "/";
-		}
-	} else {
-		replayfolder += "Spectator/";
-	}
-	createFolder(replayfolder);
-
-	// Create datefolder
+	// Folder: <replayFolder>/<opponent, Np or Spectator>/<date>/. Opponent names come from the
+	// network, so replayFolderFor() sanitizes them.
 	char dt[20];
 	strftime(dt, 20, "%Y-%m-%d", &timeInfo);
-	replayfolder += std::string(dt) + "/";
-	createFolder(replayfolder);
+	const std::string opponent = m_players.size() > 1 ? toString(m_players[1]->m_previousName) : std::string();
+	const std::string replayfolder = replayFolderFor(m_settings->replayFolder, m_settings->spectating, m_players.size(), opponent, dt);
+	std::error_code ec;
+	std::filesystem::create_directories(pathFromUtf8(replayfolder), ec);
+	if (ec) {
+		return;
+	}
 
 	// Rulesname
 	std::string rulesname = "TSU_";
@@ -1120,7 +1111,10 @@ void Game::saveReplay() const
 		scorename = m_winsString;
 	}
 	std::string filename = rulesname + ft + playersname + scorename;
-	outfile.open((replayfolder + filename + ".rvs").c_str(), std::ios_base::out | std::ios_base::binary | std::ios_base::trunc);
+	std::ofstream outfile(pathFromUtf8(replayfolder + filename + ".rvs"), std::ios_base::out | std::ios_base::binary | std::ios_base::trunc);
+	if (!outfile.is_open()) {
+		return;
+	}
 
 	// Construct header
 	ReplayHeader rh = {
@@ -1191,7 +1185,7 @@ void Game::saveReplay() const
 			if (z_result != Z_OK) {
 				// Stop
 				outfile.close();
-				remove((replayfolder + filename + ".rvs").c_str());
+				std::filesystem::remove(pathFromUtf8(replayfolder + filename + ".rvs"), ec);
 				return;
 			}
 			// Update size
@@ -1216,7 +1210,7 @@ void Game::saveReplay() const
 			if (z_result != Z_OK) {
 				// Stop
 				outfile.close();
-				remove((replayfolder + filename + ".rvs").c_str());
+				std::filesystem::remove(pathFromUtf8(replayfolder + filename + ".rvs"), ec);
 				return;
 			}
 			// Update size

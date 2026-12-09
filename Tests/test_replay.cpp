@@ -220,5 +220,20 @@ int main(int argc, char** argv)
 		CHECK(parseReplay(s.bytes.data(), s.bytes.size(), r));
 		CHECK(r.players[0].header.colors == 5);
 	}
+	{
+		// Where a new replay is saved. The opponent's name comes from the network.
+		const std::string base = "/home/u/.local/share/PuyoVS/User/Replays/";
+		CHECK(replayFolderFor(base, false, 2, "Arle", "2026-12-09") == base + "Arle/2026-12-09/");
+		CHECK(replayFolderFor(base, true, 2, "Arle", "2026-12-09") == base + "Spectator/2026-12-09/");
+		CHECK(replayFolderFor(base, false, 4, "Arle", "2026-12-09") == base + "4p/2026-12-09/");
+		CHECK(replayFolderFor("/data/User/Replays", false, 2, "Arle", "d") == "/data/User/Replays/Arle/d/");
+		for (const char* evil : { "../../.config/autostart", "/etc", "C:\\Windows", "\\\\host\\share", "", "CON" }) {
+			const std::string folder = replayFolderFor(base, false, 2, evil, "2026-12-09");
+			CHECK(folder.rfind(base, 0) == 0);
+			CHECK(folder.find("..") == std::string::npos);
+			const std::string name = folder.substr(base.size(), folder.size() - base.size() - std::string("/2026-12-09/").size());
+			CHECK(!name.empty() && name.find_first_of("/\\:") == std::string::npos);
+		}
+	}
 	TEST_MAIN_END();
 }
