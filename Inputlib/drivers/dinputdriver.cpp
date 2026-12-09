@@ -159,7 +159,8 @@ struct DInputDriver::Priv {
 
 		bool load()
 		{
-			module = LoadLibraryW(L"DINPUT8.DLL");
+			// From System32 only, never the current directory or a folder on PATH.
+			module = LoadLibraryExW(L"dinput8.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
 			if (!module)
 				return false;
 

@@ -19,8 +19,12 @@ endif()
 
 # Path setup.
 if(WIN32)
-  if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "C:\\PuyoVS" CACHE PATH "default install path" FORCE)
+  # Per user, no admin rights: only that user can change the files. C:\PuyoVS, the old default,
+  # let every signed-in user replace PuyoVS.exe or its DLLs. The game finds its data next to the
+  # executable at runtime, so the prefix is not compiled in on Windows.
+  if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND DEFINED ENV{LOCALAPPDATA})
+    file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Programs/PuyoVS" _pvs_default_prefix)
+    set(CMAKE_INSTALL_PREFIX "${_pvs_default_prefix}" CACHE PATH "default install path" FORCE)
   endif()
   set(bindir  ${CMAKE_INSTALL_PREFIX} CACHE PATH "bindir")
   set(datadir ${CMAKE_INSTALL_PREFIX} CACHE PATH "datadir")

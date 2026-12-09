@@ -127,7 +127,9 @@ source_group("UI Files" REGULAR_EXPRESSION "\\.ui$")
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT PuyoVS)
 
 if(WIN32)
-    target_sources(PuyoVS PRIVATE client.rc)
+    # PuyoVS.manifest sets the UTF-8 code page (Windows 10 1903 and later), so the game's narrow
+    # file names (fopen, std::string paths) work in user folders with non-ASCII letters.
+    target_sources(PuyoVS PRIVATE client.rc PuyoVS.manifest)
 elseif(APPLE)
     target_sources(PuyoVS PRIVATE PuyoVS.icns)
     set_source_files_properties(PuyoVS.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

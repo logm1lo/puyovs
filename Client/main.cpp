@@ -22,7 +22,9 @@
 #include <QSurfaceFormat>
 
 #ifdef Q_OS_WIN
-#include <windows.h> // for Sleep
+#include <QFileInfo>
+#include <vector>
+#include <windows.h> // Sleep, DLL search, module path
 #endif
 
 void qSleep(int ms)
@@ -37,6 +39,22 @@ void qSleep(int ms)
 
 int main(int argc, char* argv[])
 {
+#ifdef Q_OS_WIN
+	// Before anything loads a DLL at runtime: search the application folder and System32 only,
+	// never the current directory or PATH, where a planted DLL could be picked up.
+	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+	// Qt plugins (platform, styles, image formats) only from next to the executable. Otherwise
+	// Qt also looks in the plugin folder compiled into the build, such as C:\Qt\6.x\..., and any
+	// signed-in user can create folders in C:\.
+	{
+		std::vector<wchar_t> exe(32768);
+		const DWORD n = GetModuleFileNameW(nullptr, exe.data(), DWORD(exe.size()));
+		if (n > 0 && n < exe.size()) {
+			const QString dir = QFileInfo(QString::fromWCharArray(exe.data(), int(n))).absolutePath();
+			QCoreApplication::setLibraryPaths({ dir + QStringLiteral("/plugins"), dir });
+		}
+	}
+#endif
 	// Qt 6 uses UTF-8 and high-DPI scaling by default, and runs natively on Wayland.
 
 	// Every game window has its own OpenGL context; sharing lets them use one set of textures.
