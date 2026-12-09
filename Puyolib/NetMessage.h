@@ -33,6 +33,8 @@ constexpr int kMaxOnlinePlayers = 50; // same limit as the room creation dialog
 // Piece positions from other players. The field is 6 x 15 and unused slots hold -10; the bound
 // only keeps position * grid size and the drop loops far from INT_MIN/INT_MAX.
 constexpr int kMaxNetPosition = 256;
+// Most nuisance puyo dropped at once (Field::dropGarbage); a peer's g|N count is clamped to it.
+constexpr int kMaxGarbageDrop = 30;
 
 // Splits msg on sep. Returns at most maxFields fields; anything beyond is dropped.
 std::vector<std::string> splitFields(const std::string& msg, char sep = '|', size_t maxFields = kMaxFields);

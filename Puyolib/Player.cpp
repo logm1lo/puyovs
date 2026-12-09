@@ -2459,7 +2459,8 @@ void Player::waitGarbage()
 
 	if (m_type == ONLINE && !m_messages.empty() && m_messages.front()[0] == 'g') {
 		// Drop garbage
-		const int dropAmount = net::intField(net::splitFields(m_messages.front(), '|', 3), 1);
+		// dropGarbage() drops at most kMaxGarbageDrop at once; clamping here keeps the value in range from the start.
+		const int dropAmount = net::clampInt(net::intField(net::splitFields(m_messages.front(), '|', 3), 1), 0, net::kMaxGarbageDrop);
 		m_activeField->dropGarbage(false, dropAmount);
 		receive = true;
 		m_messages.pop_front();

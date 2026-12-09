@@ -1478,7 +1478,7 @@ void Field::dropGarbage(const bool automatic, const int dropAmount)
 			m_player->m_characterAnimation.prepareAnimation("damage2");
 		}
 
-		m_player->m_garbageDropped = min(dropN, 30);
+		m_player->m_garbageDropped = min(dropN, net::kMaxGarbageDrop);
 
 		// Reset nuisance drop pattern (doesn't affect legacy)
 		m_player->resetNuisanceDropPattern();
@@ -1511,7 +1511,7 @@ void Field::dropGarbage(const bool automatic, const int dropAmount)
 		}
 
 		// Remove from GQ
-		m_player->m_activeGarbage->gq -= min(dropN, 30);
+		m_player->m_activeGarbage->gq -= min(dropN, net::kMaxGarbageDrop);
 
 		// Update tray
 		m_player->updateTray(m_player->m_activeGarbage);
