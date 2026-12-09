@@ -18,6 +18,15 @@ and `-Wmaybe-uninitialized` pointed at them). Both were reproduced with crafted 
 fixed: 14 (`9e79690`), 15 (`83f2d88`). Their line numbers refer to the parent of the fix, not to
 the snapshot above.
 
+## Status on 2026-12-09
+
+The 2007 stb_vorbis copy (`Audiolib/minivorbis.cpp`) is gone (`7a889da`). `.ogg` files are
+decoded by libvorbis and libogg: the system libraries on Linux, pinned submodules elsewhere
+(`dd101ea`, `f4b0db1`). Findings 1, 14 and 15 and the stb_vorbis items under "Needs manual check"
+no longer apply to the code; their tests still run against the new decoder and pass (1 and 15
+refused, 14 decodes in full). `fuzz_vorbis` (`6af8637`) found three bugs in libvorbis itself,
+listed as 18 to 20.
+
 ## Review of the replay fix
 
 `Game::loadReplay` (`Puyolib/Game.cpp:1263-1431`) and `Game::saveReplay` (`Puyolib/Game.cpp:1077-1261`).
@@ -203,13 +212,44 @@ Only items at 80% confidence or higher are listed. Severity assumes the user ins
 - Scenario: A music pack ships a mono VAGp (`.vag`) or DSP file whose name ends in `left`, at many name lengths so that one of them gives a full path of exactly 259 bytes, which alib accepts. vgmstream rewrites the name to `...right` for the companion file, which needs 261 bytes, and the terminator lands one byte past `filename2`.
 - Fix: skip the rewrite when the longer name does not fit, and compare a suffix only when it fits before the extension. Test: `test_audio_stream` opens a mono VAGp file as `...left.vag` at 258 and 259 bytes; the old code fails under the ASan preset.
 
+### 18. libvorbis decodes with zeroed codebooks after a failed decoder setup
+
+- Location: `ThirdParty/vorbis/vorbis/lib/block.c:283-291` (`abort_books` in `_vds_shared_init` keeps `ci->fullbooks`), `:235` (`if(!ci->fullbooks)` skips the rebuild on the next init), divide at `lib/res0.c:661`; libvorbis 1.3.7 and master `c2aa86b0`
+- CWE: CWE-369
+- Severity: Medium (crash from a shared file, every platform, including the system library on Linux)
+- Confidence: 95% (reproduced: UBSan reports the division in the fuzz build; `test_vorbis_comments` dies with SIGFPE against the system libvorbis 1.3.7)
+- Scenario: A sound or character pack ships an `.ogg` with a codebook that fails decoder setup, so the first read stops with an error and libvorbis keeps zeroed codebooks. When the sound effect plays again (`reset()` seeks to the start) or music loops, the second setup uses those books and divides by a dimension of 0, killing the client.
+- Fix (`61ca1b5`): `VorbisReader` stops calling libvorbis after a decode error other than a hole, or a failed seek; the bundled `block.c` also frees `fullbooks` on that path. Either is enough alone. Test: `Tests/data/zero_book_reinit.ogg` in `test_vorbis_comments`, also a fuzz seed.
+
+### 19. libvorbis leaks the serial number list when a chained file fails to open
+
+- Location: `ThirdParty/vorbis/vorbis/lib/vorbisfile.c:571-582` (`_bisect_forward_serialno`: `return` without freeing `next_serialno_list`, and `vi`/`vc` after a failed recursive call); libvorbis 1.3.7 and master `c2aa86b0`
+- CWE: CWE-401
+- Severity: Low (a few bytes per Ogg BOS page, once per load, bounded by the 64 MiB file cap)
+- Confidence: 95% (reproduced: LeakSanitizer in the fuzz build and against the system libvorbis)
+- Scenario: A pack ships an `.ogg` made of several chained links where a later link's headers are broken. Opening it fails and leaks the list of serial numbers read so far; loading it repeatedly grows memory slowly.
+- Fix (`10d3407`): the bundled `vorbisfile.c` frees all three on those paths. The system library on Linux still leaks. Seed: `fuzz/corpus/vorbis/leak_serialno_list`.
+
+### 20. libvorbis seeks with a stale Ogg page before the first granule position
+
+- Location: `ThirdParty/vorbis/vorbis/lib/vorbisfile.c` `ov_pcm_seek_page`, the "beginning-of-stream" fallback after the bisection (`ogg_stream_pagein(&vf->os,&og)`, line 1585 in master `c2aa86b0`), crash in libogg `src/framing.c:801`; libvorbis 1.3.7 and master with libogg 1.3.6
+- CWE: CWE-825 (the `ogg_page` points into sync buffer memory that later reads replaced), leading to CWE-125 and a negative `memmove`
+- Severity: Medium (crash from a shared file, every platform, including the system libraries on Linux)
+- Confidence: 95% (reproduced: ASan negative-size-param in the system `libogg.so`, segfault in the hardened build)
+- Scenario: A sound pack ships an `.ogg` whose pages make the bisection read more data after the page it keeps, so that page's header bytes change before they are used. When the sound plays again, `reset()` seeks to 0, libogg gets lacing values that do not match the body, and the client crashes or decodes from memory past the page.
+- Fix (`85315cc`): `VorbisReader` no longer calls `ov_pcm_seek`; it seeks with `ov_raw_seek` to the start and decodes forward, as the old reader did. Test: `Tests/data/stale_page_seek.ogg` in `test_vorbis_comments`, plus checks that seeks stay sample exact. Also a fuzz seed.
+
 ## Needs manual check
+
+- Findings 18 to 20 were not checked against the xiph/vorbis issue tracker, so whether upstream knows about them is unknown. Reporting them is an outward step for the maintainer of this fork to decide.
+- libvorbis `_fetch_headers` looks up each BOS page's serial number in a list with a linear search (`_lookup_page_serialno`), which is quadratic in the number of BOS pages in one link. A 64 MiB file of minimal BOS pages could stall loading for a long time. Not measured; a smaller file cap for sound effects would bound it.
+- The bundled libvorbis carries two local fixes (`ThirdParty/vorbis/config.cmake`). The system library on Linux does not; `VorbisReader` covers findings 18 and 20 there, not 19. Finding 20 is not patched in the bundled copy either, since the reader does not use `ov_pcm_seek`.
 
 - `Puyolib/tinyxmlparser.cpp:539-543`: CVE-2023-34194 aborts only in builds without `NDEBUG`. `PKGBUILD:15` uses `-DCMAKE_BUILD_TYPE='None'`, and a CMake build with no build type also leaves asserts on. Check what the shipped Windows and Flatpak builds use.
 - `ClientNG/Renderers/Renderer.cpp:18-24`: when `spng_decoded_image_size` fails, `outSize` is uninitialized and `upload()` then reads `width * height * 4` bytes from a buffer of random size (heap over-read). This depends on libspng not writing `*len` on error. The libspng submodule (pinned `adc94393`) is not checked out in the snapshot, so I could not confirm it.
 - Vendored vgmstream warnings under clang (it is built with its own flags, so they do not fail the build): `src/coding/xa_decoder.c:66` shifts the negative constant `-32768` (undefined in C, folded as expected by GCC and clang, not input-dependent); `src/meta/fsb.c:580` and `:730` test `mp3ID&0x7FF != 0x7FF`, which is `mp3ID & 0` and never fails, but FSB is not one of the six formats vgmstream may open. Both go away with the vgmstream update.
-- `Audiolib/minivorbis.cpp` `vorbis_analyze_page`: the granule position is assembled with `header[9] << 16` instead of `<< 24` (fixed upstream). Only the `stb_vorbis_seek` path calls it, and Audiolib only uses `stb_vorbis_seek_start` and `stb_vorbis_seek_forward`, so it looks unreachable. Left for the decoder replacement.
-- `Audiolib/minivorbis.cpp`: the other 2023 stb_vorbis bugs (CVE-2023-45676 to 45680, 45682, and Talos CVE-2023-47212) were not checked one by one against this modified copy.
+- Moot since `7a889da` (stb_vorbis removed): `Audiolib/minivorbis.cpp` `vorbis_analyze_page`: the granule position is assembled with `header[9] << 16` instead of `<< 24` (fixed upstream). Only the `stb_vorbis_seek` path calls it, and Audiolib only uses `stb_vorbis_seek_start` and `stb_vorbis_seek_forward`, so it looks unreachable. Left for the decoder replacement.
+- Moot since `7a889da`: `Audiolib/minivorbis.cpp`: the other 2023 stb_vorbis bugs (CVE-2023-45676 to 45680, 45682, and Talos CVE-2023-47212) were not checked one by one against this modified copy.
 - `Audiolib/stream.cpp:121-127`: a Vorbis or vgmstream sample rate that is 0, negative or very large gives a negative or huge `fullLengthIn`, then `new float[...]`. Not traced through `Resampler`.
 - The rest of the vendored vgmstream. Music folders take every file (`Playlist::discover` has no extension filter), so all ~230 metas from 2012 are reachable. I only read RIFF, MS IMA, dual-file stereo and `.mus`. Old metas such as `pc_sob.c:21` also open files directly through stdio, bypassing Audiolib.
 - `Game::loadReplay` early returns: the game stays in REPLAYING mode with partly loaded players. I found no memory corruption, but did not trace every later use.
@@ -279,7 +319,7 @@ So the 2026 CVEs mostly do not apply, because this copy is 14 years older than t
 
 ### What PuyoVS actually needs
 
-- Sound effects: `.ogg` (`AssetBundle.h`, `%sfx%/*.ogg`), handled by minivorbis, not vgmstream.
+- Sound effects: `.ogg` (`AssetBundle.h`, `%sfx%/*.ogg`), handled by minivorbis (libvorbis since `7a889da`), not vgmstream.
 - Character voices and background animation sounds: `.wav` (`Voice/*.wav`, `Assets/User/Backgrounds/Forest/Animation/ready.wav`).
 - Music: the file dialog offers `*.ogg *.logg *.wav *.vag *.dsp *.stm *.adx *.xa` (`Client/settingsdialog.cpp:375-381`), but `Playlist::discover` adds every file in `User/Music/Normal` and `User/Music/Fever` regardless of extension.
 

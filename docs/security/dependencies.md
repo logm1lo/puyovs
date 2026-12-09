@@ -20,12 +20,14 @@ script; update its table together with the one below.
 | SDL_ttf | `4a318f8` (2.22.0) | 2.24.x | vs2 only | Fonts shipped in Assets (not from packs) | Bundles FreeType 2.13.2: CVE-2026-23865 (out-of-bounds read in variable font tables, fixed in 2.14.2). CVE-2025-27363 does not apply to 2.13.2 | Update SDL_ttf and its FreeType when ClientNG is built for release. Not in PuyoVS |
 | libspng | `adc9439` (0.7.4 + 2) | 0.7.4 | vs2 only | PNG images from packs | None found | Keep. Add an image dimension cap where vs2 loads images |
 | glm | `cc98465` | n/a | header-only math | None | None | Keep |
+| libogg | `be05b13` (1.3.6, 2025-06) | same | Audiolib, only when the system has no libogg (Windows) or with `PVS_BUNDLED_VORBIS` / `PVS_FUZZ` | Every `.ogg` sound and music file | None found (checked 2026-12-09) | Added in `dd101ea`. Linux uses the system library |
+| libvorbis | `c2aa86b` (1.3.7 + 21, master, 2025-03) | 1.3.7 is the last release (2020-07) | Audiolib, same as libogg | Every `.ogg` sound and music file, including character and sound packs | CVE-2026-137079 (stack overflow in `_ov_getlap`, lapped seeks only) and CVE-2026-137078 (over-read in `ov_time_tell`), both unfixed in every version and not reached by `VorbisReader`. Fuzzing found three more (file-parser-findings 18 to 20) | Replaced stb_vorbis (`7a889da`). Master pinned for its undefined-shift fixes (`f4b0db1`). Two local fixes are applied to the bundled build at configure time (`10d3407`, `61ca1b5`). `VorbisReader` avoids 18 and 20 itself (`61ca1b5`, `85315cc`), so the system library on Linux is covered for those; 19 (a small leak) stays there. Fuzzed (`fuzz_vorbis`). Move to the next release when one ships, and re-check the two local fixes against it |
 
 ## Vendored copies (no history)
 
 | Library | Version | Used by | Untrusted input | Known issues | Action |
 |---|---|---|---|---|---|
-| stb_vorbis (`Audiolib/minivorbis.cpp`) | 0.99996 (2007) | Audiolib (PuyoVS and vs2) | Every `.ogg` sound and music file, including character and sound packs | This predates every published stb_vorbis fix: CVE-2019-13217 to 13223 (fixed in 1.17), CVE-2023-45675 to 45682 (affect up to 1.22; fixes exist only as downstream patches, for example sezero/stb and libxmp). Hardened here: the comment reader (`8fa991b`), empty Ogg pages (`9e79690`), repeated floor1 X values (`83f2d88`, the fix from 1.25) | **Highest priority.** Replace with current stb_vorbis plus the 2023 patches, or with libvorbis from the system (Linux) and vcpkg (Windows), then fuzz the reader |
+| stb_vorbis (`Audiolib/minivorbis.cpp`), removed | 0.99996 (2007) | Audiolib (PuyoVS and vs2) | Every `.ogg` sound and music file, including character and sound packs | This predates every published stb_vorbis fix: CVE-2019-13217 to 13223 (fixed in 1.17), CVE-2023-45675 to 45682 (affect up to 1.22; fixes exist only as downstream patches, for example sezero/stb and libxmp). Hardened here: the comment reader (`8fa991b`), empty Ogg pages (`9e79690`), repeated floor1 X values (`83f2d88`, the fix from 1.25) | Done: replaced by libvorbis and libogg (`7a889da`) |
 | vgmstream (`ThirdParty/vgmstream`) | about r992 (2012) | Audiolib | Music files | 2026 CVEs are in Relic, G.722.1, Vorbis and MPEG code, which is not compiled or not reachable here. The 2012 meta parsers have had no review | Allowlist: only wav, vag, dsp, stm, adx and xa reach vgmstream (this batch). Update to r2168 with only those metas in Phase 3 |
 | minimp3 (`Audiolib/minimp3.c`) | 2007 | compiled into Audiolib, never called | None | Unreviewed | Remove from the build |
 | speex resampler (`Audiolib/speex`) | unknown | Audiolib | Sample rate and channel count, now range-checked in `stream.cpp` (`81b4421`) | None known | Keep |
@@ -42,12 +44,12 @@ script; update its table together with the one below.
 
 ## Update order
 
-1. stb_vorbis: shared sound packs reach it, and it predates every published fix.
-2. vgmstream r2168 with only the allowlisted metas (or drop it and keep wav plus Ogg).
-3. jsoncpp to the newest tag.
-4. Qt 6 (Phase 3), which also replaces the 2020 Windows Qt.
-5. SDL2 2.32.x and zlib-ng 2.2.x.
-6. SDL_ttf/FreeType and libspng before ClientNG ships.
+1. vgmstream r2168 with only the allowlisted metas (or drop it and keep wav plus Ogg).
+2. jsoncpp to the newest tag.
+3. Qt 6 (Phase 3), which also replaces the 2020 Windows Qt.
+4. SDL2 2.32.x and zlib-ng 2.2.x.
+5. SDL_ttf/FreeType and libspng before ClientNG ships.
+6. libvorbis: the next upstream release, when there is one (stb_vorbis, formerly first, is done).
 
 Sources: [OSV CVE-2022-37434](https://osv.dev/vulnerability/CVE-2022-37434),
 [Snyk SDL (conan)](https://security.snyk.io/package/conan/sdl),
@@ -60,4 +62,7 @@ Sources: [OSV CVE-2022-37434](https://osv.dev/vulnerability/CVE-2022-37434),
 [OSV CVE-2023-45675](https://osv.dev/vulnerability/CVE-2023-45675),
 [Debian CVE-2023-45682](https://security-tracker.debian.org/tracker/CVE-2023-45682),
 [sezero/stb fix commit](https://www.github.com/sezero/stb/commit/65cae52dda8a00129310e8a1ce6578121003e2b3),
-[vgmstream releases](https://github.com/vgmstream/vgmstream/releases).
+[vgmstream releases](https://github.com/vgmstream/vgmstream/releases),
+[OSV CVE-2026-137079](https://osv.dev/vulnerability/CVE-2026-137079),
+[OpenCVE CVE-2026-137078](https://app.opencve.io/cve/CVE-2026-137078),
+[libogg 1.3.6 update notes (openfl/lime #2722)](https://github.com/openfl/lime/issues/2722).
