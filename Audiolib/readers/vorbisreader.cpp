@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 
 namespace alib {
 
@@ -135,6 +136,7 @@ struct VorbisReader::Priv
 	int loopStart = 0, loopEnd = 0, loopLen = 0, cursor = 0;
 	int sampleRate = 0, numChannels = 0, numSamples = 0;
 	bool error = true;
+	std::vector<float> skipBuffer; // decoded and dropped by seekTo
 
 	void readLoopPoints()
 	{
@@ -249,22 +251,46 @@ struct VorbisReader::Priv
 		length = total;
 	}
 
-	// Plain ov_pcm_seek only. libvorbis up to 1.3.7 and master (checked 2026-12-09) has two unfixed
-	// bugs on paths this reader does not use: a stack overflow in _ov_getlap, reached through the
-	// *_seek_lap functions and ov_crosslap (CVE-2026-137079), and a heap over-read in ov_time_tell
-	// after a failed seek (CVE-2026-137078). Do not call those until a fixed release is pinned.
+	// Seeks by going back to the start with ov_raw_seek and decoding forward to the sample, as the
+	// old stb_vorbis reader did. ov_pcm_seek is not used: when its target lies before the first
+	// granule position, ov_pcm_seek_page puts in the last page its bisection read, but that page
+	// points into sync buffer data later reads have moved or replaced, and libogg then decodes
+	// lacing values that do not match the body (heap over-read, negative memmove; libvorbis 1.3.7
+	// and master c2aa86b0, also the system library on Linux). reset() and loops start there.
+	// Other paths not to use, unfixed upstream as of 2026-12-09: the *_seek_lap functions and
+	// ov_crosslap (stack overflow in _ov_getlap, CVE-2026-137079) and ov_time_tell after a failed
+	// seek (heap over-read, CVE-2026-137078).
 	bool seekTo(int sample)
 	{
 		if (failed) {
 			return false;
 		}
-		if (ov_pcm_seek(&file, sample) != 0) {
+		if (ov_raw_seek(&file, 0) != 0) {
 			failed = true;
 			ended = true;
 			return false;
 		}
-		cursor = sample;
+		cursor = 0;
 		ended = false;
+
+		constexpr int kSkipChunk = 4096;
+		skipBuffer.resize(static_cast<size_t>(kSkipChunk) * static_cast<size_t>(numChannels));
+		int holes = 0;
+		while (cursor < sample) {
+			const int got = decode(skipBuffer.data(), std::min(kSkipChunk, sample - cursor));
+			if (got < 0) {
+				if (++holes >= kMaxStalls) {
+					ended = true;
+					return false;
+				}
+				continue;
+			}
+			if (got == 0) {
+				return false; // the stream ended or failed before the sample
+			}
+			holes = 0;
+			cursor += got;
+		}
 		return true;
 	}
 

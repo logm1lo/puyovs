@@ -7,8 +7,8 @@
 #include "../Audiolib/readers/vorbisreader.h"
 #include "check.h"
 
-#include <alib/buffer.h>
 #include <algorithm>
+#include <alib/buffer.h>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -180,6 +180,63 @@ int main(int argc, char** argv)
 				CHECK(reader.atEnd());
 			}
 		}
+	}
+
+	// Found by fuzz_vorbis: a seek before the first granule position. ov_pcm_seek put in a page
+	// whose header had been overwritten in the sync buffer, and libogg then moved a negative
+	// number of bytes (ASan: negative-size-param). The reader no longer calls ov_pcm_seek.
+	{
+		const std::string path = std::string(argv[3]) + "/stale_page_seek.ogg";
+		auto* stream = alib::BinaryStream::openUrl(path.c_str(), "rb");
+		CHECK(stream != nullptr);
+		if (stream) {
+			alib::VorbisReader reader(stream);
+			if (!reader.error()) {
+				std::vector<float> buf(4096 * static_cast<size_t>(reader.numChannels()));
+				for (int pass = 0; pass < 3; ++pass) {
+					for (int i = 0; i < 100; ++i) {
+						int frames = 4096;
+						reader.read(buf.data(), frames);
+						if (frames <= 0)
+							break;
+					}
+					reader.reset();
+				}
+			}
+		}
+	}
+
+	// Seeking decodes forward from the start, and must land on the same samples: the first frames
+	// after reset() match the first read, and the frames after the loop end repeat the ones from
+	// LOOPSTART (loop_valid.ogg: LOOPSTART=1000, LOOPLENGTH=2000, mono).
+	{
+		auto readFirst = [](alib::VorbisReader& reader, int count) {
+			const size_t channels = static_cast<size_t>(reader.numChannels());
+			std::vector<float> out(static_cast<size_t>(count) * channels);
+			int got = 0;
+			while (got < count) {
+				int frames = count - got;
+				reader.read(out.data() + static_cast<size_t>(got) * channels, frames);
+				if (frames <= 0)
+					break;
+				got += frames;
+			}
+			out.resize(static_cast<size_t>(got) * channels);
+			return out;
+		};
+		alib::VorbisReader plain(alib::BinaryStream::openUrl(argv[1], "rb"));
+		CHECK(!plain.error());
+		const std::vector<float> first = readFirst(plain, 20000);
+		plain.reset();
+		CHECK(first.size() == 20000 && readFirst(plain, 20000) == first);
+
+		const std::string loopPath = std::string(argv[3]) + "/loop_valid.ogg";
+		alib::VorbisReader looped(alib::BinaryStream::openUrl(loopPath.c_str(), "rb"));
+		CHECK(!looped.error() && looped.numChannels() == 1);
+		const std::vector<float> pcm = readFirst(looped, 6000);
+		CHECK(pcm.size() == 6000);
+		if (pcm.size() == 6000)
+			CHECK(std::equal(pcm.begin() + 3000, pcm.begin() + 5000, pcm.begin() + 1000));
 	}
 
 	// LOOPSTART=99999999999 does not fit in an int (atoi was undefined there) and LOOPLENGTH=-5
