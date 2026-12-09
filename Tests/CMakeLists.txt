@@ -56,6 +56,11 @@ target_link_libraries(test_richtext Qt5::Gui)
 target_compile_features(test_richtext PRIVATE cxx_std_17)
 add_test(NAME richtext COMMAND test_richtext)
 
+add_executable(test_imageload test_imageload.cpp ../Client/imageload.cpp)
+target_link_libraries(test_imageload Qt5::Gui)
+target_compile_features(test_imageload PRIVATE cxx_std_17)
+add_test(NAME imageload COMMAND test_imageload)
+
 add_executable(test_enet_limits test_enet_limits.cpp)
 target_link_libraries(test_enet_limits PVS_ENet)
 target_compile_features(test_enet_limits PRIVATE cxx_std_17)

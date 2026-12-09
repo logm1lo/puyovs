@@ -4,13 +4,14 @@
 #include "gameaudio.h"
 #include "glextensions.h"
 #include <QObject>
-#include <QtOpenGL>
+
+class QOpenGLWidget;
 
 class FrontendGL : public QObject, public ppvs::Frontend {
 	Q_OBJECT
 
 public:
-	FrontendGL(QGLWidget* gl, GameAudio* audio, ppvs::FeInput& input, GLExtensions& ext, QObject* parent = nullptr);
+	FrontendGL(QOpenGLWidget* gl, GameAudio* audio, ppvs::FeInput& input, GLExtensions& ext, QObject* parent = nullptr);
 	ppvs::FeImage* loadImage(const char* nameu8) override;
 	ppvs::FeImage* loadImage(const std::string& nameu8) override;
 	ppvs::FeShader* loadShader(const char* source) override;
@@ -49,7 +50,7 @@ signals:
 	void musicVolumeChanged(float, bool);
 
 private:
-	QGLWidget* gl;
+	QOpenGLWidget* gl;
 	GameAudio* audio;
 	ppvs::FeInput& input;
 	GLExtensions& ext;

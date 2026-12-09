@@ -1,6 +1,8 @@
 #include "fshadergl.h"
 #include "glmanager.h"
 
+#include <QMessageBox>
+
 FShaderGL::FShaderGL(const char* source, GLExtensions& ext, QObject* parent)
 	: QObject(parent)
 	, ext(ext)

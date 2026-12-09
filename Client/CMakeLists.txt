@@ -1,4 +1,5 @@
-find_package(Qt5 COMPONENTS Widgets OpenGL Network REQUIRED)
+find_package(Qt5 COMPONENTS Widgets Network REQUIRED)
+find_package(OpenGL REQUIRED)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -25,6 +26,7 @@ add_executable(PuyoVS WIN32
     chatwindow.cpp
     mixerwindow.cpp
     glextensions.cpp
+    imageload.cpp
     fshadergl.cpp
     glmanager.cpp
     fimagegl.cpp
@@ -72,6 +74,7 @@ add_executable(PuyoVS WIN32
     chatwindow.h
     mixerwindow.h
     glextensions.h
+    imageload.h
     fshadergl.h
     glmanager.h
     fimagegl.h
@@ -127,8 +130,6 @@ if(WIN32)
 elseif(APPLE)
     target_sources(PuyoVS PRIVATE PuyoVS.icns)
     set_source_files_properties(PuyoVS.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-else()
-    target_link_libraries(PuyoVS GL)
 endif()
 
 set_target_properties(PuyoVS PROPERTIES
@@ -145,8 +146,8 @@ target_link_libraries(PuyoVS
     $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     ZLIB::ZLIB
     Qt5::Widgets
-    Qt5::OpenGL
     Qt5::Network
+    OpenGL::GL
 )
 
 # Login hash in the OS keychain (Windows Credential Manager, Secret Service, KWallet).

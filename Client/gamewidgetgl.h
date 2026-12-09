@@ -23,7 +23,6 @@ public:
 protected:
 	void keyPressEvent(QKeyEvent*) override;
 	void keyReleaseEvent(QKeyEvent*) override;
-	void paintEvent(QPaintEvent*) override;
 	void closeEvent(QCloseEvent*) override;
 
 public slots:
@@ -31,5 +30,7 @@ public slots:
 	void process() override;
 
 private:
+	void makeContextCurrent();
+
 	GameWidgetGLPriv* d;
 };

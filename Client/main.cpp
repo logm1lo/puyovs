@@ -21,6 +21,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QSettings>
+#include <QSurfaceFormat>
 #include <QTextCodec>
 
 #ifdef Q_OS_WIN
@@ -65,6 +66,17 @@ int main(int argc, char* argv[])
 		}
 	}
 #endif
+	// Every game window has its own OpenGL context; sharing lets them use one set of textures.
+	// The renderer uses fixed-function OpenGL, so it needs a compatibility context, and the game
+	// draws with depth tests.
+	QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+	{
+		QSurfaceFormat format;
+		format.setRenderableType(QSurfaceFormat::OpenGL);
+		format.setProfile(QSurfaceFormat::CompatibilityProfile);
+		format.setDepthBufferSize(24);
+		QSurfaceFormat::setDefaultFormat(format);
+	}
 	QApplication::setApplicationName("PuyoVS");
 	PVSApplication a(argc, argv);
 	QStringList args = a.arguments();

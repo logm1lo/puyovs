@@ -3,6 +3,9 @@
 #include "../Puyolib/Frontend.h"
 #include "glextensions.h"
 
+#include <QObject>
+#include <string>
+
 class FShaderGL : public ppvs::FeShader, public QObject {
 public:
 	FShaderGL(const char* source, GLExtensions& ext, QObject* parent);

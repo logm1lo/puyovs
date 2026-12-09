@@ -2,6 +2,7 @@
 #include "glmanager.h"
 #include <QFontMetrics>
 #include <QImage>
+#include <QOpenGLWidget>
 #include <QPainter>
 
 FTextGL::FTextGL(GLuint id, GLuint w, GLuint h, QObject* parent)
@@ -37,7 +38,7 @@ void FTextGL::draw(float x, float y)
 	glPopMatrix();
 }
 
-FFontGL::FFontGL(const QString& fn, double fontSize, QGLWidget* gl, QObject* parent)
+FFontGL::FFontGL(const QString& fn, double fontSize, QOpenGLWidget* gl, QObject* parent)
 	: QObject(parent)
 	, gl(gl)
 	, font(fn, fontSize)

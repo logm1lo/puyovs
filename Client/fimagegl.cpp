@@ -1,15 +1,18 @@
 #include "fimagegl.h"
 #include "glmanager.h"
+#include "imageload.h"
 
-FImageGL::FImageGL(const QString& fn, QGLWidget* gl, QObject* parent)
+#include <QOpenGLWidget>
+
+FImageGL::FImageGL(const QString& fn, QOpenGLWidget* gl, QObject* parent)
 	: QObject(parent)
 	, w(0)
 	, h(0)
 	, id(0)
 	, fn(fn)
 {
-	GLTexture texture = glMan->loadTexture(gl, fn);
 	gl->makeCurrent();
+	GLTexture texture = glMan->loadTexture(fn);
 
 	if (texture.w > 0 && texture.h > 0 && texture.id != 0) {
 		w = texture.w;
@@ -40,7 +43,7 @@ void FImageGL::bind() const
 ppvs::FePixel FImageGL::pixel(int x, int y)
 {
 	if (tx.isNull())
-		tx = QImage(fn);
+		tx = loadPackImage(fn);
 	const QColor px { tx.pixelColor(x, y) };
 	return ppvs::FePixel(px.alpha(), px.red(), px.green(), px.blue());
 }
