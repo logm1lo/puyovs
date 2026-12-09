@@ -240,6 +240,10 @@ struct VorbisReader::Priv
 		length = total;
 	}
 
+	// Plain ov_pcm_seek only. libvorbis up to 1.3.7 and master (checked 2026-12-09) has two unfixed
+	// bugs on paths this reader does not use: a stack overflow in _ov_getlap, reached through the
+	// *_seek_lap functions and ov_crosslap (CVE-2026-137079), and a heap over-read in ov_time_tell
+	// after a failed seek (CVE-2026-137078). Do not call those until a fixed release is pinned.
 	bool seekTo(int sample)
 	{
 		if (ov_pcm_seek(&file, sample) != 0) {

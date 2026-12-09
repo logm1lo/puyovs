@@ -2,22 +2,32 @@
 #
 # The system libraries are used when pkg-config finds them, so distro security patches apply.
 # Otherwise (Windows, or PVS_BUNDLED_VORBIS=ON) they are built from the pinned submodules
-# ThirdParty/ogg/ogg (v1.3.6) and ThirdParty/vorbis/vorbis (v1.3.7). libvorbis 1.3.7's own
-# CMake only finds an installed libogg, so the sources are listed here, as for ENet. The encoder
-# (vorbisenc), tools and examples are not built.
+# ThirdParty/ogg/ogg (v1.3.6) and ThirdParty/vorbis/vorbis (master c2aa86b0, v1.3.7 plus 21
+# commits; the last release is from 2020 and master adds fixes for undefined shifts, one of them
+# in codebook setup for every file). libvorbis's own CMake only finds an installed libogg, so the
+# sources are listed here, as for ENet. The encoder (vorbisenc), tools and examples are not built.
 #
 # Either way the result is one target: PVS::vorbisfile.
+#
+# Fuzz builds (PVS_FUZZ) always use the submodules, so libvorbis is built with the same sanitizer
+# and coverage instrumentation as the fuzz targets.
 
 option(PVS_BUNDLED_VORBIS "Build libogg and libvorbis from the submodules even if the system has them" OFF)
 
-if(NOT PVS_BUNDLED_VORBIS)
+# pkg_check_modules caches its result, so the choice is kept in a normal variable: turning
+# PVS_BUNDLED_VORBIS or PVS_FUZZ on in an existing build tree then switches to the submodules.
+set(PVS_VORBIS_SYSTEM OFF)
+if(NOT PVS_BUNDLED_VORBIS AND NOT PVS_FUZZ)
   find_package(PkgConfig)
   if(PKG_CONFIG_FOUND)
     pkg_check_modules(PVS_VORBISFILE QUIET IMPORTED_TARGET GLOBAL vorbisfile vorbis ogg)
   endif()
+  if(PVS_VORBISFILE_FOUND AND TARGET PkgConfig::PVS_VORBISFILE)
+    set(PVS_VORBIS_SYSTEM ON)
+  endif()
 endif()
 
-if(PVS_VORBISFILE_FOUND)
+if(PVS_VORBIS_SYSTEM)
   add_library(PVS::vorbisfile ALIAS PkgConfig::PVS_VORBISFILE)
   message(STATUS "libvorbis/libogg: system (${PVS_VORBISFILE_vorbisfile_VERSION})")
 else()
@@ -70,5 +80,5 @@ else()
     target_link_libraries(pvs_vorbisfile PRIVATE m)
   endif()
   add_library(PVS::vorbisfile ALIAS pvs_vorbisfile)
-  message(STATUS "libvorbis/libogg: bundled submodules (vorbis 1.3.7, ogg 1.3.6)")
+  message(STATUS "libvorbis/libogg: bundled submodules (vorbis 1.3.7+21, ogg 1.3.6)")
 endif()
