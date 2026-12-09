@@ -147,6 +147,33 @@ static std::map<std::string, std::function<void()>> cases()
 		play(r, "symlink_out", "<animations><init><sprite name=\"a\"><image>link/x.png</image></sprite></init><go/></animations>");
 		CHECK(allInside(r));
 	};
+	c["ignore_case"] = [] {
+		// Packs made on Windows: "Field.PNG" for field.png, "voice" for Voice.
+		const fs::path base = gRoot / "case";
+		const std::string b = base.string() + "/";
+		fs::create_directories(base / "User" / "Characters" / "Amitie" / "voice");
+		writeBytes(base / "User" / "Characters" / "Amitie" / "Field.PNG", "x");
+		writeBytes(base / "User" / "Characters" / "Amitie" / "voice" / "Chain1.WAV", "x");
+		CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/Amitie/field.png") == b + "User/Characters/Amitie/Field.PNG");
+		CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/amitie/Voice/chain1.wav") == b + "User/Characters/Amitie/voice/Chain1.WAV");
+		// Nothing matches, or the path is not under the base: unchanged.
+		CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/Amitie/icon.png") == b + "./User/Characters/Amitie/icon.png");
+		CHECK(ppvs::findIgnoringCase(b, "/etc/passwd") == "/etc/passwd");
+		CHECK(ppvs::findIgnoringCase(b, b + "../case/User/characters/Amitie/Field.PNG") == b + "../case/User/characters/Amitie/Field.PNG");
+		// An exact name wins over a case variant.
+		writeBytes(base / "User" / "Characters" / "Amitie" / "field.png", "y");
+		CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/Amitie/field.png") == b + "./User/Characters/Amitie/field.png");
+		// A symlinked folder that leads out of the base is not followed.
+		const fs::path outside = gRoot / "case_outside";
+		fs::create_directories(outside);
+		writeBytes(outside / "Select.png", "x");
+		std::error_code ec;
+		fs::create_directory_symlink(outside, base / "User" / "Characters" / "Evil", ec);
+		if (!ec) {
+			const std::string request = b + "./User/Characters/evil/select.png";
+			CHECK(ppvs::findIgnoringCase(b, request) == request);
+		}
+	};
 	c["deep_nesting"] = [] {
 		Run r;
 		std::string xml = "<animations><init>";

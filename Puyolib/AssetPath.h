@@ -24,6 +24,13 @@ std::filesystem::path pathFromUtf8(const std::string& u8);
 // resolved, stays inside the folder. folderU8 must not be empty.
 bool resolveAssetPath(const std::string& folderU8, const std::string& nameU8, std::string& outU8);
 
+// Packs are often made on Windows, where "Field.PNG" and "field.png" are the same file. pathU8 is
+// a file or folder under baseU8 (as AssetTranslator builds them). If it does not exist, each
+// missing part after baseU8 is matched against the folder's entries without ASCII case. The
+// result must pass resolveAssetPath (safe names, symlinks staying inside baseU8). Returns pathU8
+// unchanged when it exists or nothing matches.
+std::string findIgnoringCase(const std::string& baseU8, const std::string& pathU8);
+
 // The character folder to use when the player has not picked one: the folder in folders (names
 // from User/Characters) whose name, without an optional leading "[tag]" such as "[PP20] ", is
 // one of the character's names, compared without ASCII case. An untagged match wins, then the

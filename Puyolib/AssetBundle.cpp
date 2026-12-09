@@ -132,45 +132,62 @@ bool FolderAssetBundle::init(ppvs::Frontend* fe)
 	return true; // invalid call
 }
 
+// Pack files keep whatever case their author used; see findIgnoringCase().
+std::string FolderAssetBundle::locate(const std::string& fn) const
+{
+	return findIgnoringCase(m_settings ? m_settings->baseAssetDir : std::string(), fn);
+}
+
 // Loads the texture, returns whether the load was successful (for files, whether the file exists and loads)
 FeImage* FolderAssetBundle::loadImage(ImageToken token, std::string custom = "")
 {
-	return m_frontend->loadImage(m_translator->token2fn(token, custom));
+	return m_frontend->loadImage(locate(m_translator->token2fn(token, custom)));
 }
 
 // Loads the sound, returns whether the load was successful (for files, whether the file exists and loads)
 FeSound* FolderAssetBundle::loadSound(SoundEffectToken token, std::string custom)
 {
-	return m_frontend->loadSound(m_translator->token2fn(token, custom));
+	return m_frontend->loadSound(locate(m_translator->token2fn(token, custom)));
 }
 
 FeImage* FolderAssetBundle::loadCharImage(ImageToken token, PuyoCharacter character)
 {
-	return m_frontend->loadImage(m_translator->token2fn(token, character));
+	return m_frontend->loadImage(locate(m_translator->token2fn(token, character)));
 }
 
 FeSound* FolderAssetBundle::loadCharSound(SoundEffectToken token, PuyoCharacter character)
 {
-	return m_frontend->loadSound(m_translator->token2fn(token, character));
+	return m_frontend->loadSound(locate(m_translator->token2fn(token, character)));
 }
 
 bool isPossiblyAnimation(std::string fname, std::string script_name)
 {
-	std::filesystem::path folder(fname);
-	std::filesystem::path file(fname + script_name);
-	return exists(folder) && is_directory(folder) && exists(file);
+	const std::filesystem::path folder = pathFromUtf8(fname);
+	const std::filesystem::path file = pathFromUtf8(fname + script_name);
+	std::error_code ec;
+	return std::filesystem::is_directory(folder, ec) && std::filesystem::exists(file, ec);
+}
+
+std::string FolderAssetBundle::locateAnimationFolder(const std::string& dir, const std::string& scriptName) const
+{
+	std::string found = locate(dir);
+	if (!found.empty() && found.back() != '/' && found.back() != '\\')
+		found += '/';
+	// The script name inside a found folder may differ in case too.
+	const std::string script = locate(found + scriptName);
+	if (script.size() <= found.size() || !isPossiblyAnimation(found, script.substr(found.size())))
+		return "";
+	return found;
 }
 
 std::string FolderAssetBundle::getCharAnimationsFolder(ppvs::PuyoCharacter character)
 {
-	std::string dir = m_translator->token2fn(AnimationToken::characterPack, character);
-	return isPossiblyAnimation(dir, "animation.xml") ? dir : "";
+	return locateAnimationFolder(m_translator->token2fn(AnimationToken::characterPack, character), "animation.xml");
 }
 
 std::string FolderAssetBundle::getAnimationFolder(AnimationToken token, std::string script_name)
 {
-	std::string dir = m_translator->token2fn(token);
-	return isPossiblyAnimation(dir, script_name) ? dir : "";
+	return locateAnimationFolder(m_translator->token2fn(token), script_name);
 }
 
 void FolderAssetBundle::reload(Frontend* fe)

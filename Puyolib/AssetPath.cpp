@@ -161,4 +161,79 @@ std::string defaultCharacterFolder(PuyoCharacter character, std::vector<std::str
 	return tagged;
 }
 
+namespace {
+
+constexpr int kMaxEntriesPerFolder = 4096;
+
+std::string utf8FromPath(const fs::path& p)
+{
+#if defined(__cpp_char8_t)
+	const std::u8string s = p.u8string();
+	return std::string(s.begin(), s.end());
+#else
+	return p.u8string();
+#endif
+}
+
+bool sameIgnoringCase(const std::string& a, const std::string& b)
+{
+	return a.size() == b.size() && equalsNoCase(a, b.c_str());
+}
+
+}
+
+std::string findIgnoringCase(const std::string& baseU8, const std::string& pathU8)
+{
+	std::error_code ec;
+	if (baseU8.empty() || pathU8.size() <= baseU8.size() || pathU8.compare(0, baseU8.size(), baseU8) != 0)
+		return pathU8;
+	if (fs::exists(pathFromUtf8(pathU8), ec))
+		return pathU8;
+
+	// The parts after the base, without empty and "." parts. ".." is never matched.
+	std::vector<std::string> parts;
+	std::string part;
+	for (const char c : pathU8.substr(baseU8.size()) + "/") {
+		if (c != '/' && c != '\\') {
+			part += c;
+			continue;
+		}
+		if (part == "..")
+			return pathU8;
+		if (!part.empty() && part != ".")
+			parts.push_back(part);
+		part.clear();
+	}
+	if (parts.empty())
+		return pathU8;
+
+	fs::path dir = pathFromUtf8(baseU8);
+	std::string found;
+	for (const std::string& name : parts) {
+		std::string actual;
+		if (fs::exists(dir / pathFromUtf8(name), ec)) {
+			actual = name;
+		} else {
+			int seen = 0;
+			fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec);
+			for (; !ec && it != fs::directory_iterator() && seen < kMaxEntriesPerFolder; it.increment(ec), ++seen) {
+				const std::string entry = utf8FromPath(it->path().filename());
+				if (sameIgnoringCase(entry, name)) {
+					actual = entry;
+					break;
+				}
+			}
+			if (actual.empty())
+				return pathU8;
+		}
+		dir /= pathFromUtf8(actual);
+		found += found.empty() ? actual : "/" + actual;
+	}
+
+	std::string out;
+	if (!resolveAssetPath(baseU8, found, out))
+		return pathU8;
+	return out;
+}
+
 }

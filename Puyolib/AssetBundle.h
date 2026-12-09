@@ -344,6 +344,9 @@ public:
 	void reload(Frontend* fe) override;
 
 private:
+	std::string locate(const std::string& fn) const;
+	std::string locateAnimationFolder(const std::string& dir, const std::string& scriptName) const;
+
 	TokenFnTranslator* m_translator {};
 	GameAssetSettings* m_settings {};
 };
