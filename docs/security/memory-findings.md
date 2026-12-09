@@ -12,7 +12,7 @@ Counts: 0 critical, 0 high, 6 medium, 8 low. Remote: 6. Local only: 8.
 ## Status on 2026-12-08
 
 Fixed: R1 (`dfa8443`), R2, R3, R4, L3 (`81b4421`), R6 and L5 (`b181778`), L1 (`368a928`), L8
-(`6003aeb`, the code is deleted). The stream leaks in L6 that come from reader ownership are fixed
+(`6003aeb`, the code is deleted), L9 (`7d2ebdd`). The stream leaks in L6 that come from reader ownership are fixed
 in `393c8bf`. The `loopMode` half of L7 is fixed in `341faf6`. L2 went away with the renderer
 rewrite on 2026-12-09: there is no shared widget any more, and `GlobalGLDeInit` resets `glMan`
 (`a696349`). Open: R5, L4, the rest of L6, the `SDL_OpenAudio` half of L7.
@@ -123,6 +123,13 @@ These need the user's own settings files, environment or UI actions.
 - CWE-416 / CWE-787. Severity: low. Confidence: 95% that the code is wrong, but it has no callers today (`FileStream` overrides it and nothing calls `readAll` on a `MemoryStream`).
 - What happens: `bufferptr` keeps pointing into the block that `realloc` freed, the next `read` writes 1024 bytes into freed memory, and `*len` is set to the size of the last chunk instead of the total. `FileStream::readAll` (`:299-307`) also skips the `ftell == -1` and `malloc` null checks.
 - Fix: delete both `readAll(int*)` overloads and the `Buffer readAll()` wrappers, or rewrite them on `std::vector<char>` with an offset instead of a pointer.
+
+### L9. `Stream::setFormat` can leave a freed resampler behind
+
+- Where: `Audiolib/stream.cpp:117` (as of `348f74f`), freed again in `stop()` (`:191`) and `~Priv` (`:42`).
+- CWE-415. Severity: low. Confidence: 95% that the code is wrong; no path in the game reaches it.
+- What happens: `setFormat` deletes the resampler and only creates a new one when the format needs conversion. A second call that needs none leaves the pointer dangling, and the next `stop()` or the destructor frees it again. The mixer always passes the fixed device format, so every call on a stream decides the same way. Found as a below-bar note by the seventh `/security-review`.
+- Fixed in `7d2ebdd`: the resampler is a `std::unique_ptr`. `test_audio_stream` fails on the parent commit (ASan heap-use-after-free; glibc abort in the hardened build).
 
 ## Needs manual check
 

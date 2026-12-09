@@ -210,6 +210,11 @@ pointer in memory-findings L2. The client runs on native Wayland, so the XWaylan
 not answer, the login hash falls back to `Settings.json` (`2df2040`), which is now written
 atomically, readable by the user only (`98d9f2f`).
 
+Seventh `/security-review` (fresh session, whole branch up to `348f74f`) found nothing above the
+bar. Its two low notes are fixed: a resampler that `Stream::setFormat` could free twice
+(memory-findings L9, `7d2ebdd`), and the garbage divisor from a peer's `p` message, which was
+already safe at its one use and is now clamped when parsed (`39fe3f1`).
+
 Still open, in order:
 
 1. Legacy server trusts the sender id in packets (network-findings H1). Server-side; the new
