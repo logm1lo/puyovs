@@ -1,6 +1,7 @@
 #include "settings.h"
 #include <QByteArray>
 #include <QDir>
+#include <QSaveFile>
 
 #include "common.h"
 #include "jsonsafe.h"
@@ -177,28 +178,28 @@ void Settings::setReal(const QString& section, const QString& key, qreal value)
 
 void Settings::save()
 {
-	QString settingsFile = getDataLocation() + "/Settings.json";
-	QFile file(settingsFile);
+	// Settings.json can hold the login hash (see CredentialStore), so only the user may read it.
+	// QSaveFile writes a temporary file and renames it over the old one, so a crash or a full disk
+	// never leaves a cut-off file behind.
+	QSaveFile file(getDataLocation() + "/Settings.json");
 
-	mError = false;
-	if (!file.open(QFile::WriteOnly)) {
-		mError = true;
+	mError = true;
+	if (!file.open(QIODevice::WriteOnly)) {
+		return;
+	}
+	// Before any data is written; also replaces the mode of an older, world-readable file.
+	if (!file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
 		return;
 	}
 
 	Json::StyledWriter writer;
-	QString strdata = QString::fromStdString(writer.write(mSettingsRoot));
-	QByteArray data = strdata.toUtf8();
-
-	if (file.write(data) != -1) {
-		mError = true;
+	const QByteArray data = QString::fromStdString(writer.write(mSettingsRoot)).toUtf8();
+	if (file.write(data) != data.size() || !file.commit()) {
 		return;
 	}
 
-	file.close();
-
+	mError = false;
 	mExists = true;
-
 	emit saved();
 }
 

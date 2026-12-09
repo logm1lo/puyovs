@@ -109,6 +109,41 @@ int main(int argc, char** argv)
 		CHECK(s.integer("account", "defaultcharacter", 7) == 7);
 	}
 
+	// Saving: Settings.json can hold the login hash. It must be written whole, readable by the user
+	// only, and report success. The old code flagged every successful save as an error and never
+	// emitted saved().
+	{
+		const QString path = gDataDir + "/Settings.json";
+		writeFile(path, R"({"settings": {}})");
+		CHECK(QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup | QFileDevice::ReadOther));
+		Settings s;
+		int savedCount = 0;
+		QObject::connect(&s, &Settings::saved, [&savedCount] { ++savedCount; });
+		s.setString("account", "password", "0123abcd");
+		s.save();
+		CHECK(!s.error());
+		CHECK(savedCount == 1);
+		CHECK(s.exists());
+#ifdef Q_OS_UNIX
+		const QFileDevice::Permissions others = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+			| QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+		CHECK((QFile::permissions(path) & others) == 0);
+		CHECK(QFile::permissions(path).testFlags(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+#endif
+		Settings again;
+		CHECK(!again.error());
+		CHECK(again.string("account", "password", "") == "0123abcd");
+		CHECK(QDir(gDataDir).entryList(QDir::Files | QDir::Hidden).filter("Settings").size() == 1); // no temp file left
+
+		// A save that cannot happen says so, and leaves no signal behind.
+		const QString saveDir = gDataDir;
+		gDataDir = saveDir + "/missing";
+		s.save();
+		CHECK(s.error());
+		CHECK(savedCount == 1);
+		gDataDir = saveDir;
+	}
+
 	// Helpers
 	{
 		Json::Value root;
