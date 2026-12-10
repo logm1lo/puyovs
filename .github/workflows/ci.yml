@@ -117,10 +117,9 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 90
     env:
-      # From Qt 6.11 on, Qt's Windows repository is split per architecture, which aqtinstall
-      # 3.3.0 (the latest release) can't read (miurahr/aqtinstall#959, PR #1000). Move to 6.12
-      # once a release supports it.
-      QT_VERSION: 6.10.3
+      # 6.10 and 6.11 no longer get open-source security fixes. aqtinstall runs from a pinned
+      # commit until a release reads 6.11+'s repository layout; see .github/ci/install-qt.ps1.
+      QT_VERSION: 6.12.1
       QT_ARCH: win64_msvc2022_64
     steps:
       - name: Checkout
@@ -131,17 +130,9 @@ jobs:
 
       - name: Install Qt
         shell: pwsh
-        run: |
-          python -m venv "$env:RUNNER_TEMP\aqt"
-          & "$env:RUNNER_TEMP\aqt\Scripts\python.exe" -m pip install --disable-pip-version-check `
-            --require-hashes --only-binary=:all: -r .github/ci/aqt-requirements.txt
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          & "$env:RUNNER_TEMP\aqt\Scripts\python.exe" -m aqt install-qt windows desktop $env:QT_VERSION $env:QT_ARCH `
-            --outputdir "$env:RUNNER_TEMP\Qt"
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          $qt = Get-ChildItem -Directory "$env:RUNNER_TEMP\Qt\$env:QT_VERSION" | Select-Object -First 1
-          "QT_ROOT=$($qt.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "$($qt.FullName)\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        run: >-
+          pwsh .github/ci/install-qt.ps1 -Version $env:QT_VERSION -Arch $env:QT_ARCH
+          -Work "$env:RUNNER_TEMP\aqt"
 
       - name: Set up MSVC
         shell: pwsh

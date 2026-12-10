@@ -8,6 +8,13 @@
 # - NASM, for the assembly code paths (AES-NI and the other constant-time implementations),
 #   comes from nasm.us and must match its pinned SHA-256. NASM does not sign its builds.
 #
+# The paths OpenSSL compiles in (OPENSSLDIR, where it reads openssl.cnf; ENGINESDIR and
+# MODULESDIR, where it loads DLLs from) are OpenSSL's own Windows defaults under
+# C:\Program Files, which only administrators can write. These DLLs ship in the Windows
+# release: a path any user could create (such as this job's temp folder on another drive) would
+# let one user plant an openssl.cnf that loads code into another user's game. The build is
+# installed into -Prefix with DESTDIR, and the script fails if a compiled-in path is anywhere else.
+#
 # Run inside the MSVC x64 environment (vcvars64). Writes OPENSSL_ROOT to GITHUB_ENV and the
 # DLL folder to GITHUB_PATH.
 
@@ -87,11 +94,27 @@ Write-Host "ok  signature by OpenSSL release key $OpenSslKey"
 Invoke-Native 'tar' @('-xzf', $tarball)
 Set-Location (Join-Path $Work "openssl-$OpenSslVersion")
 $perl = 'C:\Strawberry\perl\bin\perl.exe'
+$installTop = 'C:\Program Files\OpenSSL'
+$sslDir = 'C:\Program Files\Common Files\SSL'
 Invoke-Native $perl @('Configure', 'VC-WIN64A', 'shared', 'no-legacy', 'no-tests', 'no-docs',
-    "--prefix=$Prefix", "--openssldir=$Prefix\ssl")
+    "--prefix=$installTop", "--openssldir=$sslDir")
 Invoke-Native 'nmake' @('/nologo')
-Invoke-Native 'nmake' @('/nologo', 'install_sw')
+# DESTDIR drops the drive letter: the files land in $Prefix\Program Files\OpenSSL.
+Invoke-Native 'nmake' @('/nologo', 'install_sw', "DESTDIR=$Prefix")
+$root = Join-Path $Prefix 'Program Files\OpenSSL'
+$openssl = Join-Path $root 'bin\openssl.exe'
+if (-not (Test-Path $openssl)) { throw "OpenSSL was not installed where expected: $root" }
 
-"OPENSSL_ROOT=$Prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-"$Prefix\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-Invoke-Native "$Prefix\bin\openssl.exe" @('version', '-a')
+# OPENSSLDIR: "...", ENGINESDIR: "...", MODULESDIR: "..."
+$dirs = & $openssl version -d -e -m
+if ($LASTEXITCODE -ne 0) { throw 'openssl version failed' }
+foreach ($line in $dirs) {
+    if ($line -notmatch '^\w+: "C:\\Program Files\\') {
+        throw "OpenSSL compiled-in path outside C:\Program Files: $line"
+    }
+    Write-Host "ok  $line"
+}
+
+"OPENSSL_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+"$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+Invoke-Native $openssl @('version', '-a')
