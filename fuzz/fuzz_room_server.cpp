@@ -44,12 +44,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 	pvs::room::RoomConfig config;
 	config.maxPeers = 6;
 	config.maxChannels = 8;
+	config.evictionSeed = 1; // reproducible runs
 	pvs::room::RoomServer server(config, sink);
 	std::int64_t now = 1000;
 
 	const char* const names[] = { "alice", "bob_1", "carol", "dave-" };
 	for (pvs::room::ConnId c = 1; c <= 4; ++c) {
-		server.opened(c, "10.0.0." + std::to_string(c), now);
+		server.opened(c, "10.0.0." + std::to_string(c), now, "10.0.0");
 		const auto login = serverMessage(2, std::string(names[c - 1]) + "|x");
 		server.received(c, login.data(), login.size(), now);
 		const auto name = namePacket(names[c - 1]);

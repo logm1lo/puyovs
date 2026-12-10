@@ -111,7 +111,7 @@ struct Room {
 	{
 	}
 
-	void open(ConnId c, const std::string& address = "10.0.0.1", const std::string& group = {}) { server.opened(c, address, now, group); }
+	void open(ConnId c, const std::string& address = "10.0.0.1", const std::string& group = {}) { server.opened(c, address, now, group.empty() ? address : group); }
 	void send(ConnId c, const Packet& p) { server.received(c, p.b.data(), p.b.size(), now); }
 	void serverMessage(ConnId c, unsigned char sub, const std::string& text, unsigned int id = 0)
 	{
@@ -553,6 +553,81 @@ void limits()
 
 }
 
+// Found by the fourth review, below its bar: the order of the per-address checks, the
+// eviction tie-break, and the id wrap had no tests.
+void eviction_and_ids()
+{
+	{
+		// An address at its connection limit is refused before its waiting connection is
+		// replaced: 7 players and 1 waiting from one address, then a ninth attempt.
+		Room r;
+		for (ConnId c = 1; c <= 7; ++c)
+			r.player(c, "user" + std::to_string(c), "10.9.9.9");
+		r.open(8, "10.9.9.9");
+		r.out.clear();
+		r.open(9, "10.9.9.9");
+		CHECK(r.out.closedConns.count(9) == 1);
+		CHECK(r.out.closedConns.count(8) == 0);
+		CHECK(r.server.peerCount() == 8);
+	}
+	{
+		// The victim is picked at random among the groups with the most waiting, not always
+		// the oldest of the first group by name: two groups of two waiting, the cap full.
+		std::set<ConnId> victims;
+		for (std::uint32_t seed = 1; seed <= 32; ++seed) {
+			RoomConfig config;
+			config.maxPendingLogins = 4;
+			config.evictionSeed = seed;
+			Room r(config);
+			r.open(1, "10.0.1.1", "10.0.1");
+			r.open(2, "10.0.1.2", "10.0.1");
+			r.open(3, "10.0.2.1", "10.0.2");
+			r.open(4, "10.0.2.2", "10.0.2");
+			r.now += 1;
+			r.open(5, "10.0.3.1", "10.0.3");
+			CHECK(r.out.closedConns.size() == 1 && r.out.closedConns.count(5) == 0);
+			if (r.out.closedConns.size() == 1)
+				victims.insert(*r.out.closedConns.begin());
+		}
+		CHECK(victims.size() >= 3);
+
+		// A lone connection in its own group is never the one picked while a bigger group
+		// waits.
+		for (std::uint32_t seed = 1; seed <= 32; ++seed) {
+			RoomConfig config;
+			config.maxPendingLogins = 4;
+			config.evictionSeed = seed;
+			Room r(config);
+			r.open(1, "10.5.0.1", "10.5.0"); // the player
+			r.open(2, "10.0.1.1", "10.0.1");
+			r.open(3, "10.0.1.2", "10.0.1");
+			r.open(4, "10.0.1.3", "10.0.1");
+			r.open(5, "10.0.1.4", "10.0.1");
+			CHECK(r.out.closedConns.count(1) == 0);
+		}
+	}
+	{
+		// Ids wrap past 0xFFFFFFFF and never hand out 0.
+		RoomConfig config;
+		config.firstId = 0xFFFFFFFEu;
+		Room r(config);
+		r.open(1, "10.0.0.1");
+		r.open(2, "10.0.0.2");
+		r.open(3, "10.0.0.3");
+		CHECK(Parsed(r.out.to(1).at(0)).u32() == 0xFFFFFFFEu);
+		CHECK(Parsed(r.out.to(2).at(0)).u32() == 0xFFFFFFFFu);
+		CHECK(Parsed(r.out.to(3).at(0)).u32() == 1);
+	}
+	{
+		// A host that forgets the address or the group gets the connection closed.
+		Room r;
+		r.server.opened(1, "10.0.0.1", r.now, "");
+		r.server.opened(2, "", r.now, "10.0.0");
+		CHECK(r.out.closedConns.count(1) == 1 && r.out.closedConns.count(2) == 1);
+		CHECK(r.server.peerCount() == 0);
+	}
+}
+
 int main()
 {
 	ids_and_login();
@@ -560,5 +635,6 @@ int main()
 	names();
 	channels_and_relay();
 	limits();
+	eviction_and_ids();
 	TEST_MAIN_END();
 }

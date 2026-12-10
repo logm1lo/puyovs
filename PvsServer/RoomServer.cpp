@@ -118,6 +118,8 @@ bool RoomServer::isValidName(const std::string& name)
 RoomServer::RoomServer(RoomConfig config, Output& out)
 	: m_config(std::move(config))
 	, m_out(out)
+	, m_nextId(m_config.firstId)
+	, m_rng(m_config.evictionSeed != 0 ? m_config.evictionSeed : std::random_device {}())
 {
 	for (char& c : m_config.passwordMd5Hex)
 		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -242,13 +244,16 @@ std::uint32_t RoomServer::allocateId()
 	}
 }
 
-void RoomServer::opened(ConnId conn, const std::string& address, std::int64_t nowMs, const std::string& groupIn)
+void RoomServer::opened(ConnId conn, const std::string& address, std::int64_t nowMs, const std::string& group)
 {
-	if (conn == 0 || m_peers.count(conn)) {
+	if (conn == 0 || m_peers.count(conn) || address.empty() || group.empty()) {
 		m_out.close(conn);
 		return;
 	}
-	const std::string& group = groupIn.empty() ? address : groupIn;
+	if (m_config.maxPendingPerAddress == 0 || m_config.maxPendingLogins == 0) {
+		m_out.close(conn);
+		return;
+	}
 
 	std::size_t fromAddress = 0;
 	ConnId oldestSameAddress = 0;
@@ -268,40 +273,34 @@ void RoomServer::opened(ConnId conn, const std::string& address, std::int64_t no
 				oldestSameAddress = other;
 		}
 	}
-	if (m_config.maxPendingPerAddress == 0 || m_config.maxPendingLogins == 0) {
+	// An address that already has its share is refused outright, before anything of its is
+	// replaced.
+	if (fromAddress >= m_config.maxConnectionsPerAddress) {
 		m_out.close(conn);
 		return;
 	}
 	if (pendingSameAddress >= m_config.maxPendingPerAddress) {
 		// The newest attempt from an address replaces its oldest waiting one.
+		--pendingPerGroup[m_peers.at(oldestSameAddress).group];
 		drop(oldestSameAddress);
 		--pending;
-		--fromAddress;
-	}
-	if (fromAddress >= m_config.maxConnectionsPerAddress) {
-		m_out.close(conn);
-		return;
 	}
 	if (pending >= m_config.maxPendingLogins) {
-		// Make room: the longest-waiting connection of the group with the most waiting.
-		std::string busiest;
+		// Make room: a random waiting connection from the group(s) with the most waiting.
 		std::size_t most = 0;
-		for (const auto& [g, n] : pendingPerGroup) {
-			if (n > most) {
-				most = n;
-				busiest = g;
-			}
-		}
-		ConnId victim = 0;
+		for (const auto& entry : pendingPerGroup)
+			most = std::max(most, entry.second);
+		std::vector<ConnId> candidates;
 		for (const auto& [other, q] : m_peers) {
-			if (!q.loggedIn && q.group == busiest && (victim == 0 || q.openedMs < m_peers.at(victim).openedMs))
-				victim = other;
+			if (!q.loggedIn && most != 0 && pendingPerGroup[q.group] == most)
+				candidates.push_back(other);
 		}
-		if (victim == 0) {
+		if (candidates.empty()) {
 			m_out.close(conn);
 			return;
 		}
-		drop(victim);
+		std::uniform_int_distribution<std::size_t> pick(0, candidates.size() - 1);
+		drop(candidates[pick(m_rng)]);
 	}
 	Peer p;
 	p.id = allocateId();

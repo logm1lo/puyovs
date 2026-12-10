@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -25,9 +26,10 @@ struct RoomConfig {
 	// Connections that have not logged in yet are counted on their own, so they can never take
 	// a player's place, and must log in within loginTimeoutMs. Each address may have
 	// maxPendingPerAddress waiting; a new one from that address replaces its oldest. When
-	// maxPendingLogins are waiting, the oldest one of the network group holding the most goes,
-	// so one network (an IPv6 /48 can hold 65536 /64s) competes as one group and cannot evict
-	// players who are still logging in from other networks.
+	// maxPendingLogins are waiting, one of the network group holding the most goes, picked at
+	// random: one network (an IPv6 /48 can hold 65536 /64s) competes as one group and cannot
+	// evict players still logging in from other networks, and a guest with many addresses in
+	// a group cannot count on pushing out the others in it.
 	std::size_t maxPendingLogins = 64;
 	std::size_t maxPendingPerAddress = 1;
 	std::size_t maxConnectionsPerAddress = 8;
@@ -42,6 +44,8 @@ struct RoomConfig {
 	double burstPackets = 300; // token bucket per connection
 	double packetsPerSecond = 120;
 	std::int64_t idleTimeoutMs = 5 * 60 * 1000;
+	std::uint32_t evictionSeed = 0; // 0: seeded from std::random_device; tests fix it
+	std::uint32_t firstId = 1; // first peer id handed out (tests use it to reach the wrap)
 };
 
 class RoomServer {
@@ -69,8 +73,9 @@ public:
 
 	// address identifies where the connection comes from for the per-address limits: the bare
 	// IP for IPv4, and the /64 prefix for IPv6 (one host usually has a whole /64). group is the
-	// wider network for fair eviction: the /24 for IPv4, the /48 for IPv6; empty means address.
-	void opened(ConnId conn, const std::string& address, std::int64_t nowMs, const std::string& group = {});
+	// wider network for fair eviction: the /24 for IPv4, the /48 for IPv6. Both are required;
+	// a connection without them is closed.
+	void opened(ConnId conn, const std::string& address, std::int64_t nowMs, const std::string& group);
 	void received(ConnId conn, const unsigned char* data, std::size_t size, std::int64_t nowMs);
 	void closed(ConnId conn);
 	// Closes connections that have been silent longer than the idle timeout.
@@ -137,6 +142,7 @@ private:
 	std::map<std::string, Channel> m_channels;
 	std::map<std::string, AddressFailures> m_addressFailures;
 	std::uint32_t m_nextId = 1;
+	std::mt19937 m_rng;
 
 	std::uint32_t allocateId();
 };
