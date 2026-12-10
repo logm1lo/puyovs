@@ -110,9 +110,9 @@ int main(int argc, char** argv)
 	{
 		QFile big(path("big.png"));
 		CHECK(big.open(QIODevice::WriteOnly));
-		QFile small(path("small.png"));
-		CHECK(small.open(QIODevice::ReadOnly));
-		const QByteArray png = small.readAll();
+		QFile smallFile(path("small.png"));
+		CHECK(smallFile.open(QIODevice::ReadOnly));
+		const QByteArray png = smallFile.readAll();
 		CHECK(big.write(png) == png.size());
 		CHECK(big.resize(kMaxPackImageFileSize + 1)); // trailing zeros after IEND
 		big.close();

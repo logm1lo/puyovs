@@ -92,12 +92,11 @@ Playlist::Playlist(QString fn)
 	QString wd = QFileInfo(fn).dir().absolutePath() + "/";
 
 	foreach (QByteArray entry, entries) {
-		QString fn = QString::fromUtf8(entry.data());
-		fn = fn.trimmed();
-		if (fn.size() < 3)
+		const QString entryName = QString::fromUtf8(entry.data()).trimmed();
+		if (entryName.size() < 3)
 			continue;
 
-		PlaylistEntry ple(wd, fn);
+		PlaylistEntry ple(wd, entryName);
 
 		if (!ple.isValid() || mChildren.contains(ple))
 			continue;
@@ -252,7 +251,9 @@ PlaylistEntry::PlaylistEntry(QString dir, QString entry)
 	if (!parts.empty())
 		params = parts.takeFirst().split(',');
 
-	urlHash = qHash(toString());
+	// cache.db stores these hashes as 32-bit values (CacheDB above), so keep 32 bits of Qt 6's
+	// size_t qHash; a wider type would change the file format.
+	urlHash = static_cast<unsigned>(qHash(toString()));
 }
 
 bool PlaylistEntry::isValid() const

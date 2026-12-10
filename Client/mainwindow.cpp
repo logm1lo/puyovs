@@ -329,9 +329,9 @@ void MainWindow::addMatchRoom(NetChannel channel)
 
 	// Reselected
 	if (!rememberSelectedFriendly.isNull()) {
-		QList<QTreeWidgetItem*> items = ui->FriendlyMatchesTreeWidget->findItems(rememberSelectedFriendly.name, Qt::MatchCaseSensitive, 0);
-		if (!items.empty()) {
-			QTreeWidgetItem* olditem = items.at(0);
+		QList<QTreeWidgetItem*> matches = ui->FriendlyMatchesTreeWidget->findItems(rememberSelectedFriendly.name, Qt::MatchCaseSensitive, 0);
+		if (!matches.empty()) {
+			QTreeWidgetItem* olditem = matches.at(0);
 			// Select that one
 			ui->FriendlyMatchesTreeWidget->setCurrentItem(olditem);
 		}

@@ -121,7 +121,7 @@ uchar NetClient::getStatus(QString channel, QString peer) const
 
 	if (peerObject)
 		return mClient->channelManager.getStatus(std::string(chu8.data()), peerObject);
-	return ~0;
+	return 0xFF;
 }
 
 void NetClient::partChannel(QString channel) const
