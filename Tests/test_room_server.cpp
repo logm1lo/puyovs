@@ -168,7 +168,7 @@ void ids_and_login()
 {
 	Room r(withPassword());
 	r.open(1);
-	r.open(2);
+	r.open(2, "10.0.0.2");
 	Parsed a(r.out.to(1).at(0));
 	Parsed b(r.out.to(2).at(0));
 	CHECK(a.type == PT_CONNECT && a.u32() == 1);
@@ -374,36 +374,56 @@ void limits()
 		CHECK(r.out.closedConns.count(3) == 1 && r.server.peerCount() == 2);
 	}
 	{
-		// Connections that never log in cannot fill the room (found by review: 16 silent
-		// connections used to take every slot). They have their own small cap, a per-address
-		// cap and a login deadline, and junk before login does not keep them alive.
+		// Connections that never log in cannot keep players out (found by review, twice: 16
+		// silent connections took every slot, then 4 cycling ones held the shared pending
+		// cap). Pending connections never count as players, each address may have one at a
+		// time, the oldest is closed when the pending cap is full, they must log in within 10
+		// seconds, and junk before login does not keep them alive.
 		RoomConfig config;
 		config.maxPeers = 4;
+		config.maxPendingLogins = 4;
 		Room r(config);
 		for (ConnId c = 1; c <= 4; ++c)
 			r.open(c, "10.0.0." + std::to_string(c));
-		r.open(5, "10.0.0.5");
-		CHECK(r.out.closedConns.count(5) == 1); // pending cap
-		r.now += 14 * 1000;
-		r.send(1, Packet(PT_CHANNELLIST)); // junk before login
-		r.now += 2 * 1000;
-		r.server.tick(r.now);
-		for (ConnId c = 1; c <= 4; ++c)
-			CHECK(r.out.closedConns.count(c) == 1);
-		CHECK(r.server.peerCount() == 0);
-		r.player(6, "alice", "10.0.0.6");
-		CHECK(r.lastServerText(6, 2) == "ok:0");
-		// A logged-in player is not subject to the login deadline.
-		r.now += 60 * 1000;
-		r.server.tick(r.now);
-		CHECK(r.out.closedConns.count(6) == 0);
+		r.open(5, "10.0.0.1"); // a second pending connection from one address
+		CHECK(r.out.closedConns.count(5) == 1);
 
-		// One address: at most four connections at once.
+		// The attacker keeps 4 pending connections cycling; a player still gets in, because
+		// the oldest pending one makes room.
+		ConnId next = 10;
+		for (int round = 0; round < 3; ++round) {
+			r.now += 1000;
+			const ConnId player = next++;
+			r.player(player, "user" + std::to_string(round), "10.1.0." + std::to_string(round));
+			CHECK(r.lastServerText(player, 2) == "ok:0");
+			for (ConnId c = 1; c <= 4; ++c) {
+				r.server.closed(c);
+				r.open(c, "10.0.0." + std::to_string(c));
+			}
+		}
+		CHECK(r.out.closedConns.count(1) == 1); // evicted at least once
+
+		// The login deadline; packets before login do not extend it.
+		Room d(config);
+		d.open(1, "10.0.0.1");
+		d.now += 9 * 1000;
+		d.send(1, Packet(PT_CHANNELLIST));
+		d.now += 2 * 1000;
+		d.server.tick(d.now);
+		CHECK(d.out.closedConns.count(1) == 1 && d.server.peerCount() == 0);
+		d.player(6, "alice", "10.0.0.6");
+		CHECK(d.lastServerText(6, 2) == "ok:0");
+		// A logged-in player is not subject to the login deadline.
+		d.now += 60 * 1000;
+		d.server.tick(d.now);
+		CHECK(d.out.closedConns.count(6) == 0);
+
+		// One address: at most eight connections at once.
 		Room s;
-		for (ConnId c = 1; c <= 4; ++c)
+		for (ConnId c = 1; c <= 8; ++c)
 			s.player(c, "user" + std::to_string(c), "10.9.9.9");
-		s.open(5, "10.9.9.9");
-		CHECK(s.out.closedConns.count(5) == 1 && s.server.peerCount() == 4);
+		s.open(9, "10.9.9.9");
+		CHECK(s.out.closedConns.count(9) == 1 && s.server.peerCount() == 8);
 	}
 	{
 		// The channel list always fits in one frame, however many big rooms exist.

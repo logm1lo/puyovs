@@ -23,10 +23,13 @@ struct RoomConfig {
 	std::string passwordMd5Hex;
 	std::size_t maxPeers = 16; // logged-in players
 	// Connections that have not logged in yet are counted on their own, so they can never take
-	// a player's place, and must log in within loginTimeoutMs.
-	std::size_t maxPendingLogins = 4;
-	std::size_t maxConnectionsPerAddress = 4;
-	std::int64_t loginTimeoutMs = 15 * 1000;
+	// a player's place. Each address may have one at a time; it must log in within
+	// loginTimeoutMs. When maxPendingLogins are waiting, the oldest is closed to make room, so
+	// cycling connections from a few addresses cannot keep others from reaching the login.
+	std::size_t maxPendingLogins = 64;
+	std::size_t maxPendingPerAddress = 1;
+	std::size_t maxConnectionsPerAddress = 8;
+	std::int64_t loginTimeoutMs = 10 * 1000;
 	std::size_t maxChannels = 64;
 	std::size_t maxChannelsPerPeer = 16;
 	std::size_t maxChannelNameBytes = 128;
@@ -62,6 +65,8 @@ public:
 
 	RoomServer(RoomConfig config, Output& out);
 
+	// address identifies where the connection comes from for the per-address limits: the bare
+	// IP for IPv4, and the /64 prefix for IPv6 (one host usually has a whole /64).
 	void opened(ConnId conn, const std::string& address, std::int64_t nowMs);
 	void received(ConnId conn, const unsigned char* data, std::size_t size, std::int64_t nowMs);
 	void closed(ConnId conn);

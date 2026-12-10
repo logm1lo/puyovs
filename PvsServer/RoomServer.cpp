@@ -234,16 +234,38 @@ bool RoomServer::validChannelName(const std::string& name) const
 
 void RoomServer::opened(ConnId conn, const std::string& address, std::int64_t nowMs)
 {
-	std::size_t pending = 0;
-	std::size_t fromAddress = 0;
-	for (const auto& [other, q] : m_peers) {
-		pending += q.loggedIn ? 0 : 1;
-		fromAddress += q.address == address ? 1 : 0;
-	}
-	if (conn == 0 || m_peers.count(conn) || pending >= m_config.maxPendingLogins || fromAddress >= m_config.maxConnectionsPerAddress
-		|| m_nextId == 0) {
+	if (conn == 0 || m_peers.count(conn) || m_nextId == 0) {
 		m_out.close(conn);
 		return;
+	}
+	std::size_t pending = 0;
+	std::size_t fromAddress = 0;
+	std::size_t pendingFromAddress = 0;
+	ConnId oldestPending = 0;
+	std::int64_t oldestMs = 0;
+	for (const auto& [other, q] : m_peers) {
+		const bool same = q.address == address;
+		fromAddress += same ? 1 : 0;
+		if (q.loggedIn)
+			continue;
+		++pending;
+		pendingFromAddress += same ? 1 : 0;
+		if (oldestPending == 0 || q.openedMs < oldestMs) {
+			oldestPending = other;
+			oldestMs = q.openedMs;
+		}
+	}
+	if (fromAddress >= m_config.maxConnectionsPerAddress || pendingFromAddress >= m_config.maxPendingPerAddress) {
+		m_out.close(conn);
+		return;
+	}
+	if (pending >= m_config.maxPendingLogins) {
+		if (oldestPending == 0) {
+			m_out.close(conn);
+			return;
+		}
+		// Make room: the connection that has waited longest without logging in goes.
+		drop(oldestPending);
 	}
 	Peer p;
 	p.id = m_nextId++;
