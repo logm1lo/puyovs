@@ -1,7 +1,8 @@
 # The private room server: the room protocol (RoomServer), the host's TLS identity
 # (HostIdentity), where it may listen (NetPolicy), the TLS host around them (TlsRoomHost), and
 # the invites guests join with (Invite) and the client side of the connection
-# (TlsClientTransport).
+# (TlsClientTransport). RoomSetup and RoomHostThread are what puyovs-server and the game's
+# Host room button share.
 add_library(PvsServer STATIC
     FrameCodec.cpp
     FrameCodec.h
@@ -11,8 +12,12 @@ add_library(PvsServer STATIC
     Invite.h
     NetPolicy.cpp
     NetPolicy.h
+    RoomHostThread.cpp
+    RoomHostThread.h
     RoomServer.cpp
     RoomServer.h
+    RoomSetup.cpp
+    RoomSetup.h
     TlsBackend.cpp
     TlsBackend.h
     TlsClientTransport.cpp

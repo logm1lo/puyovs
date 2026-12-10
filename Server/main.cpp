@@ -8,11 +8,11 @@
 #include "../PvsServer/HostIdentity.h"
 #include "../PvsServer/Invite.h"
 #include "../PvsServer/NetPolicy.h"
+#include "../PvsServer/RoomSetup.h"
 #include "../PvsServer/TlsBackend.h"
 #include "../PvsServer/TlsRoomHost.h"
 
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QStandardPaths>
 
 #include <cstdio>
@@ -77,8 +77,7 @@ int main(int argc, char** argv)
 			err(error);
 			return 1;
 		}
-		// What the game sends at login: the lower-case hex MD5 of the password as typed.
-		config.room.passwordMd5Hex = QCryptographicHash::hash(*password, QCryptographicHash::Md5).toHex().toStdString();
+		config.room.passwordMd5Hex = pvs::room::roomPasswordHash(*password);
 	}
 
 	// The bind policy is checked again by TlsRoomHost; checking it here first means a refused
@@ -110,12 +109,8 @@ int main(int argc, char** argv)
 	config.identity = *identity.identity;
 
 	if (options->listen.isEmpty()) {
-		// Every allowed local address, except IPv6 link-local ones: an invite carries no zone id,
-		// so no guest could use them, and they would only be open for nothing.
-		for (const QHostAddress& address : pvs::room::defaultBindAddresses()) {
-			if (!(address.isLinkLocal() && address.protocol() == QAbstractSocket::IPv6Protocol))
-				config.addresses.push_back(address);
-		}
+		// Every allowed local address, except IPv6 link-local ones, which no invite can name.
+		config.addresses = pvs::room::defaultRoomAddresses();
 	} else {
 		config.addresses = options->listen;
 	}
@@ -141,21 +136,13 @@ int main(int argc, char** argv)
 		out(QStringLiteral("Invite: %1").arg(invite(options->inviteHost, host.port(), config.identity.fingerprint)));
 	} else {
 		for (const QHostAddress& address : std::as_const(config.addresses)) {
-			if (address == QHostAddress(QHostAddress::Any) || address == QHostAddress(QHostAddress::AnyIPv6) || address == QHostAddress(QHostAddress::AnyIPv4)) {
+			if (address == QHostAddress(QHostAddress::Any) || address == QHostAddress(QHostAddress::AnyIPv6) || address == QHostAddress(QHostAddress::AnyIPv4))
 				err(QStringLiteral("listening on every address; print an invite with --invite-host"));
-				continue;
-			}
-			if (address.isLinkLocal() && address.protocol() == QAbstractSocket::IPv6Protocol) {
-				// An invite carries no zone id, so a guest could not reach this address with it.
+			else if (address.isLinkLocal() && address.protocol() == QAbstractSocket::IPv6Protocol)
 				err(QStringLiteral("listening on %1, which has no invite (link-local)").arg(address.toString()));
-				continue;
-			}
-			const QString text = invite(address.toString(), host.port(), config.identity.fingerprint);
-			if (address.isLoopback())
-				out(QStringLiteral("Invite (this machine only): %1").arg(text));
-			else
-				out(QStringLiteral("Invite: %1").arg(text));
 		}
+		for (const pvs::room::RoomInvite& i : pvs::room::roomInvites(config.addresses, host.port(), config.identity.fingerprint))
+			out((i.thisMachineOnly ? QStringLiteral("Invite (this machine only): %1") : QStringLiteral("Invite: %1")).arg(i.text));
 	}
 	err(QStringLiteral("listening on port %1; stop with Ctrl+C").arg(host.port()));
 	return app.exec();
