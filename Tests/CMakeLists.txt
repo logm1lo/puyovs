@@ -95,6 +95,12 @@ target_compile_definitions(test_tls_backend PRIVATE OPENSSL_API_COMPAT=30000 OPE
 target_compile_features(test_tls_backend PRIVATE cxx_std_17)
 add_test(NAME tls_backend COMMAND test_tls_backend)
 
+add_executable(test_host_identity test_host_identity.cpp)
+target_link_libraries(test_host_identity PvsServer Qt6::Network OpenSSL::Crypto)
+target_compile_definitions(test_host_identity PRIVATE OPENSSL_API_COMPAT=30000 OPENSSL_NO_DEPRECATED)
+target_compile_features(test_host_identity PRIVATE cxx_std_17)
+add_test(NAME host_identity COMMAND test_host_identity)
+
 add_executable(test_audio_stream test_audio_stream.cpp)
 target_link_libraries(test_audio_stream Audiolib::Audiolib)
 target_compile_features(test_audio_stream PRIVATE cxx_std_17)
