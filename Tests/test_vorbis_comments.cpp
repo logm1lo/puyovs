@@ -11,6 +11,7 @@
 #include <alib/buffer.h>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -146,13 +147,9 @@ int main(int argc, char** argv)
 	{
 		const std::string path = dir + "/too_big.ogg";
 		CHECK(writeFile(path, original));
-		std::FILE* f = std::fopen(path.c_str(), "r+b");
-		CHECK(f != nullptr);
-		if (f) {
-			std::fseek(f, 64L * 1024 * 1024, SEEK_SET); // sparse on most file systems
-			std::fputc(0, f);
-			std::fclose(f);
-		}
+		std::error_code ec;
+		std::filesystem::resize_file(path, 64ULL * 1024 * 1024 + 1, ec); // sparse on most file systems
+		CHECK(!ec);
 		CHECK(!opensAndPlays(path));
 		std::remove(path.c_str());
 	}

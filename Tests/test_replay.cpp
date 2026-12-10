@@ -9,6 +9,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <vector>
 #include <zlib.h>
@@ -110,12 +111,9 @@ int main(int argc, char** argv)
 {
 	if (argc == 3 && std::string(argv[1]) == "--write-seed") {
 		const Sample s = makeReplay();
-		std::FILE* f = std::fopen(argv[2], "wb");
-		if (!f)
-			return 1;
-		std::fwrite(s.bytes.data(), 1, s.bytes.size(), f);
-		std::fclose(f);
-		return 0;
+		std::ofstream f(argv[2], std::ios::binary);
+		f.write(reinterpret_cast<const char*>(s.bytes.data()), static_cast<std::streamsize>(s.bytes.size()));
+		return f ? 0 : 1;
 	}
 
 	{
