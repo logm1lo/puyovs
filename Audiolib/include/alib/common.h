@@ -73,7 +73,7 @@ public:
 	void detach()
 	{
 		T* t = data.get();
-		if (t == nullptr || data.unique()) {
+		if (t == nullptr || data.use_count() == 1) {
 			return;
 		}
 		data = std::make_shared<T>(*t);
