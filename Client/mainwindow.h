@@ -34,6 +34,7 @@ class CreateChatroomDialog;
 class PasswordDialog;
 class SearchDialog;
 class HostRoomDialog;
+class QLabel;
 class QPushButton;
 
 namespace pvs::room {
@@ -149,6 +150,7 @@ private:
 	void showHostRoom();
 	void joinOwnRoom(const QString& invite, const QString& password);
 	void updateHostRoomButton() const;
+	void updateLegacyLoginNote() const;
 	void spectateRankedMatch(bool tsu) const;
 
 	int userLevel = 0;
@@ -174,6 +176,7 @@ private:
 	QPushButton* hostRoomButton = nullptr;
 	// Set while "Join my room" logs in: the room password is not remembered.
 	bool joiningOwnRoom = false;
+	QLabel* legacyLoginNote = nullptr; // under the server box, for servers that are not invites
 	// This object gets imprinted into all Puyolib::Game instances
 	ppvs::AssetManager* assetManagerTemplate = nullptr;
 	ppvs::GameSettings* mGameSettings = nullptr;

@@ -2,6 +2,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileDialog>
+#include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
@@ -144,6 +145,15 @@ MainWindow::MainWindow(QWidget* parent)
 	ui->ConnectButtonHorizontalLayout->insertWidget(1, hostRoomButton);
 	connect(hostRoomButton, &QPushButton::clicked, this, &MainWindow::showHostRoom);
 	updateHostRoomButton();
+
+	// Legacy servers get the login in the clear; say so under the server box.
+	legacyLoginNote = new QLabel(ui->ConnectGroupBox);
+	legacyLoginNote->setTextFormat(Qt::PlainText);
+	legacyLoginNote->setWordWrap(true);
+	legacyLoginNote->setText(tr("Unencrypted login. Use a password you use nowhere else.", "Messages:LegacyLogin"));
+	ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->indexOf(ui->ServerComboBox) + 1, legacyLoginNote);
+	connect(ui->ServerComboBox, &QComboBox::currentTextChanged, this, &MainWindow::updateLegacyLoginNote);
+	updateLegacyLoginNote();
 	mGameSettings = nullptr;
 	showSettingsDlg = false;
 	showSearchDlg = false;
@@ -890,6 +900,11 @@ void MainWindow::showHostRoom()
 void MainWindow::updateHostRoomButton() const
 {
 	hostRoomButton->setText(roomHost->isRunning() ? tr("Room running", "ButtonRoomRunning") : tr("Host room", "ButtonHostRoom"));
+}
+
+void MainWindow::updateLegacyLoginNote() const
+{
+	legacyLoginNote->setVisible(!pvs::room::looksLikeInvite(ui->ServerComboBox->currentText().trimmed()));
 }
 
 void MainWindow::joinOwnRoom(const QString& invite, const QString& password)
