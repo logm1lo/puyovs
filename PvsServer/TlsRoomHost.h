@@ -2,6 +2,7 @@
 
 #include "FrameCodec.h"
 #include "HostIdentity.h"
+#include "Invite.h"
 #include "RoomServer.h"
 
 #include <QElapsedTimer>
@@ -28,7 +29,7 @@ namespace pvs::room {
 
 struct TlsHostConfig {
 	QList<QHostAddress> addresses; // where to listen; see isAllowedBindAddress
-	quint16 port = 24240; // 0: any free port (the first listener's is reused for the others)
+	quint16 port = kDefaultRoomPort; // 0: any free port (the first listener's is reused for the others)
 	bool allowPublic = false; // listen on addresses isAllowedBindAddress refuses
 	RoomConfig room;
 	HostIdentity identity;

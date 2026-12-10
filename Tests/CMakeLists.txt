@@ -106,6 +106,11 @@ target_link_libraries(test_net_policy PvsServer)
 target_compile_features(test_net_policy PRIVATE cxx_std_17)
 add_test(NAME net_policy COMMAND test_net_policy)
 
+add_executable(test_invite test_invite.cpp)
+target_link_libraries(test_invite PvsServer)
+target_compile_features(test_invite PRIVATE cxx_std_17)
+add_test(NAME invite COMMAND test_invite)
+
 add_executable(test_tls_host test_tls_host.cpp)
 target_link_libraries(test_tls_host PvsServer)
 target_compile_features(test_tls_host PRIVATE cxx_std_17)
