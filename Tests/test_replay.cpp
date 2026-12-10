@@ -68,7 +68,12 @@ static Sample makeReplay(int players = 2, int extraMovementBytes = 0)
 		me[1].time = 20;
 		std::memset(me[1].message, 'x', sizeof(me[1].message)); // not terminated
 
-		const auto movComp = compressBlock(ev.data(), ev.size() * sizeof(ControllerEvent) + static_cast<size_t>(extraMovementBytes));
+		// extraMovementBytes pads the block with zeros, so it inflates to more than the header
+		// below claims. The padding is part of this buffer; compressing past the end of `ev`
+		// was a heap over-read in the test itself.
+		std::vector<unsigned char> movement(ev.size() * sizeof(ControllerEvent) + static_cast<size_t>(extraMovementBytes));
+		std::memcpy(movement.data(), ev.data(), ev.size() * sizeof(ControllerEvent));
+		const auto movComp = compressBlock(movement.data(), movement.size());
 		const auto mesComp = compressBlock(me.data(), me.size() * sizeof(MessageEvent));
 
 		ReplayPlayerHeader ph {};
