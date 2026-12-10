@@ -156,9 +156,20 @@ jobs:
             }
           }
 
+      - name: Build OpenSSL
+        # OpenSSL 3.5 LTS from the official release, hash and signature checked; see the
+        # script. Qt's own Windows package is 3.0.16, from a branch out of support since
+        # September 2026. Built on every run: no cache that later runs would have to trust.
+        shell: pwsh
+        run: >-
+          pwsh .github/ci/build-openssl.ps1
+          -Prefix "$env:RUNNER_TEMP\openssl" -Work "$env:RUNNER_TEMP\openssl-build"
+
       - name: Configure
         shell: pwsh
-        run: cmake --preset windows-release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT" -DPVS_USE_KEYCHAIN=OFF
+        run: >-
+          cmake --preset windows-release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT"
+          "-DOPENSSL_ROOT_DIR=$env:OPENSSL_ROOT" -DPVS_USE_KEYCHAIN=OFF
 
       - name: Build
         # -k 0: keep going after an error, so one run lists every failing file.
