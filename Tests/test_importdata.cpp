@@ -54,6 +54,17 @@ bool symlink(const QString& target, const QString& link, bool directory)
 	return !ec;
 }
 
+#ifdef _WIN32
+// An NTFS junction. Any user can make one without a privilege, and Qt 6 does not report it as a
+// symlink.
+bool junction(const QString& target, const QString& link)
+{
+	return QProcess::execute(QStringLiteral("cmd"),
+			   { QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"), QDir::toNativeSeparators(link), QDir::toNativeSeparators(target) })
+		== 0;
+}
+#endif
+
 }
 
 int main()
@@ -75,12 +86,13 @@ int main()
 	const bool fileLink = symlink(outside + "/secret.txt", old + "/User/Characters/link.png", false);
 	CHECK(QDir().mkpath(old + "/User/Backgrounds"));
 	const bool dirLink = symlink(outside, old + "/User/Backgrounds/linked", true);
+	// A link back to its own folder: the walk must not go round it.
+	CHECK(QDir().mkpath(old + "/User/Sounds"));
+	symlink(old + "/User/Sounds", old + "/User/Sounds/loop", true);
 #ifdef _WIN32
-	// An NTFS junction needs no privilege to make, so an old folder can hold one.
 	CHECK(QDir().mkpath(old + "/User/Puyo"));
-	CHECK(QProcess::execute(QStringLiteral("cmd"), { QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
-			  QDir::toNativeSeparators(old + "/User/Puyo/junction"), QDir::toNativeSeparators(outside) })
-		== 0);
+	CHECK(junction(outside, old + "/User/Puyo/junction"));
+	CHECK(junction(old + "/User/Sounds", old + "/User/Sounds/junction_loop"));
 #endif
 
 	CHECK(looksLikeOldInstall(old));
@@ -136,6 +148,20 @@ int main()
 			CHECK(none.copied == 0);
 		}
 	}
+#ifdef _WIN32
+	// The same with junctions: User itself, or one of its folders.
+	{
+		const QString junctionOld = tmp.filePath("junction_old");
+		QDir().mkpath(junctionOld);
+		CHECK(junction(old + "/User", junctionOld + "/User"));
+		CHECK(importUserContent(junctionOld, tmp.filePath("fresh5")).copied == 0);
+
+		const QString junctionSub = tmp.filePath("junction_sub");
+		QDir().mkpath(junctionSub + "/User");
+		CHECK(junction(old + "/User/Characters", junctionSub + "/User/Characters"));
+		CHECK(importUserContent(junctionSub, tmp.filePath("fresh6")).copied == 0);
+	}
+#endif
 	CHECK(hasNoUserContent(tmp.filePath("empty")));
 
 	// The files the game makes in User/Music before the import is offered are not user content,

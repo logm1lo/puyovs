@@ -5,6 +5,10 @@
 #include <QFile>
 #include <QFileInfo>
 
+#include <filesystem>
+#include <system_error>
+#include <vector>
+
 namespace {
 
 const char* const kFolders[] = { "Characters", "Backgrounds", "Puyo", "Sounds", "Music", "Replays" };
@@ -44,6 +48,40 @@ bool isInside(const QString& folder, const QString& path)
 	return QDir::cleanPath(path).startsWith(base);
 }
 
+// Where a path really is, with every symlink, NTFS junction and mount point on the way resolved;
+// empty on error. QFileInfo::canonicalFilePath is not enough here: on Windows Qt resolves only
+// the components it reports as symlinks (slowCanonicalized checks isSymLink()), and a junction
+// is reported as a junction, not a symlink, so its name stays in the "canonical" path. MSVC's
+// std::filesystem::canonical opens the path and asks Windows for its final name
+// (GetFinalPathNameByHandleW), which resolves all of them.
+std::filesystem::path realPath(const QString& path)
+{
+#ifdef _WIN32
+	const std::filesystem::path p(path.toStdWString());
+#else
+	const std::filesystem::path p(QFile::encodeName(path).toStdString());
+#endif
+	std::error_code ec;
+	std::filesystem::path real = std::filesystem::canonical(p, ec);
+	return ec ? std::filesystem::path() : real;
+}
+
+// True when `path` is exactly where it says it is: its real path is its folder's real path plus
+// its own name. Anything that redirects (a symlink, a junction, a mount point, a link back to a
+// parent folder) fails this, even when it points inside the folder being copied.
+bool isWhereListed(const QString& path, const std::filesystem::path& realFolder, const QString& name)
+{
+	if (realFolder.empty())
+		return false;
+	const std::filesystem::path real = realPath(path);
+#ifdef _WIN32
+	const std::filesystem::path expected = realFolder / std::filesystem::path(name.toStdWString());
+#else
+	const std::filesystem::path expected = realFolder / std::filesystem::path(QFile::encodeName(name).toStdString());
+#endif
+	return !real.empty() && real == expected;
+}
+
 }
 
 bool looksLikeOldInstall(const QString& folder)
@@ -73,43 +111,45 @@ ImportResult importUserContent(const QString& oldRoot, const QString& dataRoot, 
 	const std::function<bool(qint64)>& progress)
 {
 	ImportResult result;
-	const QFileInfo oldUser(oldRoot + QStringLiteral("/User"));
-	if (!oldUser.isDir() || oldUser.isSymLink())
+	const QString userFolder = oldRoot + QStringLiteral("/User");
+	const QFileInfo oldUser(userFolder);
+	if (!oldUser.isDir() || oldUser.isSymLink() || !isWhereListed(userFolder, realPath(oldRoot), QStringLiteral("User")))
 		return result;
+	const std::filesystem::path realUser = realPath(userFolder);
 
 	for (const char* sub : kFolders) {
-		const QString source = oldRoot + QStringLiteral("/User/") + QLatin1String(sub);
+		const QString source = userFolder + QLatin1Char('/') + QLatin1String(sub);
 		const QString target = dataRoot + QStringLiteral("/User/") + QLatin1String(sub);
 		const QFileInfo sourceInfo(source);
-		if (!sourceInfo.isDir() || sourceInfo.isSymLink())
-			continue;
-		const QString canonicalSource = sourceInfo.canonicalFilePath();
-		if (canonicalSource.isEmpty())
+		if (!sourceInfo.isDir() || sourceInfo.isSymLink() || !isWhereListed(source, realUser, QLatin1String(sub)))
 			continue;
 
-		// Walk the folder by hand so nothing is entered that leads elsewhere. Qt 6 does not report
-		// an NTFS junction as a symlink, and a recursive QDirIterator descends into it, so every
-		// entry must also resolve (canonicalFilePath follows symlinks, junctions and mount points)
-		// to a path inside the source folder. Special files (FIFOs, devices) are not listed
+		// Walk the folder by hand, so nothing is entered that leads elsewhere: every entry must be
+		// exactly where it is listed (isWhereListed). Special files (FIFOs, devices) are not listed
 		// without QDir::System.
-		QStringList pending { source };
-		while (!pending.isEmpty()) {
-			QDirIterator it(pending.takeLast(), QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
+		struct Folder {
+			QString path;
+			std::filesystem::path real;
+		};
+		std::vector<Folder> pending { { source, realPath(source) } };
+		while (!pending.empty()) {
+			const Folder folder = pending.back();
+			pending.pop_back();
+			QDirIterator it(folder.path, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
 			while (it.hasNext()) {
 				const QString path = it.next();
 				const QFileInfo info = it.fileInfo();
 				const QString relative = QDir(source).relativeFilePath(path);
 				const QString destination = target + QLatin1Char('/') + relative;
-				const QString resolved = info.canonicalFilePath();
-				if (info.isSymLink() || resolved.isEmpty() || !isInside(canonicalSource, resolved)
-					|| !isPlainRelative(relative) || !isInside(target, destination) || isGeneratedMusicFile(sub, relative)) {
+				if (info.isSymLink() || !isWhereListed(path, folder.real, info.fileName()) || !isPlainRelative(relative)
+					|| !isInside(target, destination) || isGeneratedMusicFile(sub, relative)) {
 					++result.skipped;
 					continue;
 				}
 				if (info.isDir()) {
 					if (!QDir().mkpath(destination))
 						result.failed = true;
-					pending.append(path);
+					pending.push_back({ path, realPath(path) });
 					continue;
 				}
 				if (!info.isFile() || QFileInfo::exists(destination)) {
