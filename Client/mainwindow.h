@@ -4,6 +4,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
 
 #include <memory>
 
@@ -32,6 +33,12 @@ class GameWidgetGL;
 class CreateChatroomDialog;
 class PasswordDialog;
 class SearchDialog;
+class HostRoomDialog;
+class QPushButton;
+
+namespace pvs::room {
+class RoomHostThread;
+}
 
 class MainWindow : public QMainWindow {
 	Q_OBJECT
@@ -139,6 +146,9 @@ private:
 	void loggedIn() const;
 	void showError(QString message);
 	void startRankedMatch(bool tsu) const;
+	void showHostRoom();
+	void joinOwnRoom(const QString& invite, const QString& password);
+	void updateHostRoomButton() const;
 	void spectateRankedMatch(bool tsu) const;
 
 	int userLevel = 0;
@@ -158,6 +168,12 @@ private:
 	bool showSettingsDlg = false;
 	bool showSearchDlg = false;
 	SearchDialog* searchDlg = nullptr;
+	// A room this player hosts (Host room), on its own thread; runs until stopped or quit.
+	std::unique_ptr<pvs::room::RoomHostThread> roomHost;
+	QPointer<HostRoomDialog> hostRoomDlg;
+	QPushButton* hostRoomButton = nullptr;
+	// Set while "Join my room" logs in: the room password is not remembered.
+	bool joiningOwnRoom = false;
 	// This object gets imprinted into all Puyolib::Game instances
 	ppvs::AssetManager* assetManagerTemplate = nullptr;
 	ppvs::GameSettings* mGameSettings = nullptr;

@@ -21,6 +21,8 @@
 #include "ui_mainwindow.h"
 
 #include "../PvsServer/Invite.h"
+#include "../PvsServer/RoomHostThread.h"
+#include "hostroomdialog.h"
 #include "../Puyolib/AssetPath.h"
 #include "../Puyolib/GameSettings.h"
 #include "admindialog.h"
@@ -135,6 +137,13 @@ MainWindow::MainWindow(QWidget* parent)
 	}
 	ui->AutoLoginCheckbox->setChecked(settings.boolean("launcher", "autologin", false));
 	passEdited = false;
+
+	// Host room: next to Connect on the login page.
+	roomHost = std::make_unique<pvs::room::RoomHostThread>();
+	hostRoomButton = new QPushButton(ui->ConnectGroupBox);
+	ui->ConnectButtonHorizontalLayout->insertWidget(1, hostRoomButton);
+	connect(hostRoomButton, &QPushButton::clicked, this, &MainWindow::showHostRoom);
+	updateHostRoomButton();
 	mGameSettings = nullptr;
 	showSettingsDlg = false;
 	showSearchDlg = false;
@@ -168,6 +177,8 @@ MainWindow::~MainWindow()
 	delete assetManagerTemplate;
 	delete netMan;
 	credentials.reset();
+	// The room's connections close before the game's client goes.
+	roomHost.reset();
 
 	GlobalGLDeInit();
 
@@ -235,7 +246,8 @@ void MainWindow::connectToServer()
 		}
 		// The legacy protocol wants an unsalted MD5; it cannot be changed without a new server.
 		passHash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
-		credentials->save(server, reqUsername, passHash);
+		if (!joiningOwnRoom)
+			credentials->save(server, reqUsername, passHash);
 	}
 
 	if (invite ? client->connectToRoom(*invite) : client->connectToHost(server)) {
@@ -257,6 +269,12 @@ bool MainWindow::isLoggedIn() const
 void MainWindow::closeEvent(QCloseEvent* e)
 {
 	Settings& settings = pvsApp->settings();
+	if (roomHost->isRunning() && !client->isConnected()) {
+		if (QMessageBox(QMessageBox::Question, windowTitle(), tr("Your room is still running. Exit and close it?", "Messages:ExitRoom"), QMessageBox::Yes | QMessageBox::No, this).exec() != QMessageBox::Yes) {
+			e->ignore();
+			return;
+		}
+	}
 	if (client->isConnected()) {
 		if (QMessageBox(QMessageBox::Question, windowTitle(), tr("Are you sure you want to exit?", "Messages:Exit"), QMessageBox::Yes | QMessageBox::No, this).exec() == QMessageBox::Yes)
 			client->disconnectFromHost();
@@ -279,6 +297,7 @@ void MainWindow::closeEvent(QCloseEvent* e)
 	// Destroy tabs to force destructor
 	while (ui->tabWidget->count() > 0)
 		delete ui->tabWidget->widget(ui->tabWidget->count() - 1);
+	roomHost->stop();
 
 	close();
 }
@@ -854,6 +873,45 @@ void MainWindow::updateRankedCount() const
 	if (client->isConnected()) {
 		client->sendMessageToServer(SUBCHANNEL_SERVERREQ_INFO, QString("getrankedcount|%1").arg(PVSVERSION));
 	}
+}
+
+void MainWindow::showHostRoom()
+{
+	if (!hostRoomDlg) {
+		hostRoomDlg = new HostRoomDialog(*roomHost, this);
+		connect(hostRoomDlg, &HostRoomDialog::joinRequested, this, &MainWindow::joinOwnRoom);
+		connect(hostRoomDlg, &HostRoomDialog::roomStateChanged, this, &MainWindow::updateHostRoomButton);
+	}
+	hostRoomDlg->show();
+	hostRoomDlg->raise();
+	hostRoomDlg->activateWindow();
+}
+
+void MainWindow::updateHostRoomButton() const
+{
+	hostRoomButton->setText(roomHost->isRunning() ? tr("Room running", "ButtonRoomRunning") : tr("Host room", "ButtonHostRoom"));
+}
+
+void MainWindow::joinOwnRoom(const QString& invite, const QString& password)
+{
+	if (client->isConnected()) {
+		showError(tr("Log out first to join your room.", "Messages:ErrorJoinOwnRoom"));
+		return;
+	}
+	ui->ServerComboBox->lineEdit()->setText(invite);
+	ui->PasswordLineEdit->setText(password);
+	passHash.clear();
+	passEdited = true;
+	passPlaceholder = false;
+	if (hostRoomDlg)
+		hostRoomDlg->hide();
+	if (ui->UsernameLineEdit->text().isEmpty()) {
+		ui->UsernameLineEdit->setFocus();
+		return;
+	}
+	joiningOwnRoom = true;
+	connectToServer();
+	joiningOwnRoom = false;
 }
 
 void MainWindow::on_ConnectButton_clicked()

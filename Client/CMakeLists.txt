@@ -54,6 +54,7 @@ add_executable(PuyoVS WIN32
     chatroomtextedit.cpp
     searchdialog.cpp
     passworddialog.cpp
+    hostroomdialog.cpp
 
     mainwindow.h
     chatroomform.h
@@ -101,6 +102,7 @@ add_executable(PuyoVS WIN32
     chatroomtextedit.h
     searchdialog.h
     passworddialog.h
+    hostroomdialog.h
     telemetrydialog.h
 
     mainwindow.ui
