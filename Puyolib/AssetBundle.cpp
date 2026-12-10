@@ -113,7 +113,7 @@ FolderAssetBundle::FolderAssetBundle(Frontend* fe, ppvs::GameAssetSettings* fold
 	: AssetBundle(fe)
 	, m_settings(folderLocations)
 {
-	m_translator = new TokenFnTranslator(folderLocations);
+	m_translator = std::make_unique<TokenFnTranslator>(folderLocations);
 }
 
 AssetBundle* FolderAssetBundle::clone()
