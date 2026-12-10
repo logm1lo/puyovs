@@ -1,8 +1,13 @@
 # aqtinstall and its dependencies for the Windows CI job (Python 3.12 or 3.13, win_amd64).
 # Installed with pip --require-hashes --only-binary=:all:. Regenerate with pip download
-# --platform win_amd64 --only-binary=:all: when bumping aqtinstall.
+# --platform win_amd64 --only-binary=:all: when bumping aqtinstall. pip download evaluates
+# python_version markers against the running Python, so dependencies behind such a marker
+# (backports.zstd, needed by py7zr below Python 3.14) have to be checked by hand.
 aqtinstall==3.3.0 \
     --hash=sha256:e88dbd87226f276fdd5d05347a44578d390d93a7f176e9476fbda0a7c9635f69
+backports-zstd==1.8.1 \
+    --hash=sha256:4fac8f6d329ac57ca68e6de48fd24cacdef19147da33463dab338a4f5da860a6 \
+    --hash=sha256:5722220abdba4cb308d1c0f1092d74a3ab817feacca7f03c301d4599a67fbb69
 beautifulsoup4==4.15.0 \
     --hash=sha256:d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9
 brotli==1.2.1 \
