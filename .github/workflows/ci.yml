@@ -1,5 +1,6 @@
 # Builds and tests on the supported Linux distributions and on Windows (MSVC x64).
-# Every action is pinned to a full commit SHA; Dependabot keeps them and the image digests current.
+# Every action is pinned to a full commit SHA, which Dependabot keeps current; the container image
+# digests below are bumped by hand.
 
 name: CI
 
