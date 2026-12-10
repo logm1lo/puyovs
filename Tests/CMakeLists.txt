@@ -117,6 +117,12 @@ target_compile_features(test_tls_client PRIVATE cxx_std_17)
 add_test(NAME tls_client COMMAND test_tls_client)
 set_tests_properties(tls_client PROPERTIES TIMEOUT 120)
 
+add_executable(test_tls_room test_tls_room.cpp)
+target_link_libraries(test_tls_room PvsServer)
+target_compile_features(test_tls_room PRIVATE cxx_std_17)
+add_test(NAME tls_room COMMAND test_tls_room)
+set_tests_properties(tls_room PROPERTIES TIMEOUT 120)
+
 add_executable(test_tls_host test_tls_host.cpp)
 target_link_libraries(test_tls_host PvsServer)
 target_compile_features(test_tls_host PRIVATE cxx_std_17)
