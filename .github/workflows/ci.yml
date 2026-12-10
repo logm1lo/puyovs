@@ -160,7 +160,8 @@ jobs:
         run: cmake --preset windows-release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT" -DPVS_USE_KEYCHAIN=OFF
 
       - name: Build
-        run: cmake --build --preset windows-release
+        # -k 0: keep going after an error, so one run lists every failing file.
+        run: cmake --build --preset windows-release -- -k 0
 
       - name: Test
         env:
