@@ -1,4 +1,5 @@
 #include "ReplayFile.h"
+#include "AssetPath.h"
 #include "NetMessage.h"
 
 #include <cstring>
@@ -115,7 +116,7 @@ bool parseReplay(const unsigned char* data, const std::size_t size, ReplayData& 
 
 bool readReplayFile(const std::string& pathU8, ReplayData& out)
 {
-	std::ifstream in(pathU8, std::ios::binary | std::ios::ate);
+	std::ifstream in(pathFromUtf8(pathU8), std::ios::binary | std::ios::ate);
 	if (!in)
 		return false;
 	const std::streamoff reported = in.tellg();

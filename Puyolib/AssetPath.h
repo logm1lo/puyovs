@@ -20,6 +20,10 @@ bool isSafeFolderName(const std::string& name);
 // A filesystem path from UTF-8. On Windows a narrow string would be read in the ANSI code page.
 std::filesystem::path pathFromUtf8(const std::string& u8);
 
+// The UTF-8 name of a filesystem path. path::string() would convert to the ANSI code page on
+// Windows, and throws std::system_error for a name that code page can't represent.
+std::string utf8FromPath(const std::filesystem::path& p);
+
 // Joins folderU8 and nameU8 into outU8 if the name is safe and the result, with symlinks
 // resolved, stays inside the folder. folderU8 must not be empty.
 bool resolveAssetPath(const std::string& folderU8, const std::string& nameU8, std::string& outU8);

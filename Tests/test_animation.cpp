@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <list>
 #include <map>
 #include <vector>
 #include <set>
@@ -316,6 +317,33 @@ static std::map<std::string, std::function<void()>> cases()
 		// Lower (the blend attribute from animation.xml): ASCII is lowered, other bytes kept.
 		CHECK(ppvs::Lower("ADD") == "add");
 		CHECK(ppvs::Lower("Mul\xc3\x89\xff\x80") == "mul\xc3\x89\xff\x80");
+	};
+	c["list_utf8_names"] = [] {
+		// Pack folders named outside the ANSI code page. On Windows path::string() threw
+		// std::system_error for these (uncaught), and a narrow base path was read in the ANSI code
+		// page. PuyoVS.exe's manifest sets the UTF-8 code page, the test binaries have none.
+		const std::string baseU8 = ppvs::utf8FromPath(gRoot) + "/\xc3\xb1_\xe3\x83\x86\xe3\x82\xb9\xe3\x83\x88/";
+		const std::string character = "[PP20] \xe3\x82\xa2\xe3\x83\x9f\xe3\x83\x86\xe3\x82\xa3";
+		const std::string background = "For\xc3\xaat";
+		const std::string sounds = "\xe9\x9f\xb3";
+		const std::string puyo = "\xe3\x81\xb7\xe3\x82\x88";
+		fs::create_directories(ppvs::pathFromUtf8(baseU8 + "User/Characters/" + character));
+		fs::create_directories(ppvs::pathFromUtf8(baseU8 + "User/Backgrounds/" + background));
+		fs::create_directories(ppvs::pathFromUtf8(baseU8 + "User/Sounds/" + sounds));
+		fs::create_directories(ppvs::pathFromUtf8(baseU8 + "User/Puyo"));
+		writeBytes(ppvs::pathFromUtf8(baseU8 + "User/Puyo/" + puyo + ".png"), "x");
+
+		ppvs::GameAssetSettings gs;
+		gs.baseAssetDir = baseU8;
+		ppvs::FolderAssetBundle bundle(nullptr, &gs);
+		CHECK(bundle.listCharacterSkins() == std::list<std::string> { character });
+		CHECK(bundle.listBackgrounds() == std::list<std::string> { background });
+		CHECK(bundle.listSfx() == std::list<std::string> { sounds });
+		CHECK(bundle.listPuyoSkins() == std::list<std::string> { puyo });
+		// A missing folder gives an empty list, not an exception.
+		gs.baseAssetDir = baseU8 + "missing/";
+		ppvs::FolderAssetBundle empty(nullptr, &gs);
+		CHECK(empty.listCharacterSkins().empty());
 	};
 	c["frame_clock"] = [] {
 		using ppvs::FrameClock;

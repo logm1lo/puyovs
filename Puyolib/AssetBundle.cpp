@@ -7,6 +7,7 @@
 #include "AssetPath.h"
 #include <cstring>
 #include <regex>
+#include <system_error>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -205,67 +206,68 @@ void FolderAssetBundle::reload()
 
 std::list<std::string> FolderAssetBundle::listPuyoSkins()
 {
+	// UTF-8 in and out: on Windows a narrow path is read in the ANSI code page, and
+	// path::string() throws std::system_error for a name that code page can't represent.
 	std::list<std::string> new_list;
-	try {
-		for (auto folder : std::filesystem::directory_iterator(m_translator->token2fn("%base%/") + kFolderUserPuyo)) {
-			new_list.push_back((folder.path().stem()).string());
-		}
+	const std::string dir = m_translator->token2fn("%base%/") + kFolderUserPuyo;
+	std::error_code ec;
+	std::filesystem::directory_iterator it(pathFromUtf8(dir), ec);
+	for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+		new_list.push_back(utf8FromPath(it->path().stem()));
 	}
-	catch (const std::filesystem::filesystem_error&) {
-		// Illegal path, fail silent
-		std::cerr << "Failed to locate bundles in " << m_translator->token2fn("%base%/") + kFolderUserPuyo<<std::endl;
-	}
+	if (ec)
+		std::cerr << "Failed to locate bundles in " << dir << std::endl;
 	return new_list;
 }
 
 std::list<std::string> FolderAssetBundle::listBackgrounds()
 {
 	std::list<std::string> new_list;
-	try {
-		for (auto folder : std::filesystem::directory_iterator(m_translator->token2fn("%base%/") + kFolderUserBackgrounds)) {
-			if (folder.is_directory()) {
-				new_list.push_back((folder.path().filename()).string());
-			}
-		}
+	const std::string dir = m_translator->token2fn("%base%/") + kFolderUserBackgrounds;
+	std::error_code ec;
+	std::filesystem::directory_iterator it(pathFromUtf8(dir), ec);
+	for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+		std::error_code typeEc;
+		if (!it->is_directory(typeEc))
+			continue;
+		new_list.push_back(utf8FromPath(it->path().filename()));
 	}
-	catch (const std::filesystem::filesystem_error&) {
-		// Illegal path, fail silent
-		std::cerr << "Failed to locate bundles in " << m_translator->token2fn("%base%/") + kFolderUserBackgrounds<<std::endl;
-	}
+	if (ec)
+		std::cerr << "Failed to locate bundles in " << dir << std::endl;
 	return new_list;
 }
 
 std::list<std::string> FolderAssetBundle::listSfx()
 {
 	std::list<std::string> new_list;
-	try {
-		for (auto folder : std::filesystem::directory_iterator(m_translator->token2fn("%base%/") + kFolderUserSounds)) {
-			if (folder.is_directory()) {
-				new_list.push_back((folder.path().filename()).string());
-			}
-		}
+	const std::string dir = m_translator->token2fn("%base%/") + kFolderUserSounds;
+	std::error_code ec;
+	std::filesystem::directory_iterator it(pathFromUtf8(dir), ec);
+	for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+		std::error_code typeEc;
+		if (!it->is_directory(typeEc))
+			continue;
+		new_list.push_back(utf8FromPath(it->path().filename()));
 	}
-	catch (const std::filesystem::filesystem_error&) {
-		// Illegal path, fail silent
-		std::cerr << "Failed to locate bundles in " << m_translator->token2fn("%base%/") + kFolderUserSounds<<std::endl;
-	}
+	if (ec)
+		std::cerr << "Failed to locate bundles in " << dir << std::endl;
 	return new_list;
 }
 
 std::list<std::string> FolderAssetBundle::listCharacterSkins()
 {
 	std::list<std::string> new_list;
-	try {
-		for (auto folder : std::filesystem::directory_iterator(m_translator->token2fn("%base%/") + kFolderUserCharacter)) {
-			if (folder.is_directory()) {
-				new_list.push_back((folder.path().filename()).string());
-			}
-		}
+	const std::string dir = m_translator->token2fn("%base%/") + kFolderUserCharacter;
+	std::error_code ec;
+	std::filesystem::directory_iterator it(pathFromUtf8(dir), ec);
+	for (; !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+		std::error_code typeEc;
+		if (!it->is_directory(typeEc))
+			continue;
+		new_list.push_back(utf8FromPath(it->path().filename()));
 	}
-	catch (const std::filesystem::filesystem_error&) {
-		// Illegal path, fail silent
-		std::cerr << "Failed to locate bundles in " << m_translator->token2fn("%base%/") + kFolderUserCharacter<<std::endl;
-	}
+	if (ec)
+		std::cerr << "Failed to locate bundles in " << dir << std::endl;
 	return new_list;
 }
 

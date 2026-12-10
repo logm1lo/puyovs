@@ -49,6 +49,16 @@ fs::path pathFromUtf8(const std::string& u8)
 #endif
 }
 
+std::string utf8FromPath(const fs::path& p)
+{
+#if defined(__cpp_char8_t)
+	const std::u8string s = p.u8string();
+	return std::string(s.begin(), s.end());
+#else
+	return p.u8string();
+#endif
+}
+
 bool resolveAssetPath(const std::string& folderU8, const std::string& nameU8, std::string& outU8)
 {
 	if (folderU8.empty() || !isSafeAssetName(nameU8))
@@ -164,16 +174,6 @@ std::string defaultCharacterFolder(PuyoCharacter character, std::vector<std::str
 namespace {
 
 constexpr int kMaxEntriesPerFolder = 4096;
-
-std::string utf8FromPath(const fs::path& p)
-{
-#if defined(__cpp_char8_t)
-	const std::u8string s = p.u8string();
-	return std::string(s.begin(), s.end());
-#else
-	return p.u8string();
-#endif
-}
 
 bool sameIgnoringCase(const std::string& a, const std::string& b)
 {

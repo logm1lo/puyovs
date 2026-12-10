@@ -5,10 +5,12 @@
 
 #include "check.h"
 
+#include "../Puyolib/AssetPath.h"
 #include "../Puyolib/ReplayFile.h"
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -222,6 +224,23 @@ int main(int argc, char** argv)
 		ReplayData r;
 		CHECK(parseReplay(s.bytes.data(), s.bytes.size(), r));
 		CHECK(r.players[0].header.colors == 5);
+	}
+	{
+		// A replay in a folder named outside the ANSI code page loads on Windows too: the path is
+		// UTF-8, and a narrow std::ifstream name would be read in the ANSI code page.
+		const std::filesystem::path dir = std::filesystem::temp_directory_path() / ppvs::pathFromUtf8("pvs_test_replay_\xc3\xb1_\xe3\x83\x86\xe3\x82\xb9\xe3\x83\x88");
+		std::filesystem::create_directories(dir);
+		const std::string fileU8 = ppvs::utf8FromPath(dir) + "/\xe3\x83\xaa\xe3\x83\x97\xe3\x83\xac\xe3\x82\xa4.rvs";
+		const Sample s = makeReplay();
+		{
+			std::ofstream f(ppvs::pathFromUtf8(fileU8), std::ios::binary | std::ios::trunc);
+			f.write(reinterpret_cast<const char*>(s.bytes.data()), static_cast<std::streamsize>(s.bytes.size()));
+		}
+		ReplayData r;
+		CHECK(readReplayFile(fileU8, r));
+		CHECK(r.players.size() == 2);
+		std::error_code ec;
+		std::filesystem::remove_all(dir, ec);
 	}
 	{
 		// Where a new replay is saved. The opponent's name comes from the network.
