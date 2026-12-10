@@ -19,6 +19,33 @@ to grab submodules.
 ## Trademark Notice
 "Puyo Puyo" is a registered U.S. trademark of SEGA CORPORATION since 2017. Puyo VS is not endorsed or related to SEGA CORPORATION in any way.
 
+## Installing
+
+Releases are on the [releases page](https://github.com/logm1lo/puyovs/releases). Each one has:
+
+- `PuyoVS-<version>-x86_64.AppImage`: Linux, any distribution with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, current Fedora and Arch). It uses the system's OpenSSL 3, so `libssl.so.3` must be installed; on Arch that is the `openssl-3` package. Make it executable and run it.
+- `PuyoVS-<version>-x86_64.flatpak`: install with `flatpak install --user PuyoVS-<version>-x86_64.flatpak`. It has no access to your files outside its own folder; music, packs and replays from elsewhere are picked through the file chooser. Gamepads need `flatpak override --user --device=all io.github.logm1lo.PuyoVS`.
+- `PuyoVS-<version>-windows-x64-setup.exe`: Windows 10 and 11, installs for your user only (no administrator rights) to `%LOCALAPPDATA%\Programs\PuyoVS`. `PuyoVS-<version>-windows-x64.zip` is the same files without an installer; unpack it inside your own user folder (such as `%LOCALAPPDATA%\Programs`), not in a folder made directly under `C:\` or on a second drive, where other accounts can change files. The files are not code-signed yet, so SmartScreen warns on the first start.
+- Arch Linux: the `PKGBUILD` in this repository builds the tagged release against the system's Qt, OpenSSL, SDL2 and libvorbis (`makepkg -si`).
+
+There is no Nix package any more: the old flake was for Qt 5 and was never built for this fork.
+
+### Checking a download
+
+`SHA256SUMS` lists every file in the release. In the folder with the downloads:
+
+```
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+Each file also has a signed build provenance record that says which workflow run and commit built it. With the GitHub CLI:
+
+```
+gh attestation verify PuyoVS-<version>-x86_64.AppImage -R logm1lo/puyovs
+```
+
+It fails if the file was not built by this repository's release workflow. `puyovs-<version>.cdx.json` is the CycloneDX list of the libraries in the release.
+
 ## Development Setup
 
 Puyo VS is a C++ application using the Qt framework, built using the CMake build system. Therefore, you need a C++ compiler, a copy of CMake, and an installation of the Qt framework SDK (version 6.4 or newer) to build it. Qt 5 is no longer supported.
@@ -185,6 +212,7 @@ Puyo VS reads its shipped game data (`Data/`, `Language/` and the default backgr
 
 - Linux: `~/.local/share/PuyoVS`
 - Windows: `%LOCALAPPDATA%\PuyoVS`
+- Flatpak: `~/.var/app/io.github.logm1lo.PuyoVS/data/PuyoVS`
 
 The data folder holds `Settings.json` and `User/` with your characters, backgrounds, puyo skins, sounds, music and playlists, replays and chat logs. On Linux it is readable by you only. Put new character packs in `User/Characters` there; the game looks in your folder first, then in the shipped data. File names in packs may differ in case (`Field.PNG` works for `field.png`).
 

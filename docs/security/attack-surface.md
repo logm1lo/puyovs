@@ -327,3 +327,56 @@ Known limits, documented for hosts in `docs/self-hosting.md`:
 - Encrypted connections that have not logged in are limited by RoomServer's pending-login rules,
   not by the handshake caps.
 
+
+## 9. Releases (Phase 6 stage 2, 2026-12-11)
+
+What players download, and how they can tell it came from this repository.
+
+Built by `.github/workflows/release.yml` on a `v*` tag (and, without a release, on `ci/**`
+pushes). Each build job has `contents: read` only. The `release` job, which runs on tags only,
+is the one with `contents: write`, `id-token: write` and `attestations: write`. It refuses a tag
+that does not match `project(VERSION)`, collects the files, writes `SHA256SUMS` and the CycloneDX
+SBOM, signs a build provenance attestation for every file (Sigstore, keyless, tied to the
+workflow run and commit) and creates a **draft** release. A person publishes it.
+
+| Package | What is bundled | What comes from the system | Notes |
+|---|---|---|---|
+| AppImage (`packaging/appimage/build-appimage.sh`) | Qt 6.12.1 (official build through aqtinstall), the patched libvorbis | glibc 2.39+, OpenSSL 3 (`libssl.so.3`), OpenGL, audio | libssl and libcrypto are removed after deployment and the script fails if one is left, so distribution OpenSSL fixes apply. `check-hardening.sh` runs on both binaries. Assets are found next to the binary (`installedAssetsDir`), which is as trusted as the binary |
+| Flatpak (`packaging/flatpak/`) | the game, bundled libvorbis | KDE runtime 6.11 from Flathub (Qt, OpenSSL, SDL2) | Network, IPC, Wayland with X11 fallback, PulseAudio, DRI. No `--filesystem`: a compromised client can only reach its own data folder and files the user picks through the portal. No keychain inside the sandbox, so the login hash uses the 0600 `Settings.json` fallback |
+| Windows zip and installer (`packaging/windows/`) | Qt 6.12.1, OpenSSL 3.5.10, the MSVC runtime | Windows | Per-user install under `%LOCALAPPDATA%\Programs`, which other accounts cannot write. OpenSSL's compiled-in OPENSSLDIR, ENGINESDIR and MODULESDIR are under `C:\Program Files`, so `openssl.cnf` and providers cannot be planted by an ordinary user; `build-openssl.ps1` fails if `openssl version -d -e -m` shows anything else. `check-hardening.ps1` runs on every shipped `.exe`. Not Authenticode signed yet, so SmartScreen warns |
+| PKGBUILD | ENet (pinned commit) | everything else, from Arch packages | Builds the release tag; `check()` runs the test suites |
+
+Who may start a release: the tag ruleset `release tags` (2026-12-11) lets only a repository
+admin create, move or delete `v*` tags, so a token or collaborator with plain write access can't
+start a release or move a released tag. The draft is still published by hand.
+
+Relocated assets (`installedAssetsDir`) are used only when `<appDir>/..`, `share`,
+`share/puyovs` and `Data` are each owned by root or the user and not writable by group or
+others, so a binary unpacked under a shared folder such as `/tmp/x/` can't be fed game data by
+another user (fresh review of `a809293..e0daa4d`).
+
+What the attestation proves: the file was built by this repository's release workflow from the
+named commit. It does not prove the commit itself is good, and it does not cover the build tools
+the workflow downloads; those are pinned by SHA-256 (linuxdeploy, its Qt plugin, appimagetool,
+the AppImage runtime, aqtinstall, NASM, OpenSSL) or by digest (container images), see
+`dependencies.md`.
+
+Still open for releases:
+- Authenticode signing (SignPath Foundation, after the project is accepted).
+- OpenSSL's compiled-in folders are admin-only when Windows is on `C:`. On a machine where `C:` is
+  a second data drive, ordinary users can create `C:\Program Files\OpenSSL` there and plant
+  `openssl.cnf` or provider modules. Rare; not handled.
+- The Windows zip is only as safe as the folder it is unpacked to (README says where). The
+  staged `qt.conf` (`[Paths]`, `Prefix = .`) stops one way in: without it Qt 6 takes the folder
+  above the exe as its prefix when `..\lib\Qt6Core.lib` exists there, and loads plugins from
+  `..\plugins`, so a zip in `C:\PuyoVS` could load a DLL another user planted under `C:\`
+  (CWE-427, found in the release review; `package-windows.ps1` checks both cases in CI).
+- The AppImage runtime's `APPIMAGE_EXTRACT_AND_RUN=1` extracts to a predictable folder in `/tmp`
+  that another local user could create first. Only used when the player sets that variable.
+- The Flatpak runtime is KDE's Qt 6.11 branch, which upstream Qt no longer patches for free; it
+  relies on KDE's backports. Move to the 6.12 runtime when Flathub has it.
+- The AUR copy of the PKGBUILD needs the tag's checksum filled in after tagging (see its header).
+- The Flatpak bundle is not on Flathub, so it gets no automatic updates; the in-game release
+  check tells players about a new version.
+- ClusterFuzzLite (`.clusterfuzzlite/`) fuzzes pull requests for 10 minutes per sanitizer and
+  runs a weekly one-hour batch; its build images use moving `v1` tags (see `dependencies.md`).

@@ -16,9 +16,13 @@ forwarded to the upstream maintainers privately before any fix is published.
 
 | Version | Supported |
 | --- | --- |
-| Latest release of this fork | Yes |
+| 32.1.x, the latest release of this fork | Yes |
 | `master` branch | Yes (best effort) |
+| 32.0.0 and other builds of upstream's source | No, update to the latest release |
 | Upstream b31 and older closed builds | No, cannot be patched here |
+
+Only the newest release gets fixes. Release files are built by `.github/workflows/release.yml`;
+check a download with `SHA256SUMS` and `gh attestation verify` as the README describes.
 
 ## Scope
 
