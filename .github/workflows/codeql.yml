@@ -45,10 +45,12 @@ jobs:
           build-mode: manual
           queries: security-extended
 
+      # The build directory is outside the checkout, so CodeQL only reports on the repo's own
+      # files and not on the sources CMake writes for its compiler probes.
       - name: Build
         run: |
-          cmake --preset linux-release -DPVS_BUNDLED_VORBIS=OFF
-          cmake --build --preset linux-release
+          cmake --preset linux-release -B "$RUNNER_TEMP/build" -DPVS_BUNDLED_VORBIS=OFF
+          cmake --build "$RUNNER_TEMP/build"
 
       - name: Analyze
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
