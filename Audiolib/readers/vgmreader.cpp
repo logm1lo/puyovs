@@ -10,6 +10,7 @@ extern "C" {
 #include <cstring>
 #include <string>
 #include <cmath>
+#include <vector>
 
 namespace alib {
 
@@ -88,16 +89,19 @@ void VgmReader::read(float* buffer, int& bufferFrames)
 		finalLength = std::min(p->length - p->position, bufferFrames);
 	}
 
-	// Rendering, -> 32-bit float
-	auto sbuffer = static_cast<short*>(malloc(bufferFrames * p->channels * sizeof(short)));
-	render_vgmstream(sbuffer, finalLength, p->vgmstream);
+	if (finalLength < 0)
+		finalLength = 0;
 
-	for (int i = 0; i < finalLength * p->channels; ++i)
+	// Rendering, -> 32-bit float. finalLength is at most bufferFrames.
+	const size_t samples = static_cast<size_t>(finalLength) * static_cast<size_t>(p->channels);
+	std::vector<short> sbuffer(samples);
+	if (finalLength > 0)
+		render_vgmstream(sbuffer.data(), finalLength, p->vgmstream);
+
+	for (size_t i = 0; i < samples; ++i)
 	{
 		buffer[i] = static_cast<float>(sbuffer[i]) / 32768.f;
 	}
-
-	free(sbuffer);
 
 	// Done.
 	p->position += finalLength;

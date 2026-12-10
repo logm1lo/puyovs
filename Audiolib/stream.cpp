@@ -164,14 +164,14 @@ struct Stream::Priv {
 			std::vector<float> bufferIn(static_cast<size_t>(fullLengthIn) * static_cast<size_t>(inNumChannels), 0.0f);
 			memset(buffer, 0, sizeof(float) * static_cast<size_t>(length) * static_cast<size_t>(outNumChannels));
 
-			const int recalled = resamplingBuffer.read(bufferIn.data(), neededLengthIn * inNumChannels * sizeof(float), 0) / (sizeof(float));
+			const int recalled = resamplingBuffer.read(bufferIn.data(), static_cast<size_t>(neededLengthIn) * static_cast<size_t>(inNumChannels) * sizeof(float), 0) / (sizeof(float));
 			neededLengthIn -= recalled / inNumChannels;
 			int lengthInRecv = neededLengthIn;
 			reader->read(bufferIn.data() + recalled, lengthInRecv);
 
-			resamplingBuffer.append(bufferIn.data() + recalled, neededLengthIn * inNumChannels * sizeof(float));
+			resamplingBuffer.append(bufferIn.data() + recalled, static_cast<size_t>(neededLengthIn) * static_cast<size_t>(inNumChannels) * sizeof(float));
 			resampler->resample(bufferIn.data(), &fullLengthIn, buffer, &length);
-			resamplingBuffer.removeFront(fullLengthIn * inNumChannels * sizeof(float));
+			resamplingBuffer.removeFront(static_cast<size_t>(fullLengthIn) * static_cast<size_t>(inNumChannels) * sizeof(float));
 		}
 	}
 
@@ -259,20 +259,20 @@ Stream Stream::fromRaw(BinaryStream* dataStream, int channels, int freq)
 
 Buffer Stream::toRaw()
 {
-	const int frameSize = numChannels() * sizeof(float);
-	const auto buffer = static_cast<float*>(malloc(4096 * static_cast<size_t>(frameSize)));
+	constexpr int kChunkFrames = 4096;
+	const size_t channels = numChannels() > 0 ? static_cast<size_t>(numChannels()) : 0;
+	std::vector<float> buffer(kChunkFrames * channels);
 	Buffer finalBuffer;
 
-	while (!atEnd()) {
-		int frames = 4096;
-		read(buffer, frames);
+	while (channels > 0 && !atEnd()) {
+		int frames = kChunkFrames;
+		read(buffer.data(), frames);
 
 		if (frames > 0) {
-			finalBuffer.append(buffer, frames * frameSize);
+			finalBuffer.append(buffer.data(), static_cast<size_t>(frames) * channels * sizeof(float));
 		}
 	}
 
-	free(buffer);
 	return finalBuffer;
 }
 

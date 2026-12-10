@@ -75,11 +75,11 @@ struct SoftwareMixer::Priv {
 		const int scratchBufferSamples = std::min(bufferFrames, scratchBufferLen / channels) * channels;
 		int bufPtr = 0;
 
-		memset(buffer, 0, bufferFrames * frameSize);
+		memset(buffer, 0, static_cast<size_t>(bufferFrames) * static_cast<size_t>(frameSize));
 
 		for (auto& e : streams) {
 			bufPtr = 0;
-			memset(scratchBuffer, 0, scratchBufferSamples * sampleSize);
+			memset(scratchBuffer, 0, static_cast<size_t>(scratchBufferSamples) * static_cast<size_t>(sampleSize));
 
 			int requestFrames = (scratchBufferSamples - bufPtr) / channels;
 
