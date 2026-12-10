@@ -142,6 +142,7 @@ set_target_properties(PuyoVS PROPERTIES
 
 target_link_libraries(PuyoVS
     PVS_ENet
+    PvsServer
 	JsonCpp::JsonCpp
     Puyolib::Puyolib
 	Audiolib::Audiolib

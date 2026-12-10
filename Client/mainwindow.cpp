@@ -20,6 +20,7 @@
 #include "richtext.h"
 #include "ui_mainwindow.h"
 
+#include "../PvsServer/Invite.h"
 #include "../Puyolib/AssetPath.h"
 #include "../Puyolib/GameSettings.h"
 #include "admindialog.h"
@@ -203,6 +204,17 @@ void MainWindow::connectToServer()
 		showError("Enter server address");
 		return;
 	}
+	// A room invite (pvs://...#pin) connects over TLS to the pinned certificate; anything else is
+	// a legacy server. The login is saved under the whole invite, so a room with another
+	// certificate never gets a saved password.
+	std::optional<pvs::room::Invite> invite;
+	if (pvs::room::looksLikeInvite(server)) {
+		invite = pvs::room::parseInvite(server);
+		if (!invite) {
+			showError(tr("This is not a valid room invite.", "Messages:ErrorInvite"));
+			return;
+		}
+	}
 
 	// A saved login is only used for the server and user it was saved for.
 	if (!passEdited)
@@ -226,7 +238,7 @@ void MainWindow::connectToServer()
 		credentials->save(server, reqUsername, passHash);
 	}
 
-	if (client->connectToHost(server)) {
+	if (invite ? client->connectToRoom(*invite) : client->connectToHost(server)) {
 		ui->ConnectButton->setEnabled(false);
 		ui->AutoLoginCheckbox->setEnabled(false);
 	} else {
