@@ -78,6 +78,11 @@ target_link_libraries(test_pvs_client PVS_ENet)
 target_compile_features(test_pvs_client PRIVATE cxx_std_17)
 add_test(NAME pvs_client COMMAND test_pvs_client)
 
+add_executable(test_room_server test_room_server.cpp)
+target_link_libraries(test_room_server PvsServer)
+target_compile_features(test_room_server PRIVATE cxx_std_17)
+add_test(NAME room_server COMMAND test_room_server)
+
 add_executable(test_audio_stream test_audio_stream.cpp)
 target_link_libraries(test_audio_stream Audiolib::Audiolib)
 target_compile_features(test_audio_stream PRIVATE cxx_std_17)
