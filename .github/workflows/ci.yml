@@ -116,7 +116,10 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 90
     env:
-      QT_VERSION: 6.12.1
+      # From Qt 6.11 on, Qt's Windows repository is split per architecture, which aqtinstall
+      # 3.3.0 (the latest release) can't read (miurahr/aqtinstall#959, PR #1000). Move to 6.12
+      # once a release supports it.
+      QT_VERSION: 6.10.3
       QT_ARCH: win64_msvc2022_64
     steps:
       - name: Checkout

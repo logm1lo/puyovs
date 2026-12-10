@@ -38,7 +38,7 @@ script; update its table together with the one below.
 
 | Library | Where it comes from | Notes |
 |---|---|---|
-| Qt 6 (6.4 or newer; 6.12 on the development machine) | Distribution packages on Linux. On Windows, CI installs the official Qt 6.12.1 MSVC 2022 x64 build with aqtinstall | Ported in `a696349` (QOpenGLWidget renderer) and `6805ea3` (Qt 6 build); Qt 5 is no longer supported. The Flatpak manifest and the Nix flake still name Qt 5.15 and are replaced in Phase 6 stage 2; upstream's `compile.yml` is replaced by `ci.yml` |
+| Qt 6 (6.4 or newer; 6.12 on the development machine) | Distribution packages on Linux. On Windows, CI installs the official Qt 6.10.3 MSVC 2022 x64 build with aqtinstall. Not 6.12: from 6.11 on Qt's Windows repository is split per architecture, and aqtinstall 3.3.0 can't read that yet (miurahr/aqtinstall#959). The Qt version shipped in the Windows release is decided with the release packaging | Ported in `a696349` (QOpenGLWidget renderer) and `6805ea3` (Qt 6 build); Qt 5 is no longer supported. The Flatpak manifest and the Nix flake still name Qt 5.15 and are replaced in Phase 6 stage 2; upstream's `compile.yml` is replaced by `ci.yml` |
 | QtKeychain | Distribution package (`qtkeychain-qt6`), optional | Used when found (`adaea4f`, `6805ea3`). When the keychain does not answer (on Linux: no Secret Service running), the login hash goes to `Settings.json`, bound to its server and user, and the file is written with mode 0600 (`2df2040`, `98d9f2f`) |
 | OpenGL, ALSA/PulseAudio, X11/Wayland | System | Not bundled |
 
@@ -66,7 +66,7 @@ Studio's own `vswhere` and `vcvars64.bat`, so no third-party action is involved.
 
 1. vgmstream r2168 with only the allowlisted metas (or drop it and keep wav plus Ogg).
 2. jsoncpp to the newest tag.
-3. Qt 6: done for Linux (`6805ea3`). Windows builds with Qt 6.12.1 in CI.
+3. Qt 6: done for Linux (`6805ea3`). Windows builds with Qt 6.10.3 in CI; move to 6.12 when an aqtinstall release reads the new repository layout.
 4. SDL2 2.32.x and zlib-ng 2.2.x.
 5. SDL_ttf/FreeType and libspng before ClientNG ships.
 6. libvorbis: the next upstream release, when there is one (stb_vorbis, formerly first, is done).
