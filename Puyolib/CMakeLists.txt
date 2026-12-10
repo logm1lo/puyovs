@@ -42,5 +42,10 @@ target_compile_features(Puyolib PUBLIC cxx_std_17)
 # recursive parser with no depth limit.
 find_package(Qt6 6.4 COMPONENTS Core REQUIRED)
 target_link_libraries(Puyolib PUBLIC ZLIB::ZLIB Qt6::Core)
+# timeGetTime (global.h) is in winmm. PuyoVS got it through SDL's link list; tests that link
+# only Puyolib did not.
+if(WIN32)
+	target_link_libraries(Puyolib PRIVATE winmm)
+endif()
 
 add_library(Puyolib::Puyolib ALIAS Puyolib)
