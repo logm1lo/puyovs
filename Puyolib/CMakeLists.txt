@@ -31,6 +31,7 @@ add_library(Puyolib STATIC
     RNG/PuyoRng.cpp
     DebugLog.cpp
     DebugLog.h
+    FrameClock.h
     AssetManager.cpp
     AssetManager.h
     AssetBundle.cpp

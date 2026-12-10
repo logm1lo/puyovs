@@ -8,6 +8,7 @@
 #include <vector>
 #include <algorithm>
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -793,13 +794,15 @@ void Game::loop()
 	// Frame limiter variables
 	const double dt = 1.0 / 60.0;
 	double accumulator = 0.0;
-	uint64_t startTime = timeGetTime();
+	// timeGetTime() wraps at 32 bits on Windows; the 32-bit difference stays right across the
+	// wrap. A stall longer than a quarter second is not caught up.
+	std::uint32_t startTime = static_cast<std::uint32_t>(timeGetTime());
 
 	// Main loop
 	while (m_runGame) {
 		// Frame limiter
-		const uint64_t endTime = timeGetTime();
-		const double deltaTime = static_cast<double>(endTime - startTime) / 1000.0; // Convert to second
+		const std::uint32_t endTime = static_cast<std::uint32_t>(timeGetTime());
+		const double deltaTime = std::min(static_cast<double>(endTime - startTime) / 1000.0, 0.25); // Convert to second
 		startTime = endTime;
 		accumulator += deltaTime;
 

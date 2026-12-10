@@ -14,6 +14,7 @@
 
 // Puyolib hook-back
 #include "../PVS_ENet/PVS_Client.h"
+#include "../Puyolib/FrameClock.h"
 #include "../Puyolib/Frontend.h"
 #include "../Puyolib/Game.h"
 
@@ -105,7 +106,7 @@ struct GameWidgetGLPriv {
 	ppvs::AssetManager* am;
 	ilib::Driver* inputDriver;
 	ppvs::FeInput inputState;
-	quint64 nextFrame;
+	ppvs::FrameClock clock;
 	bool ready;
 };
 
@@ -278,7 +279,7 @@ void GameWidgetGL::initialize()
 		mGame->m_network->createChannel(mGame->m_channelName, "", false, true);
 
 	d->ready = true;
-	d->nextFrame = timeGetTime() + 1000 / 60;
+	d->clock.start(static_cast<std::uint32_t>(timeGetTime()));
 }
 
 void GameWidgetGL::process()
@@ -286,11 +287,10 @@ void GameWidgetGL::process()
 	if (!d->ready || !mGame->m_runGame)
 		return;
 
-	quint64 now = timeGetTime();
+	const unsigned frames = d->clock.framesDue(static_cast<std::uint32_t>(timeGetTime()));
 
-	if (now >= d->nextFrame) {
+	if (frames > 0) {
 		makeContextCurrent();
-		d->nextFrame += 1000 / 60;
 		mGame->playGame();
 
 		if (qApp->activeWindow() == window()) {
@@ -316,10 +316,8 @@ void GameWidgetGL::process()
 		}
 
 		// Frame skipping
-		while (now > d->nextFrame) {
+		for (unsigned i = 1; i < frames; ++i)
 			mGame->playGame();
-			d->nextFrame += 1000 / 60;
-		}
 
 		d->gl->update(); // paintGL draws the frame
 

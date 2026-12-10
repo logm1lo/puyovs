@@ -11,6 +11,7 @@
 #include "../Puyolib/Animation.h"
 #include "../Puyolib/AssetBundle.h"
 #include "../Puyolib/AssetPath.h"
+#include "../Puyolib/FrameClock.h"
 #include "../Puyolib/global.h"
 
 #include <cstring>
@@ -307,6 +308,46 @@ static std::map<std::string, std::function<void()>> cases()
 		// Lower (the blend attribute from animation.xml): ASCII is lowered, other bytes kept.
 		CHECK(ppvs::Lower("ADD") == "add");
 		CHECK(ppvs::Lower("Mul\xc3\x89\xff\x80") == "mul\xc3\x89\xff\x80");
+	};
+	c["frame_clock"] = [] {
+		using ppvs::FrameClock;
+		const std::uint32_t step = FrameClock::kStepMs;
+		{
+			// Across the 32-bit wrap of timeGetTime() (49.7 days of uptime on Windows). The old
+			// GameWidgetGL loop kept its next-frame time in 64 bits, so after the wrap `now` was
+			// always smaller and the game stopped advancing.
+			FrameClock fc;
+			std::uint32_t now = 0xFFFFFFE0u;
+			fc.start(now);
+			CHECK(fc.framesDue(now) == 0);
+			int ran = 0;
+			for (int i = 0; i < 10; ++i) {
+				now += step; // wraps to 0x00000000 on the second step
+				ran += static_cast<int>(fc.framesDue(now));
+			}
+			CHECK(ran == 10);
+			CHECK(fc.framesDue(now) == 0);
+			CHECK(fc.framesDue(now + step) == 1);
+		}
+		{
+			// A short stall is caught up in one call, then pacing goes on as before. A frame due
+			// exactly now runs on the next call, as in the old loop (`while (now > next)`).
+			FrameClock fc;
+			fc.start(1000);
+			CHECK(fc.framesDue(1000 + 10 * step) == 9);
+			CHECK(fc.framesDue(1000 + 10 * step) == 1);
+			CHECK(fc.framesDue(1000 + 11 * step - 1) == 0);
+			CHECK(fc.framesDue(1000 + 11 * step) == 1);
+		}
+		{
+			// A long stall (an hour) runs at most kMaxFrames, then the backlog is dropped.
+			FrameClock fc;
+			fc.start(5000);
+			const std::uint32_t later = 5000 + 3600u * 1000u;
+			CHECK(fc.framesDue(later) == FrameClock::kMaxFrames);
+			CHECK(fc.framesDue(later) == 0);
+			CHECK(fc.framesDue(later + step) == 1);
+		}
 	};
 	return c;
 }
