@@ -3,6 +3,8 @@ add_library(PVS_ENet STATIC
     PVS_Channel.h
     PVS_Client.cpp
     PVS_Client.h
+    EnetTransport.cpp
+    EnetTransport.h
     PVS_Limits.cpp
     PVS_Limits.h
     PVS_Packet.cpp
@@ -11,6 +13,7 @@ add_library(PVS_ENet STATIC
     PVS_Peer.h
     PVS_Server.cpp
     PVS_Server.h
+    PVS_Transport.h
 )
 
 target_link_libraries(PVS_ENet ENet)

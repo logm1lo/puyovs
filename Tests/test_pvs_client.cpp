@@ -1,36 +1,86 @@
-// PVS_Client handles what the server sends. A PT_CONNECT that arrives once the peer data is gone
-// (after a disconnect) used to write the id through a null pointer, so a server could crash the
-// client.
+// PVS_Client over a fake transport: what it sends, and how it handles what the server sends.
+//
+// A PT_CONNECT that arrives once the peer data is gone (after a disconnect) used to write the id
+// through a null pointer, so a server could crash the client; those cases are kept.
 
 #include "../PVS_ENet/PVS_Client.h"
 #include "check.h"
 
-#include <enet/enet.h>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace {
 
-struct TestClient final : PVS_Client {
-	using PVS_Client::connect;
-	using PVS_Client::disconnect;
-	using PVS_Client::receive;
+using Bytes = std::vector<unsigned char>;
 
+class FakeTransport final : public ClientTransport {
+public:
+	std::vector<Bytes> sent;
+	std::string openedHost;
+	std::uint16_t openedPort = 0;
+	int closes = 0;
+	bool initResult = true;
+
+	bool init() override { return initResult; }
+	bool open(const std::string& host, std::uint16_t port) override
+	{
+		openedHost = host;
+		openedPort = port;
+		return true;
+	}
+	void close() override
+	{
+		++closes;
+		if (m_sink)
+			m_sink->transportDisconnected();
+	}
+	void poll() override { }
+	bool send(const unsigned char* data, std::size_t size) override
+	{
+		sent.emplace_back(data, data + size);
+		return true;
+	}
+	std::uint16_t defaultPort() const override { return 4242; }
+
+	// What a real transport would report.
+	void up()
+	{
+		if (m_sink)
+			m_sink->transportConnected();
+	}
+	void down()
+	{
+		if (m_sink)
+			m_sink->transportDisconnected();
+	}
+	void deliver(const Bytes& packet)
+	{
+		if (m_sink)
+			m_sink->transportReceived(packet.data(), packet.size());
+	}
+};
+
+struct TestClient final : PVS_Client {
 	int connects = 0;
 	int disconnects = 0;
+	int joined = 0;
+	int channelMessages = 0;
+	int raw = 0;
 
 	void onConnect() override { ++connects; }
 	void onDisconnect() override { ++disconnects; }
 	void onNameSet() override { }
 	void onNameDenied() override { }
-	void onChannelJoined() override { }
+	void onChannelJoined() override { ++joined; }
 	void onChannelDenied() override { }
 	void onChannelLeft() override { }
 	void onGetPeerList(std::vector<std::string>*) override { }
 	void onGetChannelList(std::vector<std::string>*, std::vector<std::string>*) override { }
 	void onMessageServer() override { }
-	void onMessageChannel() override { }
+	void onMessageChannel() override { ++channelMessages; }
 	void onMessageChannelPeer() override { }
-	void onRawMessageChannel() override { }
+	void onRawMessageChannel() override { ++raw; }
 	void onRawMessageChannelPeer() override { }
 	void onPeerJoinedChannel() override { }
 	void onPeerLeftChannel() override { }
@@ -41,22 +91,35 @@ struct TestClient final : PVS_Client {
 	void onError() override { }
 };
 
-// Delivers {PT_CONNECT, id} the way checkEvent() would.
-void receiveConnect(TestClient& client, ENetPeer& peer, unsigned int id)
+void put32(Bytes& b, unsigned int v)
 {
-	// Values go over the wire in network byte order.
-	const unsigned char bytes[] = { PT_CONNECT, static_cast<unsigned char>(id >> 24), static_cast<unsigned char>(id >> 16),
-		static_cast<unsigned char>(id >> 8), static_cast<unsigned char>(id) };
-	ENetPacket* packet = enet_packet_create(bytes, sizeof bytes, ENET_PACKET_FLAG_RELIABLE);
-	CHECK(packet != nullptr);
-	if (!packet)
-		return;
-	ENetEvent event {};
-	event.type = ENET_EVENT_TYPE_RECEIVE;
-	event.peer = &peer;
-	event.packet = packet;
-	client.receive(event);
-	enet_packet_destroy(packet);
+	b.push_back(static_cast<unsigned char>(v >> 24));
+	b.push_back(static_cast<unsigned char>(v >> 16));
+	b.push_back(static_cast<unsigned char>(v >> 8));
+	b.push_back(static_cast<unsigned char>(v));
+}
+
+void putString(Bytes& b, const std::string& s)
+{
+	b.insert(b.end(), s.begin(), s.end());
+	b.push_back(0);
+}
+
+Bytes connectPacket(unsigned int id)
+{
+	Bytes b { PT_CONNECT };
+	put32(b, id);
+	return b;
+}
+
+// Sets up a client on a fake transport; the returned pointer stays owned by the client.
+FakeTransport* attach(TestClient& client)
+{
+	auto transport = std::make_unique<FakeTransport>();
+	FakeTransport* fake = transport.get();
+	CHECK(client.setTransport(std::move(transport)));
+	CHECK(client.networkInitialized);
+	return fake;
 }
 
 }
@@ -64,31 +127,90 @@ void receiveConnect(TestClient& client, ENetPeer& peer, unsigned int id)
 int main()
 {
 	{
-		// Normal order: connect, then the server's id.
+		// Normal order: connect, then the server's id; requests go through the transport.
 		TestClient client;
-		ENetPeer peer {};
-		ENetEvent event {};
-		event.type = ENET_EVENT_TYPE_CONNECT;
-		event.peer = &peer;
-		client.connect(event);
-		receiveConnect(client, peer, 42);
+		FakeTransport* t = attach(client);
+		CHECK(client.requestConnect("room.example"));
+		CHECK(t->openedHost == "room.example" && t->openedPort == 4242);
+		CHECK(client.requestConnect("room.example", 5000));
+		CHECK(t->openedPort == 5000);
+
+		client.sendToServer(2, "before"); // not connected: nothing goes out
+		CHECK(t->sent.empty());
+
+		t->up();
+		t->deliver(connectPacket(42));
 		CHECK(client.connects == 1);
 		CHECK(client.idSet);
-		CHECK(client.getPVS_Peer() != nullptr && client.getPVS_Peer()->id == 42);
-		client.disconnect();
+		CHECK(client.getID() == 42);
+
+		client.sendToServer(2, "user|hash");
+		CHECK(t->sent.size() == 1);
+		Bytes expected { PT_MESSERVER };
+		put32(expected, 42);
+		expected.push_back(2);
+		putString(expected, "user|hash");
+		CHECK(!t->sent.empty() && t->sent.back() == expected);
+
+		// Join reply: ok, channel, description, 2 peers.
+		Bytes join { PT_REQUESTJOINCHANNEL, 1 };
+		putString(join, "PVSL0032Main");
+		putString(join, "lobby");
+		put32(join, 2);
+		put32(join, 42);
+		putString(join, "me");
+		join.push_back(0);
+		put32(join, 7);
+		putString(join, "friend");
+		join.push_back(0);
+		t->deliver(join);
+		CHECK(client.joined == 1);
+		CHECK(client.channelManager.channelExists("PVSL0032Main"));
+
+		// A relayed chat message from peer 7.
+		Bytes chat { PT_MESCHANNEL };
+		put32(chat, 7);
+		chat.push_back(0);
+		putString(chat, "PVSL0032Main");
+		putString(chat, "hello");
+		t->deliver(chat);
+		CHECK(client.channelMessages == 1);
+		CHECK(client.currentString == "hello" && client.currentPVS_PeerName == "friend");
+
+		// A raw message keeps its own copy of exactly `length` bytes.
+		Bytes raw { PT_RAWMESCHANNEL };
+		put32(raw, 7);
+		raw.push_back(0);
+		putString(raw, "PVSL0032Main");
+		put32(raw, 3);
+		raw.insert(raw.end(), { 'a', 'b', 'c' });
+		t->deliver(raw);
+		CHECK(client.raw == 1 && client.currentRaw == "abc");
+		// A length past the end of the packet is refused.
+		Bytes shortRaw { PT_RAWMESCHANNEL };
+		put32(shortRaw, 7);
+		shortRaw.push_back(0);
+		putString(shortRaw, "PVSL0032Main");
+		put32(shortRaw, 100);
+		shortRaw.insert(shortRaw.end(), { 'x' });
+		t->deliver(shortRaw);
+		CHECK(client.raw == 1);
+
+		client.requestDisconnect();
+		CHECK(t->closes == 1);
 		CHECK(client.disconnects == 1);
+		CHECK(!client.connected);
+		CHECK(!client.channelManager.channelExists("PVSL0032Main"));
 	}
 	{
 		// PT_CONNECT after the disconnect cleared the peer data.
 		TestClient client;
-		ENetPeer peer {};
-		ENetEvent event {};
-		event.type = ENET_EVENT_TYPE_CONNECT;
-		event.peer = &peer;
-		client.connect(event);
-		client.disconnect();
+		FakeTransport* t = attach(client);
+		t->up();
+		t->down();
+		CHECK(client.disconnects == 1);
 		CHECK(client.getPVS_Peer() == nullptr);
-		receiveConnect(client, peer, 42);
+		t->deliver(connectPacket(42));
 		CHECK(client.connects == 0);
 		CHECK(!client.idSet);
 		CHECK(client.getID() == 0);
@@ -96,10 +218,25 @@ int main()
 	{
 		// PT_CONNECT before any connection.
 		TestClient client;
-		ENetPeer peer {};
-		receiveConnect(client, peer, 7);
+		FakeTransport* t = attach(client);
+		t->deliver(connectPacket(7));
 		CHECK(client.connects == 0);
 		CHECK(!client.idSet);
+	}
+	{
+		// A transport that cannot start leaves the client uninitialized and inert.
+		TestClient client;
+		auto transport = std::make_unique<FakeTransport>();
+		transport->initResult = false;
+		CHECK(!client.setTransport(std::move(transport)));
+		CHECK(!client.networkInitialized);
+		CHECK(!client.requestConnect("room.example"));
+	}
+	{
+		// The default transport is ENet; it initializes without a network.
+		TestClient client;
+		CHECK(client.initNetwork());
+		CHECK(client.getTransport() != nullptr && client.getTransport()->defaultPort() == 2424);
 	}
 	TEST_MAIN_END();
 }
