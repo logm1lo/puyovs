@@ -1,6 +1,6 @@
-# Keeps the pinned action SHAs and submodules current. The container image digests in ci.yml are
-# bumped by hand. Submodule bumps still need the dependency report
-# (docs/security/dependencies.md) and a review before merging.
+# Keeps the pinned action SHAs, submodules and the ClusterFuzzLite base image current. The
+# container image digests in ci.yml and release.yml are bumped by hand. Submodule bumps still
+# need the dependency report (docs/security/dependencies.md) and a review before merging.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -11,3 +11,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  - package-ecosystem: docker
+    directory: /.clusterfuzzlite
+    schedule:
+      interval: weekly

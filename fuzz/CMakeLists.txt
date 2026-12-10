@@ -8,10 +8,20 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   message(FATAL_ERROR "PVS_FUZZ needs clang (libFuzzer)")
 endif()
 
+# OSS-Fuzz and ClusterFuzzLite pass their sanitizer flags in CFLAGS/CXXFLAGS and the engine in
+# LIB_FUZZING_ENGINE; .clusterfuzzlite/build.sh hands that over as PVS_FUZZ_ENGINE. Without it,
+# the targets use libFuzzer with ASan and UBSan. (PVS_FUZZ_ENGINE is declared in the top-level
+# CMakeLists.txt.)
+
 function(pvs_fuzzer name)
   add_executable(${name} ${name}.cpp)
-  target_compile_options(${name} PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
-  target_link_options(${name} PRIVATE -fsanitize=fuzzer,address,undefined)
+  if(PVS_FUZZ_ENGINE)
+    separate_arguments(_engine UNIX_COMMAND "${PVS_FUZZ_ENGINE}")
+    target_link_options(${name} PRIVATE ${_engine})
+  else()
+    target_compile_options(${name} PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
+    target_link_options(${name} PRIVATE -fsanitize=fuzzer,address,undefined)
+  endif()
   target_compile_features(${name} PRIVATE cxx_std_17)
   target_link_libraries(${name} ${ARGN})
   # Same warnings (and -Werror with PVS_WERROR) as the rest of our code.

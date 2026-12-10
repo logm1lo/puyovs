@@ -83,8 +83,11 @@ set(OPT_DEF_LIBC ON)
 
 # Fuzz builds: coverage instrumentation (and UBSan) for every library the harnesses link, not just
 # the harness files. Without this libFuzzer gets no feedback from the parsers it is testing.
+# Under ClusterFuzzLite (PVS_FUZZ_ENGINE set, see fuzz/CMakeLists.txt) CFLAGS and CXXFLAGS already
+# carry the sanitizer and coverage flags for the run, so nothing is added here.
 option(PVS_FUZZ "Build libFuzzer targets in fuzz/" OFF)
-if(PVS_FUZZ)
+set(PVS_FUZZ_ENGINE "" CACHE STRING "Fuzzing engine link flags from the environment (empty: libFuzzer + ASan + UBSan)")
+if(PVS_FUZZ AND NOT PVS_FUZZ_ENGINE)
   add_compile_options(-fsanitize=fuzzer-no-link,undefined -fno-sanitize-recover=undefined)
   add_link_options(-fsanitize=undefined)
 endif()
