@@ -95,6 +95,9 @@ void EnetTransport::poll()
 				m_up = true;
 				if (m_sink)
 					m_sink->transportConnected();
+			} else if (event.peer != m_peer) {
+				// Someone connected to us: drop them so they do not hold the host's only slot.
+				enet_peer_reset(event.peer);
 			}
 			break;
 		case ENET_EVENT_TYPE_RECEIVE:

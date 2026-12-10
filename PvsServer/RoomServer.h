@@ -21,7 +21,12 @@ struct RoomConfig {
 	// Lower-case hex MD5 of the room password, as the client sends it at login. Empty: any
 	// password is accepted.
 	std::string passwordMd5Hex;
-	std::size_t maxPeers = 16;
+	std::size_t maxPeers = 16; // logged-in players
+	// Connections that have not logged in yet are counted on their own, so they can never take
+	// a player's place, and must log in within loginTimeoutMs.
+	std::size_t maxPendingLogins = 4;
+	std::size_t maxConnectionsPerAddress = 4;
+	std::int64_t loginTimeoutMs = 15 * 1000;
 	std::size_t maxChannels = 64;
 	std::size_t maxChannelsPerPeer = 16;
 	std::size_t maxChannelNameBytes = 128;
@@ -42,6 +47,9 @@ public:
 		// Closes the connection. The server has already forgotten it; a later closed() for it
 		// is ignored.
 		virtual void close(ConnId conn) = 0;
+		// Neither send() nor close() may call back into the RoomServer (received, closed,
+		// opened, tick): the server is in the middle of walking its peers and rooms. A host
+		// that sees a write error queues it and reports closed() afterwards.
 
 	protected:
 		~Output() = default;
@@ -75,7 +83,8 @@ private:
 		std::vector<std::string> channels;
 		double tokens = 0;
 		std::int64_t lastRefillMs = 0;
-		std::int64_t lastActivityMs = 0;
+		std::int64_t openedMs = 0;
+		std::int64_t lastActivityMs = 0; // last packet after login
 	};
 	struct Member {
 		std::uint32_t id;
@@ -109,7 +118,7 @@ private:
 	void onServerMessage(ConnId conn, Peer& p, unsigned char sub, const std::string& text, std::int64_t nowMs);
 	void onLogin(ConnId conn, Peer& p, const std::string& text, std::int64_t nowMs);
 	void onName(ConnId conn, Peer& p, const std::string& name);
-	void onCreate(ConnId conn, Peer& p, const std::string& name, const std::string& description, unsigned char status);
+	void onCreate(ConnId conn, Peer& p, const std::string& name, const std::string& description, unsigned char status, bool locked);
 	void onJoin(ConnId conn, Peer& p, const std::string& name, unsigned char status);
 	void leave(Peer& p, const std::string& name);
 

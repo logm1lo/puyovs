@@ -75,7 +75,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 		server.received(conn, data + pos, take, now);
 		pos += take;
 	}
-	if (server.peerCount() > config.maxPeers || server.channelCount() > config.maxChannels)
+	if (server.peerCount() > config.maxPeers + config.maxPendingLogins || server.channelCount() > config.maxChannels)
 		__builtin_trap();
 	return 0;
 }

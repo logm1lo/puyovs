@@ -1,5 +1,6 @@
 #include "RoomServer.h"
 
+#include "FrameCodec.h"
 #include "PVS_Packet.h"
 
 #include <algorithm>
@@ -167,10 +168,20 @@ void RoomServer::sendServer(ConnId conn, unsigned char sub, const std::string& t
 
 void RoomServer::sendChannelList(ConnId conn)
 {
+	// As many rooms as fit in one frame; with the default limits the full list could not.
+	Builder entries(0);
+	entries.b.clear();
+	std::uint32_t count = 0;
+	for (const auto& [name, channel] : m_channels) {
+		const std::size_t entry = name.size() + 1 + channel.description.size() + 1;
+		if (1 + 4 + entries.b.size() + entry > kMaxFrame)
+			break;
+		entries.str(name).str(channel.description);
+		++count;
+	}
 	Builder b(PT_CHANNELLIST);
-	b.u32(static_cast<std::uint32_t>(m_channels.size()));
-	for (const auto& [name, channel] : m_channels)
-		b.str(name).str(channel.description);
+	b.u32(count);
+	b.b.insert(b.b.end(), entries.b.begin(), entries.b.end());
 	sendTo(conn, b.b);
 }
 
@@ -223,7 +234,14 @@ bool RoomServer::validChannelName(const std::string& name) const
 
 void RoomServer::opened(ConnId conn, const std::string& address, std::int64_t nowMs)
 {
-	if (conn == 0 || m_peers.count(conn) || m_peers.size() >= m_config.maxPeers || m_nextId == 0) {
+	std::size_t pending = 0;
+	std::size_t fromAddress = 0;
+	for (const auto& [other, q] : m_peers) {
+		pending += q.loggedIn ? 0 : 1;
+		fromAddress += q.address == address ? 1 : 0;
+	}
+	if (conn == 0 || m_peers.count(conn) || pending >= m_config.maxPendingLogins || fromAddress >= m_config.maxConnectionsPerAddress
+		|| m_nextId == 0) {
 		m_out.close(conn);
 		return;
 	}
@@ -232,6 +250,7 @@ void RoomServer::opened(ConnId conn, const std::string& address, std::int64_t no
 	p.address = address;
 	p.tokens = m_config.burstPackets;
 	p.lastRefillMs = nowMs;
+	p.openedMs = nowMs;
 	p.lastActivityMs = nowMs;
 	const std::uint32_t id = p.id;
 	m_peers.emplace(conn, std::move(p));
@@ -261,7 +280,8 @@ void RoomServer::tick(std::int64_t nowMs)
 {
 	std::vector<ConnId> idle;
 	for (const auto& [conn, p] : m_peers) {
-		if (nowMs - p.lastActivityMs > m_config.idleTimeoutMs)
+		const bool late = p.loggedIn ? nowMs - p.lastActivityMs > m_config.idleTimeoutMs : nowMs - p.openedMs > m_config.loginTimeoutMs;
+		if (late)
 			idle.push_back(conn);
 	}
 	for (ConnId conn : idle)
@@ -278,7 +298,10 @@ void RoomServer::received(ConnId conn, const unsigned char* data, std::size_t si
 		drop(conn);
 		return;
 	}
-	p.lastActivityMs = nowMs;
+	// Only a logged-in player's packets keep the connection alive; before that the login
+	// deadline applies.
+	if (p.loggedIn)
+		p.lastActivityMs = nowMs;
 
 	packetReader pr(data, size);
 	unsigned char type = 0;
@@ -319,7 +342,7 @@ void RoomServer::received(ConnId conn, const unsigned char* data, std::size_t si
 		unsigned char status = 0;
 		char lock = 0, autoDestroy = 0;
 		if (pr.getString(name) && pr.getString(description) && pr.getValue(status) && pr.getValue(lock) && pr.getValue(autoDestroy))
-			onCreate(conn, p, name, description, status);
+			onCreate(conn, p, name, description, status, lock != 0);
 		break;
 	}
 	case PT_REQUESTJOINCHANNEL: {
@@ -476,8 +499,17 @@ void RoomServer::onLogin(ConnId conn, Peer& p, const std::string& text, std::int
 			drop(conn);
 		return;
 	}
+	std::size_t players = 0;
+	for (const auto& [other, q] : m_peers)
+		players += q.loggedIn ? 1 : 0;
+	if (players >= m_config.maxPeers) {
+		sendServer(conn, kSubLogin, "tempBanned|60");
+		drop(conn);
+		return;
+	}
 	p.loggedIn = true;
 	p.user = user;
+	p.lastActivityMs = nowMs;
 	sendServer(conn, kSubLogin, "ok:0");
 	sendChannelList(conn);
 }
@@ -506,7 +538,7 @@ void RoomServer::onName(ConnId conn, Peer& p, const std::string& name)
 	sendTo(conn, Builder(PT_NAME).u8(1).str(name).str(std::string()).b);
 }
 
-void RoomServer::onCreate(ConnId conn, Peer& p, const std::string& name, const std::string& description, unsigned char status)
+void RoomServer::onCreate(ConnId conn, Peer& p, const std::string& name, const std::string& description, unsigned char status, bool locked)
 {
 	if (m_channels.count(name)) {
 		// The game enters existing rooms (the lobby, match rooms) by creating them.
@@ -522,6 +554,7 @@ void RoomServer::onCreate(ConnId conn, Peer& p, const std::string& name, const s
 	// rooms cannot pile up.
 	Channel channel;
 	channel.description = description;
+	channel.locked = locked;
 	m_channels.emplace(name, std::move(channel));
 	sendToLoggedIn(Builder(PT_NEWCHANNEL).u8(1).str(name).str(description).b);
 	onJoin(conn, p, name, status);

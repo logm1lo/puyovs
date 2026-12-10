@@ -3,6 +3,7 @@
 // (H1 in docs/security/network-findings.md), crashed on PT_NAME with an unknown id, let anyone
 // change any room's description or status, and answered joins with a stale description.
 
+#include "../PvsServer/FrameCodec.h"
 #include "../PvsServer/RoomServer.h"
 #include "../PVS_ENet/PVS_Packet.h"
 #include "check.h"
@@ -365,10 +366,72 @@ void limits()
 		RoomConfig config;
 		config.maxPeers = 2;
 		Room r(config);
-		r.open(1);
-		r.open(2);
-		r.open(3);
+		r.player(1, "alice");
+		r.player(2, "bob", "10.0.0.2");
+		r.open(3, "10.0.0.3");
+		r.login(3, "carol");
+		CHECK(r.lastServerText(3, 2) == "tempBanned|60");
 		CHECK(r.out.closedConns.count(3) == 1 && r.server.peerCount() == 2);
+	}
+	{
+		// Connections that never log in cannot fill the room (found by review: 16 silent
+		// connections used to take every slot). They have their own small cap, a per-address
+		// cap and a login deadline, and junk before login does not keep them alive.
+		RoomConfig config;
+		config.maxPeers = 4;
+		Room r(config);
+		for (ConnId c = 1; c <= 4; ++c)
+			r.open(c, "10.0.0." + std::to_string(c));
+		r.open(5, "10.0.0.5");
+		CHECK(r.out.closedConns.count(5) == 1); // pending cap
+		r.now += 14 * 1000;
+		r.send(1, Packet(PT_CHANNELLIST)); // junk before login
+		r.now += 2 * 1000;
+		r.server.tick(r.now);
+		for (ConnId c = 1; c <= 4; ++c)
+			CHECK(r.out.closedConns.count(c) == 1);
+		CHECK(r.server.peerCount() == 0);
+		r.player(6, "alice", "10.0.0.6");
+		CHECK(r.lastServerText(6, 2) == "ok:0");
+		// A logged-in player is not subject to the login deadline.
+		r.now += 60 * 1000;
+		r.server.tick(r.now);
+		CHECK(r.out.closedConns.count(6) == 0);
+
+		// One address: at most four connections at once.
+		Room s;
+		for (ConnId c = 1; c <= 4; ++c)
+			s.player(c, "user" + std::to_string(c), "10.9.9.9");
+		s.open(5, "10.9.9.9");
+		CHECK(s.out.closedConns.count(5) == 1 && s.server.peerCount() == 4);
+	}
+	{
+		// The channel list always fits in one frame, however many big rooms exist.
+		RoomConfig config;
+		config.maxChannelsPerPeer = 64;
+		Room r(config);
+		r.player(1, "alice");
+		for (int i = 0; i < 64; ++i)
+			r.create(1, std::string(100, 'a') + std::to_string(i), std::string(2000, 'd'));
+		CHECK(r.server.channelCount() == 64);
+		r.out.clear();
+		r.send(1, Packet(PT_CHANNELLIST));
+		const Bytes list = r.last(1, PT_CHANNELLIST);
+		CHECK(!list.empty() && list.size() <= pvs::room::kMaxFrame);
+		Parsed p(list);
+		const unsigned int n = p.u32();
+		CHECK(n > 0 && n < 64);
+		for (unsigned int i = 0; i < n; ++i)
+			CHECK(!p.str().empty() && p.str().size() == 2000);
+	}
+	{
+		// A locked room keeps its description.
+		Room r;
+		r.player(1, "alice");
+		r.send(1, Packet(PT_REQUESTNEWCHANNEL).str("fixed").str("keep").u8(0).u8(1).u8(1));
+		r.out.clear();
+		r.send(1, Packet(PT_CHANGEDESCRIPTION, false).str("fixed").str("changed"));
+		CHECK(r.out.sent.empty());
 	}
 	{
 		RoomConfig config;
