@@ -83,44 +83,54 @@ ImportResult importUserContent(const QString& oldRoot, const QString& dataRoot, 
 		const QFileInfo sourceInfo(source);
 		if (!sourceInfo.isDir() || sourceInfo.isSymLink())
 			continue;
+		const QString canonicalSource = sourceInfo.canonicalFilePath();
+		if (canonicalSource.isEmpty())
+			continue;
 
-		// Without FollowSymlinks the iterator does not descend into symlinked folders; symlinked
-		// entries are still listed, and skipped below. Special files (FIFOs, devices) are not
-		// listed without QDir::System.
-		QDirIterator it(source, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
-		while (it.hasNext()) {
-			const QString path = it.next();
-			const QFileInfo info = it.fileInfo();
-			const QString relative = QDir(source).relativeFilePath(path);
-			const QString destination = target + QLatin1Char('/') + relative;
-			if (info.isSymLink() || !isPlainRelative(relative) || !isInside(target, destination)
-				|| isGeneratedMusicFile(sub, relative)) {
-				++result.skipped;
-				continue;
-			}
-			if (info.isDir()) {
-				if (!QDir().mkpath(destination))
+		// Walk the folder by hand so nothing is entered that leads elsewhere. Qt 6 does not report
+		// an NTFS junction as a symlink, and a recursive QDirIterator descends into it, so every
+		// entry must also resolve (canonicalFilePath follows symlinks, junctions and mount points)
+		// to a path inside the source folder. Special files (FIFOs, devices) are not listed
+		// without QDir::System.
+		QStringList pending { source };
+		while (!pending.isEmpty()) {
+			QDirIterator it(pending.takeLast(), QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
+			while (it.hasNext()) {
+				const QString path = it.next();
+				const QFileInfo info = it.fileInfo();
+				const QString relative = QDir(source).relativeFilePath(path);
+				const QString destination = target + QLatin1Char('/') + relative;
+				const QString resolved = info.canonicalFilePath();
+				if (info.isSymLink() || resolved.isEmpty() || !isInside(canonicalSource, resolved)
+					|| !isPlainRelative(relative) || !isInside(target, destination) || isGeneratedMusicFile(sub, relative)) {
+					++result.skipped;
+					continue;
+				}
+				if (info.isDir()) {
+					if (!QDir().mkpath(destination))
+						result.failed = true;
+					pending.append(path);
+					continue;
+				}
+				if (!info.isFile() || QFileInfo::exists(destination)) {
+					++result.skipped;
+					continue;
+				}
+				if (result.copied + 1 > limits.maxFiles || result.bytes + info.size() > limits.maxBytes) {
+					result.limitReached = true;
+					return result;
+				}
+				if (!QDir().mkpath(QFileInfo(destination).path()) || !QFile::copy(path, destination)) {
 					result.failed = true;
-				continue;
-			}
-			if (!info.isFile() || QFileInfo::exists(destination)) {
-				++result.skipped;
-				continue;
-			}
-			if (result.copied + 1 > limits.maxFiles || result.bytes + info.size() > limits.maxBytes) {
-				result.limitReached = true;
-				return result;
-			}
-			if (!QDir().mkpath(QFileInfo(destination).path()) || !QFile::copy(path, destination)) {
-				result.failed = true;
-				continue;
-			}
-			QFile::setPermissions(destination, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-			++result.copied;
-			result.bytes += info.size();
-			if (progress && !progress(result.copied)) {
-				result.cancelled = true;
-				return result;
+					continue;
+				}
+				QFile::setPermissions(destination, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+				++result.copied;
+				result.bytes += info.size();
+				if (progress && !progress(result.copied)) {
+					result.cancelled = true;
+					return result;
+				}
 			}
 		}
 	}

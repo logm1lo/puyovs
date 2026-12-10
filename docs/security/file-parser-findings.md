@@ -246,6 +246,15 @@ Only items at 80% confidence or higher are listed. Severity assumes the user ins
 - Scenario: A sound pack ships an `.ogg` whose pages make the bisection read more data after the page it keeps, so that page's header bytes change before they are used. When the sound plays again, `reset()` seeks to 0, libogg gets lacing values that do not match the body, and the client crashes or decodes from memory past the page.
 - Fix (`85315cc`): `VorbisReader` no longer calls `ov_pcm_seek`; it seeks with `ov_raw_seek` to the start and decodes forward, as the old reader did. Test: `Tests/data/stale_page_seek.ogg` in `test_vorbis_comments`, plus checks that seeks stay sample exact. Also a fuzz seed.
 
+### 21. The import from an older folder follows NTFS junctions
+
+- Location: `Client/importdata.cpp` `importUserContent` (Windows only)
+- CWE: CWE-59
+- Severity: Low to Medium (Windows only; the user has to pick a crafted old folder in the one-time import dialog; files are copied locally, not sent anywhere)
+- Confidence: 95% (reproduced: the junction case in `test_importdata` fails in CI run 48477712158 on Windows)
+- Scenario: An old Puyo VS folder, for example one shared as an archive or one another local account can write to, holds `User\Characters\x` as a junction to `C:\Users\victim\Documents`, which any user can create without admin rights. Qt 6 does not report a junction as a symlink and the recursive iterator descends into it, so the import copies everything there into the PuyoVS data folder; a junction to `C:\` walks the whole drive, since skipped entries don't count toward the file limit.
+- Fix: the import walks each folder by hand and skips, without entering, any entry that is a symlink or whose canonical path is outside the source folder. Test: the junction case in `test_importdata` (Windows); the symlink cases cover the same check on Linux.
+
 ## Needs manual check
 
 - Findings 18 to 20 were not checked against the xiph/vorbis issue tracker, so whether upstream knows about them is unknown. Reporting them is an outward step for the maintainer of this fork to decide.

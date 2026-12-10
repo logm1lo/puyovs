@@ -129,7 +129,7 @@ where the table says otherwise.
 | F8 Updater databases | Removed with the updater | `6a934e2` |
 | E1 Command line | `--remove-cruft` removed with the updater | `6a934e2` |
 | W1 Files written (section 4) | Fixed: every write goes under one data folder (`Client/paths.h`): the per-user folder, created 0700, or the portable folder. Replays, chat logs, playlists and `cache.db` no longer go to the current directory or next to the executable; replay folder names are sanitized and creation errors checked. `Settings.json` is no longer copied from the start folder | `05b0954`, `a43e73e` |
-| W2 Import from an older folder | New: copies only regular files under known `User/` folders, never follows symlinks, never overwrites, 50,000 files and 8 GiB at most, copies readable by the user only | `3b46a39` |
+| W2 Import from an older folder | New: copies only regular files under known `User/` folders, never follows symlinks or NTFS junctions (finding 21 in `file-parser-findings.md`), never overwrites, 50,000 files and 8 GiB at most, copies readable by the user only | `3b46a39` |
 | E2 DLL and plugin loading (Windows) | Fixed in code, not yet built on Windows: `SetDefaultDllDirectories` first in `main()`, `dinput8.dll` from System32 only, Qt plugins only from next to the executable, per-user install prefix instead of `C:\PuyoVS`, UTF-8 code page manifest | `fd9efdd` |
 
 Ten riskiest locations from section 6: 1 to 8 and 10 are fixed (commits above). 9 (TinyXML) is

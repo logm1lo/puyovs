@@ -10,8 +10,8 @@
 //
 // The old folder can hold packs from anyone, so the copy only reads files and never parses
 // them: only User/{Characters,Backgrounds,Puyo,Sounds,Music,Replays}, regular files only,
-// symlinks skipped (never followed), every destination checked to stay inside its folder,
-// existing files never overwritten, and hard limits on file count and total size. Copies are
+// symlinks, junctions and anything else that resolves outside its folder skipped and never
+// entered, every destination checked to stay inside its folder, existing files never overwritten, and hard limits on file count and total size. Copies are
 // readable by the user only. The playlists and playlist cache directly in User/Music are made
 // by the game and hold paths into their own folder, so they are neither imported nor counted as
 // user content. Settings.json is not imported: b29's predates the folder name
@@ -24,7 +24,7 @@ struct ImportLimits {
 
 struct ImportResult {
 	qint64 copied = 0;
-	qint64 skipped = 0; // symlinks, special files, files already there, names that would leave
+	qint64 skipped = 0; // links and junctions, special files, files already there, names that would leave
 	qint64 bytes = 0;
 	bool limitReached = false;
 	bool cancelled = false;
