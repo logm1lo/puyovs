@@ -1,0 +1,48 @@
+# Flatpak for PuyoVS (the maintained fork). Built by .github/workflows/release.yml with
+# flatpak-builder; the runtime is Flathub's, so KDE's Qt and the freedesktop OpenSSL get their
+# updates from Flathub, not from a rebuild of this app.
+app-id: io.github.logm1lo.PuyoVS
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+command: PuyoVS
+finish-args:
+  # Online play and private rooms.
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # No --filesystem: user data lives in the app's own folder (~/.var/app/<id>/data/PuyoVS),
+  # and music, packs and replays from elsewhere are opened through the file chooser portal.
+  # Gamepads need: flatpak override --user --device=all io.github.logm1lo.PuyoVS
+modules:
+  - name: PuyoVS
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      # The SDK has CMake 4, which refuses the vendored glm's cmake_minimum_required (the presets
+      # set the same).
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+      # The bundled, patched libvorbis (docs/security/dependencies.md).
+      - -DPVS_BUNDLED_VORBIS=ON
+      # SDL2 (joysticks and audio output) comes from the runtime, which keeps it patched.
+      # QtKeychain isn't in the runtime; the login hash stays in Settings.json (0600) inside
+      # the app's own folder.
+      - -DPVS_USE_KEYCHAIN=OFF
+      - -DPVS_BUILD_TESTS=OFF
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .build-hard
+          - .build-linux-asan
+          - .build-asan
+          - .build-base
+          - .build-clang
+          - .build-bundled
+          - .build-linux-release
+          - .build-fuzz
+          - .flatpak-builder
