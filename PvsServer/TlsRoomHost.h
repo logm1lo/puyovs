@@ -14,6 +14,7 @@
 
 #include <map>
 #include <memory>
+#include <random>
 #include <vector>
 
 class QSslSocket;
@@ -35,7 +36,9 @@ struct TlsHostConfig {
 	HostIdentity identity;
 	int maxHandshakes = 64;
 	int maxHandshakesPerAddress = 4;
+	int maxHandshakesPerGroup = 16; // an IPv4 /24 or IPv6 /48 (see groupKey)
 	qint64 handshakeTimeoutMs = 10 * 1000;
+	std::uint32_t evictionSeed = 0; // 0: seeded from std::random_device; tests fix it
 	qint64 maxUnsentBytes = 1024 * 1024; // a connection that falls further behind is closed
 	int tickMs = 1000;
 	bool verbose = false; // log peer addresses
@@ -96,6 +99,7 @@ private:
 	ConnId m_nextConn = 1;
 	quint16 m_port = 0;
 	QElapsedTimer m_clock;
+	std::mt19937 m_rng;
 	QTimer* m_ticker = nullptr;
 };
 

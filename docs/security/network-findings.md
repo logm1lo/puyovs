@@ -199,6 +199,19 @@ Severity counts (section "Findings"): critical 0, high 1, medium 2, low 4.
 - Scenario: `disconnect()` deletes the peer data and clears `serverPeer->data`, so `getPVS_Peer()` returns null. A server that sends `PT_CONNECT` again at that point, or before any connection, makes the client write the id through the null pointer and crash.
 - Status: fixed in `c327b83`; `test_pvs_client` segfaults on the parent commit. Found as a below-bar note by the eighth `/security-review`.
 
+### L6. Room host: half-open TLS handshakes could fill every slot (fixed)
+
+- **Where:** `PvsServer/TlsRoomHost.cpp`, `incoming()`, before the fix.
+- **CWE:** CWE-400, CWE-770. **Severity:** medium with `--allow-public`, low otherwise (LAN or
+  VPN peers only). **Confidence:** 85%. Found by the Stage B fresh-context review.
+- **Scenario:** an attacker opens TCP connections and never sends a ClientHello, 4 from each of 16
+  IPv6 /64s (one home /56 has them), filling all 64 handshake slots. New connections were refused
+  until the 10 s timeout, and reconnecting kept every real guest out.
+- **Fix:** handshakes are also capped per network group (IPv4 /24, IPv6 /48; 16 by default), and
+  when all slots are taken a newcomer from a quieter group replaces a random handshake from the
+  busiest group, as RoomServer does for pending logins. `test_tls_host` fills the slots from
+  127.0.0.0/24 and joins from 127.0.1.1; it fails on the old code.
+
 ## Needs manual check
 
 - Resolved 2026-12-08 (second `/security-review` note): positions and divider in `p`, `m` and `q`

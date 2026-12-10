@@ -9,6 +9,7 @@
 #include <QTcpServer>
 #include <QTimer>
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -54,6 +55,7 @@ TlsRoomHost::TlsRoomHost(TlsHostConfig config, QObject* parent)
 	, m_config(std::move(config))
 	, m_room(std::make_unique<RoomServer>(m_config.room, static_cast<RoomServer::Output&>(*this)))
 {
+	m_rng.seed(m_config.evictionSeed != 0 ? m_config.evictionSeed : std::random_device {}());
 	m_clock.start();
 }
 
@@ -150,20 +152,61 @@ void TlsRoomHost::incoming(qintptr descriptor)
 	const QHostAddress peer = socket->peerAddress();
 	const std::string key = addressKey(peer);
 
-	int handshaking = 0;
-	int fromAddress = 0;
-	for (const auto& entry : m_conns) {
-		if (entry.second.encrypted || entry.second.closing)
-			continue;
-		++handshaking;
-		fromAddress += entry.second.addressKey == key ? 1 : 0;
-	}
-	if (key.empty() || handshaking >= m_config.maxHandshakes || fromAddress >= m_config.maxHandshakesPerAddress) {
+	const std::string group = groupKey(peer);
+	auto refuse = [&](const char* why) {
 		socket->abort();
 		socket->deleteLater();
 		if (m_config.verbose)
-			log(QStringLiteral("refused a connection from %1: too many handshakes").arg(peer.toString()));
+			log(QStringLiteral("refused a connection from %1: %2").arg(peer.toString(), QLatin1String(why)));
+	};
+	if (key.empty() || group.empty()) {
+		refuse("no address");
 		return;
+	}
+
+	// Half-open handshakes cost the room a slot each and prove nothing about the peer, so they
+	// are limited per address, per network group (an IPv4 /24 or IPv6 /48), and in total. When
+	// the total is reached, a newcomer from a quieter group takes the place of a random
+	// handshake from the busiest group: one network cannot keep everyone else out by holding
+	// every slot.
+	int handshaking = 0;
+	int fromAddress = 0;
+	std::map<std::string, std::vector<ConnId>> byGroup;
+	for (const auto& [cid, c] : m_conns) {
+		if (c.encrypted || c.closing)
+			continue;
+		++handshaking;
+		fromAddress += c.addressKey == key ? 1 : 0;
+		byGroup[c.groupKey].push_back(cid);
+	}
+	const int fromGroup = static_cast<int>(byGroup[group].size());
+	if (fromAddress >= m_config.maxHandshakesPerAddress) {
+		refuse("too many handshakes from this address");
+		return;
+	}
+	if (fromGroup >= m_config.maxHandshakesPerGroup) {
+		refuse("too many handshakes from this network");
+		return;
+	}
+	if (handshaking >= m_config.maxHandshakes) {
+		std::size_t busiest = 0;
+		for (const auto& entry : byGroup)
+			busiest = std::max(busiest, entry.second.size());
+		if (static_cast<std::size_t>(fromGroup) + 1 >= busiest) {
+			// The newcomer's own network would become (or stay) the busiest one.
+			refuse("too many handshakes");
+			return;
+		}
+		std::vector<ConnId> candidates;
+		for (const auto& entry : byGroup) {
+			if (entry.second.size() == busiest)
+				candidates.insert(candidates.end(), entry.second.begin(), entry.second.end());
+		}
+		std::uniform_int_distribution<std::size_t> pick(0, candidates.size() - 1);
+		const ConnId victim = candidates[pick(m_rng)];
+		if (m_config.verbose)
+			log(QStringLiteral("dropped handshake %1 to make room").arg(victim));
+		teardown(victim);
 	}
 
 	const ConnId id = m_nextConn++;
@@ -171,7 +214,7 @@ void TlsRoomHost::incoming(qintptr descriptor)
 	c.socket = socket;
 	c.peer = peer;
 	c.addressKey = key;
-	c.groupKey = groupKey(peer);
+	c.groupKey = group;
 	c.openedMs = m_clock.elapsed();
 	m_conns.emplace(id, std::move(c));
 

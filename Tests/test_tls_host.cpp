@@ -10,6 +10,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
+#include <QNetworkProxy>
 #include <QSslSocket>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -79,6 +80,12 @@ struct Guest {
 		});
 	}
 	void connectTo(quint16 port) { socket.connectToHostEncrypted(QStringLiteral("127.0.0.1"), port); }
+	// From another loopback address, which the host counts as another network (127.0.1.0/24).
+	void connectFrom(const char* source, quint16 port)
+	{
+		socket.bind(QHostAddress(QString::fromLatin1(source)));
+		connectTo(port);
+	}
 	void send(const Bytes& packet)
 	{
 		const Bytes f = framed(packet);
@@ -107,9 +114,14 @@ struct Guest {
 struct Raw {
 	QTcpSocket socket;
 	bool gone = false;
-	Raw() { QObject::connect(&socket, &QTcpSocket::disconnected, [this] { gone = true; }); }
-	bool open(quint16 port)
+	Raw()
 	{
+		QObject::connect(&socket, &QTcpSocket::disconnected, [this] { gone = true; });
+	}
+	bool open(quint16 port, const char* source = nullptr)
+	{
+		if (source)
+			socket.bind(QHostAddress(QString::fromLatin1(source)));
 		socket.connectToHost(QStringLiteral("127.0.0.1"), port);
 		return waitFor([this] { return socket.state() == QAbstractSocket::ConnectedState; }, 3000);
 	}
@@ -136,6 +148,9 @@ TlsHostConfig baseConfig(const HostIdentity& id)
 int main(int argc, char** argv)
 {
 	QCoreApplication app(argc, argv);
+	// Loopback only: no system proxy lookup, which libproxy answers with allocations
+	// LeakSanitizer reports.
+	QNetworkProxyFactory::setUseSystemConfiguration(false);
 	QTemporaryDir tmp;
 	const auto made = HostIdentityStore::loadOrCreate(tmp.path() + QStringLiteral("/id"));
 	CHECK(made.identity.has_value());
@@ -217,6 +232,47 @@ int main(int argc, char** argv)
 		CHECK(waitFor([&] { return c.gone; }, 2000));
 		CHECK(!a.gone && !b.gone);
 		CHECK(host.connectionCount() == 2);
+	}
+	{
+		// Silent connections from one network cannot hold every handshake slot: when all are
+		// taken, a guest from another network takes the place of one of them.
+		TlsHostConfig config = baseConfig(id);
+		config.maxHandshakes = 4;
+		config.maxHandshakesPerAddress = 4;
+		config.maxHandshakesPerGroup = 4;
+		config.handshakeTimeoutMs = 20000;
+		config.evictionSeed = 7;
+		TlsRoomHost host(config);
+		CHECK(host.start(nullptr));
+		Raw r1, r2, r3, r4;
+		for (Raw* r : { &r1, &r2, &r3, &r4 })
+			CHECK(r->open(host.port()));
+		CHECK(waitFor([&] { return host.connectionCount() == 4; }, 2000));
+		// Another one from the same network is refused: it is already the busiest.
+		Raw r5;
+		CHECK(r5.open(host.port()) || r5.gone);
+		CHECK(waitFor([&] { return r5.gone; }, 2000));
+		// A guest from another network gets in, and one silent connection goes.
+		Guest g;
+		g.connectFrom("127.0.1.1", host.port());
+		CHECK(waitFor([&] { return g.has(PT_CONNECT); }, 5000));
+		CHECK(waitFor([&] { return int(r1.gone) + int(r2.gone) + int(r3.gone) + int(r4.gone) == 1; }, 2000));
+	}
+	{
+		// At most maxHandshakesPerGroup from one network, whatever the addresses.
+		TlsHostConfig config = baseConfig(id);
+		config.maxHandshakesPerAddress = 1;
+		config.maxHandshakesPerGroup = 2;
+		config.handshakeTimeoutMs = 20000;
+		TlsRoomHost host(config);
+		CHECK(host.start(nullptr));
+		Raw a, b, c;
+		CHECK(a.open(host.port(), "127.0.0.2"));
+		CHECK(b.open(host.port(), "127.0.0.3"));
+		CHECK(waitFor([&] { return host.connectionCount() == 2; }, 2000));
+		CHECK(c.open(host.port(), "127.0.0.4") || c.gone);
+		CHECK(waitFor([&] { return c.gone; }, 2000));
+		CHECK(!a.gone && !b.gone);
 	}
 	{
 		// Public and wildcard addresses are refused unless asked for.
