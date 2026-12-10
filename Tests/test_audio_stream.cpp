@@ -10,10 +10,23 @@
 #include <alib/stream.h>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
 static std::string dataDir;
+
+// A UTF-8 path that stays UTF-8 on Windows too, where a narrow path means the ANSI code page.
+static std::filesystem::path utf8Path(const std::string& s)
+{
+#if defined(__cpp_char8_t)
+	return std::filesystem::path(std::u8string(s.begin(), s.end()));
+#else
+	return std::filesystem::u8path(s);
+#endif
+}
 
 // Little-endian WAV builder for the vgmstream RIFF cases.
 static void put32(std::string& b, uint32_t v)
@@ -56,11 +69,12 @@ static std::string dataChunk(uint32_t size)
 static bool fileAccepted(const std::string& fileName, const std::string& bytes)
 {
 	const std::string path = dataDir + "/" + fileName;
-	std::FILE* f = std::fopen(path.c_str(), "wb");
-	if (!f)
-		return false;
-	std::fwrite(bytes.data(), 1, bytes.size(), f);
-	std::fclose(f);
+	const std::filesystem::path fsPath = utf8Path(path);
+	{
+		std::ofstream f(fsPath, std::ios::binary);
+		if (!f.write(bytes.data(), static_cast<std::streamsize>(bytes.size())))
+			return false;
+	}
 	bool ok = false;
 	{
 		alib::Stream s(path.c_str());
@@ -71,8 +85,14 @@ static bool fileAccepted(const std::string& fileName, const std::string& bytes)
 			s.read(buf.data(), frames);
 		}
 	}
-	std::remove(path.c_str());
+	std::error_code ec;
+	std::filesystem::remove(fsPath, ec);
 	return ok;
+}
+static std::string readFile(const std::string& path)
+{
+	std::ifstream f(utf8Path(path), std::ios::binary);
+	return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
 }
 static bool wavAccepted(const std::string& name, const std::string& bytes)
 {
@@ -205,19 +225,10 @@ int main(int argc, char** argv)
 
 		const std::string lwav = dataDir + "/alert_copy.lwav";
 		{
-			std::FILE* in = std::fopen(wav.c_str(), "rb");
-			std::FILE* out = std::fopen(lwav.c_str(), "wb");
-			CHECK(in && out);
-			if (in && out) {
-				char b[4096];
-				size_t n;
-				while ((n = std::fread(b, 1, sizeof b, in)) > 0)
-					std::fwrite(b, 1, n, out);
-			}
-			if (in)
-				std::fclose(in);
-			if (out)
-				std::fclose(out);
+			const std::string bytes = readFile(wav);
+			CHECK(!bytes.empty());
+			std::ofstream out(utf8Path(lwav), std::ios::binary);
+			CHECK(out.write(bytes.data(), static_cast<std::streamsize>(bytes.size())).good());
 		}
 		alib::Stream refused(lwav.c_str());
 		CHECK(refused.error());
@@ -288,6 +299,14 @@ int main(int argc, char** argv)
 			CHECK(fileAccepted(std::string(258 - prefix - tail.size(), 'a') + tail, monoVag()));
 			CHECK(fileAccepted(std::string(259 - prefix - tail.size(), 'a') + "Left.vag", monoVag()));
 		}
+	}
+	{
+		// Audiolib gets UTF-8 file names. On Windows they used to go to fopen, which reads them
+		// in the ANSI code page, so a name outside it never opened. Written with byte escapes
+		// so the source encoding doesn't matter: "\u00f1_\u30c6\u30b9\u30c8.ogg".
+		const std::string ogg = readFile(dataDir + "/../../Assets/User/Sounds/Default/allclear.ogg");
+		CHECK(!ogg.empty());
+		CHECK(fileAccepted("\xc3\xb1_\xe3\x83\x86\xe3\x82\xb9\xe3\x83\x88.ogg", ogg));
 	}
 	TEST_MAIN_END();
 }
