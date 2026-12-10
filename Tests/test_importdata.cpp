@@ -8,7 +8,12 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QTemporaryDir>
+
+#include <cstdio>
+#include <filesystem>
+#include <system_error>
 
 namespace {
 
@@ -26,14 +31,38 @@ QByteArray read(const QString& path)
 	return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
+std::filesystem::path fsPath(const QString& path)
+{
+#ifdef _WIN32
+	return std::filesystem::path(path.toStdWString());
+#else
+	return std::filesystem::path(path.toStdString());
+#endif
+}
+
+// A real symlink. QFile::link makes a .lnk shortcut file on Windows, which is not one. On Windows
+// creating a symlink needs admin or developer mode; without it the caller skips its checks.
+bool symlink(const QString& target, const QString& link, bool directory)
+{
+	std::error_code ec;
+	if (directory)
+		std::filesystem::create_directory_symlink(fsPath(target), fsPath(link), ec);
+	else
+		std::filesystem::create_symlink(fsPath(target), fsPath(link), ec);
+	if (ec)
+		std::fprintf(stderr, "could not create symlink %s: %s; its checks are skipped\n", qPrintable(link), ec.message().c_str());
+	return !ec;
+}
+
 }
 
 int main()
 {
 	QTemporaryDir tmp;
 	CHECK(tmp.isValid());
-	const QString old = tmp.filePath("puyovs");
-	const QString data = tmp.filePath("PuyoVS");
+	// The folder names differ in more than case, so they are two folders on Windows too.
+	const QString old = tmp.filePath("old/puyovs");
+	const QString data = tmp.filePath("new/PuyoVS");
 	const QString outside = tmp.filePath("outside");
 
 	write(old + "/User/Characters/[PP20] Amitie/field.png", "png");
@@ -43,9 +72,16 @@ int main()
 	write(old + "/Settings.json", "{}");
 	write(outside + "/secret.txt", "secret");
 	write(data + "/User/Music/Normal/track.ogg", "mine");
-	CHECK(QFile::link(outside + "/secret.txt", old + "/User/Characters/link.png"));
+	const bool fileLink = symlink(outside + "/secret.txt", old + "/User/Characters/link.png", false);
 	CHECK(QDir().mkpath(old + "/User/Backgrounds"));
-	CHECK(QFile::link(outside, old + "/User/Backgrounds/linked"));
+	const bool dirLink = symlink(outside, old + "/User/Backgrounds/linked", true);
+#ifdef _WIN32
+	// An NTFS junction needs no privilege to make, so an old folder can hold one.
+	CHECK(QDir().mkpath(old + "/User/Puyo"));
+	CHECK(QProcess::execute(QStringLiteral("cmd"), { QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+			  QDir::toNativeSeparators(old + "/User/Puyo/junction"), QDir::toNativeSeparators(outside) })
+		== 0);
+#endif
 
 	CHECK(looksLikeOldInstall(old));
 	CHECK(!looksLikeOldInstall(outside));
@@ -61,10 +97,11 @@ int main()
 	CHECK(!QFileInfo::exists(data + "/User/Characters/link.png"));
 	CHECK(!QFileInfo::exists(data + "/User/Backgrounds/linked"));
 	CHECK(!QFileInfo::exists(data + "/User/Backgrounds/linked/secret.txt"));
+	CHECK(!QFileInfo::exists(data + "/User/Puyo/junction/secret.txt"));
 	CHECK(!QFileInfo::exists(data + "/User/Logs/chat.txt"));
 	CHECK(!QFileInfo::exists(data + "/Settings.json"));
 	CHECK(r.copied == 2);
-	CHECK(r.skipped >= 3);
+	CHECK(r.skipped >= 1 + (fileLink ? 1 : 0) + (dirLink ? 1 : 0)); // the existing track, the links
 #ifdef Q_OS_UNIX
 	CHECK((QFile::permissions(data + "/User/Replays/Arle/2014-01-01/r.rvs")
 			  & (QFileDevice::ReadGroup | QFileDevice::ReadOther | QFileDevice::WriteGroup | QFileDevice::WriteOther))
@@ -94,9 +131,10 @@ int main()
 	{
 		const QString linkedOld = tmp.filePath("linked_old");
 		QDir().mkpath(linkedOld);
-		CHECK(QFile::link(old + "/User", linkedOld + "/User"));
-		const ImportResult none = importUserContent(linkedOld, tmp.filePath("fresh4"));
-		CHECK(none.copied == 0);
+		if (symlink(old + "/User", linkedOld + "/User", true)) {
+			const ImportResult none = importUserContent(linkedOld, tmp.filePath("fresh4"));
+			CHECK(none.copied == 0);
+		}
 	}
 	CHECK(hasNoUserContent(tmp.filePath("empty")));
 
