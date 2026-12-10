@@ -123,6 +123,23 @@ target_compile_features(test_tls_room PRIVATE cxx_std_17)
 add_test(NAME tls_room COMMAND test_tls_room)
 set_tests_properties(tls_room PROPERTIES TIMEOUT 120)
 
+add_executable(test_server_options test_server_options.cpp)
+target_link_libraries(test_server_options PvsServerCli)
+target_compile_features(test_server_options PRIVATE cxx_std_17)
+add_test(NAME server_options COMMAND test_server_options)
+
+# The binary itself: help works, and bad or unsafe options stop it before it listens.
+# Matched on the message, so a crash cannot pass for the expected refusal.
+set(server_test_data ${CMAKE_CURRENT_BINARY_DIR}/server-test-data)
+add_test(NAME server_help COMMAND puyovs-server --help)
+add_test(NAME server_needs_password COMMAND puyovs-server --data-dir ${server_test_data} --listen 127.0.0.1)
+add_test(NAME server_bad_port COMMAND puyovs-server --data-dir ${server_test_data} --no-password --port 0)
+add_test(NAME server_refuses_public COMMAND puyovs-server --data-dir ${server_test_data} --no-password --port 1 --listen 8.8.8.8)
+set_tests_properties(server_help PROPERTIES PASS_REGULAR_EXPRESSION "--password-file")
+set_tests_properties(server_needs_password PROPERTIES PASS_REGULAR_EXPRESSION "either --password-file FILE or --no-password")
+set_tests_properties(server_bad_port PROPERTIES PASS_REGULAR_EXPRESSION "--port takes one number")
+set_tests_properties(server_refuses_public PROPERTIES PASS_REGULAR_EXPRESSION "only listens there with --allow-public")
+
 add_executable(test_tls_host test_tls_host.cpp)
 target_link_libraries(test_tls_host PvsServer)
 target_compile_features(test_tls_host PRIVATE cxx_std_17)

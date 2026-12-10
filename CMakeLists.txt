@@ -105,6 +105,7 @@ add_subdirectory(Inputtest)
 add_subdirectory(Puyolib)
 add_subdirectory(PVS_ENet)
 add_subdirectory(PvsServer)
+add_subdirectory(Server)
 
 # Tests
 option(PVS_BUILD_TESTS "Build the regression tests" ON)
@@ -119,9 +120,9 @@ if(PVS_FUZZ)
 endif()
 
 # Hardening for our own targets only (ThirdParty keeps its flags).
-foreach(t PuyoVS Puyolib Inputlib Audiolib PVS_ENet PvsServer
+foreach(t PuyoVS puyovs-server PvsServerCli Puyolib Inputlib Audiolib PVS_ENet PvsServer
           test_netmessage test_packet test_releasecheck test_formatmessage test_credentialstore test_playlisturl test_vorbis_comments test_richtext test_enet_limits test_audio_stream test_json_files test_animation test_replay test_gameaudio test_rulesdialog test_chatlogpath
-          test_paths test_importdata test_imageload test_pvs_client test_room_server test_frame test_tls_backend test_host_identity test_net_policy test_tls_host test_invite test_tls_client test_tls_room)
+          test_paths test_importdata test_imageload test_pvs_client test_room_server test_frame test_tls_backend test_host_identity test_net_policy test_tls_host test_invite test_tls_client test_tls_room test_server_options)
   if(TARGET ${t})
     pvs_harden(${t})
     if(WIN32)
