@@ -270,3 +270,15 @@ first run (48485459633) reported 140 alerts; each has a verdict in `codeql-triag
 vulnerability reachable from the network, a pack or a replay. Seven bounded `int` size products
 in Audiolib were moved to `size_t` anyway (`821a0ad`). The vgmstream offset products stay under
 "Needs manual check" until the vgmstream update.
+
+### Review of the Windows CI range (`4e08d50..3a7cd61`)
+
+A fresh-context review found nothing at the bar. Notes below it, left for later:
+- The import from an older folder checks each entry, then copies it with `QFile::copy`, so
+  someone who can write to the old folder could swap a checked file for a symlink in between
+  (about 30%, low: the copy lands in the user's own 0700 folder). Hard links pass the check
+  but only reach files the user can already read. Empty folders don't count toward the file
+  limit.
+- The `FolderAssetBundle::list*` functions have no entry limit, and `listPuyoSkins` doesn't
+  filter out folders (older than this range; loading still goes through `resolveAssetPath`).
+- `test_replay` uses a fixed folder name under the temp directory (test only).
