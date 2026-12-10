@@ -101,6 +101,11 @@ target_compile_definitions(test_host_identity PRIVATE OPENSSL_API_COMPAT=30000 O
 target_compile_features(test_host_identity PRIVATE cxx_std_17)
 add_test(NAME host_identity COMMAND test_host_identity)
 
+add_executable(test_net_policy test_net_policy.cpp)
+target_link_libraries(test_net_policy PvsServer)
+target_compile_features(test_net_policy PRIVATE cxx_std_17)
+add_test(NAME net_policy COMMAND test_net_policy)
+
 add_executable(test_audio_stream test_audio_stream.cpp)
 target_link_libraries(test_audio_stream Audiolib::Audiolib)
 target_compile_features(test_audio_stream PRIVATE cxx_std_17)
