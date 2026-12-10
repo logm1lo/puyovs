@@ -2,7 +2,7 @@
 #include "NetMessage.h"
 #include <cmath>
 
-#include <ctype.h>
+#include <cctype>
 #include <stdio.h>
 
 namespace ppvs
@@ -73,10 +73,11 @@ void setBuffer(Sound& s, FeSound* sb)
 // Change each element of the string to lower case
 std::string Lower(std::string strToConvert)
 {
-	for (unsigned int i = 0; i < strToConvert.length(); i++)
-	{
-		strToConvert[i] = tolower(strToConvert[i]);
-	}
+	// tolower takes an unsigned char value (or EOF). A plain char above 0x7F is negative, which
+	// is undefined behaviour; MSVC's CRT indexes a table with it. The text comes from packs
+	// (the blend attribute in animation.xml).
+	for (char& c : strToConvert)
+		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 	return strToConvert; // Return the converted string
 }
 

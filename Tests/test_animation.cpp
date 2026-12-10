@@ -303,6 +303,10 @@ static std::map<std::string, std::function<void()>> cases()
 		// toInt (single digits from built-in patterns).
 		CHECK(ppvs::toInt("0") == 0 && ppvs::toInt("5") == 5 && ppvs::toInt("9") == 9);
 		CHECK(ppvs::toInt("") == 0 && ppvs::toInt("x") == 0 && ppvs::toInt("-") == 0);
+
+		// Lower (the blend attribute from animation.xml): ASCII is lowered, other bytes kept.
+		CHECK(ppvs::Lower("ADD") == "add");
+		CHECK(ppvs::Lower("Mul\xc3\x89\xff\x80") == "mul\xc3\x89\xff\x80");
 	};
 	return c;
 }
