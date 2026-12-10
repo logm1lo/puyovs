@@ -7,6 +7,11 @@
 #include <QSettings>
 #include <QStandardPaths>
 
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #ifndef PREFIX
 #define PREFIX "/usr/local"
 #endif
@@ -36,6 +41,32 @@ AppPaths resolvePaths(const PathInputs& in)
 	return out;
 }
 
+bool isTrustedDir(const QString& path)
+{
+#ifdef Q_OS_UNIX
+	struct stat st {};
+	if (::stat(QFile::encodeName(path).constData(), &st) != 0 || !S_ISDIR(st.st_mode))
+		return false;
+	if (st.st_uid != 0 && st.st_uid != ::geteuid())
+		return false;
+	return (st.st_mode & (S_IWGRP | S_IWOTH)) == 0;
+#else
+	return QFileInfo(path).isDir();
+#endif
+}
+
+QString installedAssetsDir(const QString& appDir, const QString& prefixAssets)
+{
+	const QString prefix = QDir::cleanPath(appDir + QStringLiteral("/.."));
+	const QString share = prefix + QStringLiteral("/share");
+	const QString relocated = share + QStringLiteral("/puyovs");
+	for (const QString& dir : { prefix, share, relocated, relocated + QStringLiteral("/Data") }) {
+		if (!isTrustedDir(dir))
+			return prefixAssets;
+	}
+	return relocated;
+}
+
 PathInputs currentPathInputs()
 {
 	PathInputs in;
@@ -52,7 +83,7 @@ PathInputs currentPathInputs()
 	// Next to the executable, wherever it was installed; no path fixed at build time.
 	in.defaultAssets = in.appDir;
 #else
-	in.defaultAssets = QStringLiteral(PREFIX "/share/puyovs");
+	in.defaultAssets = installedAssetsDir(in.appDir, QStringLiteral(PREFIX "/share/puyovs"));
 #endif
 	return in;
 }

@@ -73,6 +73,49 @@ int main()
 	const QFileDevice::Permissions others = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
 		| QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
 	{
+		// A binary moved together with its share/puyovs (an AppImage, or another prefix) finds
+		// its own game data; without Data/ there, the configured prefix is used.
+		const QString root = tmp.filePath("reloc");
+		CHECK(QDir().mkpath(root + "/usr/bin"));
+		CHECK(installedAssetsDir(root + "/usr/bin", "/usr/local/share/puyovs") == "/usr/local/share/puyovs");
+		CHECK(QDir().mkpath(root + "/usr/share/puyovs"));
+		CHECK(installedAssetsDir(root + "/usr/bin", "/usr/local/share/puyovs") == "/usr/local/share/puyovs");
+		CHECK(QDir().mkpath(root + "/usr/share/puyovs/Data"));
+		// Fixed modes, whatever the umask (0002 would make them group-writable).
+		const QFileDevice::Permissions plain = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+			| QFileDevice::ReadGroup | QFileDevice::ExeGroup | QFileDevice::ReadOther | QFileDevice::ExeOther;
+		for (const char* sub : { "/usr", "/usr/share", "/usr/share/puyovs", "/usr/share/puyovs/Data" })
+			CHECK(QFile::setPermissions(root + sub, plain));
+		CHECK(installedAssetsDir(root + "/usr/bin", "/usr/local/share/puyovs") == QDir::cleanPath(root + "/usr/share/puyovs"));
+		CHECK(installedAssetsDir(root + "/usr/bin/", "/x") == QDir::cleanPath(root + "/usr/share/puyovs"));
+#ifdef Q_OS_UNIX
+		// A folder on the way that others can write is not trusted: someone else could have
+		// made it, or could replace what is in it (a binary unpacked under /tmp/x/).
+		const QFileDevice::Permissions open = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+			| QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+			| QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+		for (const char* sub : { "/usr", "/usr/share", "/usr/share/puyovs", "/usr/share/puyovs/Data" }) {
+			const QString dir = root + sub;
+			const QFileDevice::Permissions before = QFile::permissions(dir);
+			CHECK(QFile::setPermissions(dir, open));
+			CHECK(!isTrustedDir(dir));
+			CHECK(installedAssetsDir(root + "/usr/bin", "/x") == "/x");
+			CHECK(QFile::setPermissions(dir, before));
+		}
+		CHECK(installedAssetsDir(root + "/usr/bin", "/x") == QDir::cleanPath(root + "/usr/share/puyovs"));
+		CHECK(!isTrustedDir(root + "/missing"));
+		CHECK(!isTrustedDir("/tmp")); // world-writable (sticky or not)
+		CHECK(isTrustedDir("/usr"));
+		// A file named Data is not a folder.
+		CHECK(QDir(root + "/usr/share/puyovs/Data").removeRecursively());
+		{
+			QFile data(root + "/usr/share/puyovs/Data");
+			CHECK(data.open(QIODevice::WriteOnly));
+		}
+		CHECK(installedAssetsDir(root + "/usr/bin", "/x") == "/x");
+#endif
+	}
+	{
 		// A new data folder (and missing parents) is created private, with its User/ folders.
 		const QString root = tmp.filePath("a/b/PuyoVS");
 		CHECK(ensureDataRoot(root, true));

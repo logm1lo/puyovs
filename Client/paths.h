@@ -28,6 +28,16 @@ struct PathInputs {
 // Without a conf, user data goes in the per-user folder and game data comes from defaultAssets.
 AppPaths resolvePaths(const PathInputs& in);
 
+// The installed game data for a binary in appDir: <appDir>/../share/puyovs when that folder
+// holds Data/ (a relocated install such as an AppImage, or the normal /usr layout), otherwise
+// prefixAssets (the prefix the build was configured with). <appDir>/.. is the folder above the
+// binary's, which may be shared (a binary unpacked to /tmp/x/), so <appDir>/.., share,
+// share/puyovs and Data must each be owned by root or this user and not writable by group or
+// others (isTrustedDir); otherwise someone else could plant the game data. Folders above
+// <appDir>/.. are not checked: whoever can change those can replace the binary as well.
+bool isTrustedDir(const QString& path);
+QString installedAssetsDir(const QString& appDir, const QString& prefixAssets);
+
 // Reads the inputs for this run. Needs the application object (applicationDirPath).
 PathInputs currentPathInputs();
 
