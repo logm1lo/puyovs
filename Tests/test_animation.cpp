@@ -283,6 +283,26 @@ static std::map<std::string, std::function<void()>> cases()
 		CHECK(ppvs::defaultCharacterFolder(ppvs::AMITIE, { "../Amitie", "[x/y] Amitie", "[PP20 Amitie" }).empty());
 		CHECK(ppvs::defaultCharacterFolder(ppvs::AMITIE, {}).empty());
 		CHECK(ppvs::defaultCharacterFolder(static_cast<ppvs::PuyoCharacter>(99), pp20).empty());
+
+		// Colour key frames (rgb attribute from character packs).
+		unsigned int rgb[6] = {};
+		CHECK(ppvs::parseColorPair("#FF8000#00ff7f", rgb));
+		CHECK(rgb[0] == 255 && rgb[1] == 128 && rgb[2] == 0 && rgb[3] == 0 && rgb[4] == 255 && rgb[5] == 127);
+		CHECK(!ppvs::parseColorPair("", rgb));
+		CHECK(!ppvs::parseColorPair("#FF8000", rgb));
+		CHECK(!ppvs::parseColorPair("#FF8000#00FF7F0", rgb));
+		CHECK(!ppvs::parseColorPair("#FF8000#00FF7", rgb));
+		CHECK(!ppvs::parseColorPair("#GG8000#00FF7F", rgb));
+		CHECK(!ppvs::parseColorPair("# F8000#00FF7F", rgb));
+		CHECK(!ppvs::parseColorPair("#-F8000#00FF7F", rgb));
+		CHECK(!ppvs::parseColorPair("#FF8000 00FF7F", rgb));
+		std::string withNul = "#FF8000#00FF7F";
+		withNul[3] = '\0';
+		CHECK(!ppvs::parseColorPair(withNul, rgb));
+
+		// toInt (single digits from built-in patterns).
+		CHECK(ppvs::toInt("0") == 0 && ppvs::toInt("5") == 5 && ppvs::toInt("9") == 9);
+		CHECK(ppvs::toInt("") == 0 && ppvs::toInt("x") == 0 && ppvs::toInt("-") == 0);
 	};
 	return c;
 }

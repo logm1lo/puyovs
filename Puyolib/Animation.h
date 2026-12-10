@@ -27,6 +27,10 @@ struct AnimationSprite {
 
 typedef std::vector<PosVectorFloat> Nodes;
 
+// Parses the rgb attribute of an animation.xml colour key frame: exactly "#RRGGBB#RRGGBB"
+// (hex digits, either case), the start and end colour. Anything else returns false.
+bool parseColorPair(const std::string& text, unsigned int (&out)[6]);
+
 class Animation final {
 public:
 	Animation();

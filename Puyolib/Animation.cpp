@@ -422,15 +422,44 @@ void Animation::setVisible(const std::string& name, const bool x)
 	m_sprites[name].sprite->setVisible(x);
 }
 
+static int hexDigit(char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+bool parseColorPair(const std::string& text, unsigned int (&out)[6])
+{
+	// The rgb attribute comes from character packs. sscanf("#%2x...") also took one-digit
+	// groups, spaces, signs and 0x prefixes; the format only ever meant two hex digits each.
+	if (text.size() != 14 || text[0] != '#' || text[7] != '#')
+		return false;
+	for (int i = 0; i < 6; ++i) {
+		const size_t at = static_cast<size_t>(1 + i * 2 + (i >= 3 ? 1 : 0));
+		const int hi = hexDigit(text[at]);
+		const int lo = hexDigit(text[at + 1]);
+		if (hi < 0 || lo < 0)
+			return false;
+		out[i] = static_cast<unsigned int>(hi * 16 + lo);
+	}
+	return true;
+}
+
 void Animation::setColor(const std::string& name, const std::string& color, float x)
 {
 	if (!spriteExists(name))
 		return;
 
 	// Get rgb values from string
-	unsigned int r1, g1, b1, r2, g2, b2;
-	if (sscanf(color.c_str(), "#%2x%2x%2x#%2x%2x%2x", &r1, &g1, &b1, &r2, &g2, &b2) != 6)
+	unsigned int c[6];
+	if (!parseColorPair(color, c))
 		return;
+	const unsigned int r1 = c[0], g1 = c[1], b1 = c[2], r2 = c[3], g2 = c[4], b2 = c[5];
 
 	// Set color
 	m_sprites[name].sprite->setColor(

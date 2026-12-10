@@ -1,4 +1,5 @@
 #include "global.h"
+#include "NetMessage.h"
 #include <cmath>
 
 #include <ctype.h>
@@ -87,13 +88,11 @@ int sign(int x)
 
 int toInt(const std::string& s)
 {
-	/*int out;
-	std::stringstream ss(s);
-	ss >> out;
-	return out;
-	*/
+	// Callers pass single digits from built-in patterns. 0 when it is not a number, as the
+	// sscanf("%i") this replaced returned.
 	int i = 0;
-	sscanf(s.c_str(), "%i", &i);
+	if (!net::parseInt(s, i))
+		return 0;
 	return i;
 }
 
