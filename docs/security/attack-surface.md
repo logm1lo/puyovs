@@ -240,12 +240,12 @@ Phase 4 (paths and platform), 2026-12-09:
 
 Still open, in order:
 
-1. Legacy server trusts the sender id in packets (network-findings H1). Server-side; the new
-   room protocol (Phase 5) assigns ids on the server.
+1. Legacy server trusts the sender id in packets (network-findings H1). Server-side; closed
+   for private rooms, whose server assigns ids (section 8).
 2. MOTD dialogs that are never freed (memory-findings R5) and the keychain nested event loop
    (memory-findings L4).
-3. Login is still an unsalted MD5 sent in clear to the legacy server. Only the new protocol can
-   fix that.
+3. Login is still an unsalted MD5 sent in clear to the legacy server. Private rooms carry it
+   inside TLS 1.3 (section 8); the login page marks legacy servers as unencrypted.
 4. Closed: Windows is built and tested in CI (see below).
 
 ### Windows CI
@@ -282,3 +282,48 @@ A fresh-context review found nothing at the bar. Notes below it, left for later:
 - The `FolderAssetBundle::list*` functions have no entry limit, and `listPuyoSkins` doesn't
   filter out folders (older than this range; loading still goes through `resolveAssetPath`).
 - `test_replay` uses a fixed folder name under the temp directory (test only).
+
+## 8. Private rooms (Phase 5, 2026-12-10)
+
+A room is a server a player runs for friends: `puyovs-server`, or Host room in the game
+(`Client/hostroomdialog.cpp`, on `PvsServer/RoomHostThread`). Guest guide: `docs/self-hosting.md`.
+
+```mermaid
+flowchart LR
+  G[Guest PuyoVS]
+  subgraph Host machine
+    H[Room: TlsRoomHost + RoomServer<br/>own thread in the game, or puyovs-server]
+    K[(data/Server: key 0600, cert)]
+  end
+  X[Anyone who can reach the port]
+  G -- TLS 1.3, certificate pinned by the invite --> H
+  X -- TCP connections, handshakes --> H
+  K --> H
+  H -- relays chat and game messages between members --> G
+```
+
+New entry points, all attacker-controlled:
+
+| # | Input | Where | Limits |
+|---|---|---|---|
+| R1 | TCP connections and TLS handshakes | `PvsServer/TlsRoomHost.cpp` `incoming()` | 64 handshakes, 4 per address (/64 for IPv6), 16 per /24 or /48, random eviction from the busiest network, 10 s deadline |
+| R2 | Frames after the handshake | `PvsServer/FrameCodec.cpp` | 4-byte length, at most 64 KiB, bounded buffer; 1 MiB unsent per connection |
+| R3 | Room protocol packets | `PvsServer/RoomServer.cpp` | ids assigned by the server, membership checked on every relay, login before anything else, 3 password tries, name and size rules, token bucket, peer and channel caps (network-findings L6 and Stage A notes) |
+| R4 | The server's certificate, on the guest side | `PvsServer/TlsClientTransport.cpp` | TLS 1.3 only, no CA store, accepted only when the SHA-256 equals the invite pin and the errors are exactly those of a self-signed certificate |
+| R5 | Invites pasted into the server box | `PvsServer/Invite.cpp` | strict parser: scheme, host forms, port, 64 hex pin, 512 characters; inet_aton forms refused |
+| R6 | The password file (`puyovs-server`) | `Server/ServerOptions.cpp` | `O_NOFOLLOW`, `fstat`: regular, owned, mode 600; 1 KiB, one line, UTF-8 |
+
+Where a room listens: `PvsServer/NetPolicy.cpp` allows loopback, RFC 1918, 100.64.0.0/10,
+fc00::/7 and scoped fe80::/10 only. Host room offers nothing else; `puyovs-server` needs
+`--allow-public` for any other address.
+
+Known limits, documented for hosts in `docs/self-hosting.md`:
+- The login is the unsalted MD5 the legacy protocol uses, inside TLS; the host can read it.
+- 100.64.0.0/10 is also carrier-grade NAT space.
+- On Windows the `Server` folder and the password file have no ACL check, and the password file
+  is checked by name before it is opened (fresh review of `7e8bd49..67ad0ac`, about 40%).
+- 6to4 sources (2002::/16) give one /48 per IPv4 address, so an attacker with several IPv4
+  addresses gets several groups (same review, below the bar).
+- Encrypted connections that have not logged in are limited by RoomServer's pending-login rules,
+  not by the handshake caps.
+

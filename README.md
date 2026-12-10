@@ -196,14 +196,14 @@ The data folder holds `Settings.json` and `User/` with your characters, backgrou
 
 ## Hosting a private room
 
-`puyovs-server` hosts a room your friends join over TLS, without a public server:
+Press **Host room** on the login page to host a room from the game, or run `puyovs-server` on a computer that stays on. Friends join over TLS, without a public server:
 
 ```
 printf 'a room password\n' > room.pass && chmod 600 room.pass
 puyovs-server --password-file room.pass
 ```
 
-It listens only on loopback, private LAN and VPN addresses (Tailscale, ZeroTier, WireGuard) unless you pass `--allow-public`, and prints one invite per address, such as `pvs://100.101.102.103#<64 hex digits>`. A guest pastes the invite into the server box, picks a name and types the room password. The part after `#` is the room's certificate fingerprint: the game refuses any server that presents another certificate. The key and certificate are kept in the data folder under `Server/`, so the invite stays the same between runs. See `puyovs-server --help` for the other options.
+It listens only on loopback, private LAN and VPN addresses (Tailscale, ZeroTier, WireGuard) unless you pass `--allow-public`, and prints one invite per address, such as `pvs://100.101.102.103#<64 hex digits>`. A guest pastes the invite into the server box, picks a name and types the room password. The part after `#` is the room's certificate fingerprint: the game refuses any server that presents another certificate. The key and certificate are kept in the data folder under `Server/`, so the invite stays the same between runs. See `puyovs-server --help` for the other options, and [docs/self-hosting.md](docs/self-hosting.md) for getting friends to the room (Tailscale and other VPNs), Windows and Linux firewall steps, and what the room protects.
 
 Legacy servers such as bayoen.fr still use the old unencrypted protocol; use a password there that you use nowhere else.
 
