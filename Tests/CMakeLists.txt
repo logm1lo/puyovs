@@ -106,6 +106,12 @@ target_link_libraries(test_net_policy PvsServer)
 target_compile_features(test_net_policy PRIVATE cxx_std_17)
 add_test(NAME net_policy COMMAND test_net_policy)
 
+add_executable(test_tls_host test_tls_host.cpp)
+target_link_libraries(test_tls_host PvsServer)
+target_compile_features(test_tls_host PRIVATE cxx_std_17)
+add_test(NAME tls_host COMMAND test_tls_host)
+set_tests_properties(tls_host PROPERTIES TIMEOUT 120)
+
 add_executable(test_audio_stream test_audio_stream.cpp)
 target_link_libraries(test_audio_stream Audiolib::Audiolib)
 target_compile_features(test_audio_stream PRIVATE cxx_std_17)
