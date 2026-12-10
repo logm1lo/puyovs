@@ -145,7 +145,7 @@ int PVS_Server::receive(ENetEvent& event)
 {
 	// Process package
 	// Get first byte
-	packetReader pr(event.packet);
+	packetReader pr(event.packet->data, event.packet->dataLength);
 	unsigned char type = 0;
 	if (!pr.getValue(type))
 		return ERROR_PACKET;

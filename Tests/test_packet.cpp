@@ -1,67 +1,61 @@
-// Regression tests for PVS_ENet packet reading with real ENet packets.
+// Regression tests for PVS_ENet packet reading.
 
 #include "../PVS_ENet/PVS_Packet.h"
 #include "check.h"
 
-#include <enet/enet.h>
 #include <string>
 
-static ENetPacket* makePacket(const std::string& bytes)
+static const unsigned char* u(const std::string& bytes)
 {
-	return enet_packet_create(bytes.data(), bytes.size(), 0);
+	return reinterpret_cast<const unsigned char*>(bytes.data());
 }
 
 static void testStringNeedsTerminator()
 {
 	// Old getString() called strlen() before checking for a terminator and read past the end.
-	ENetPacket* p = makePacket(std::string("abc", 3));
-	packetReader pr(p);
+	const std::string p = std::string("abc", 3);
+	packetReader pr(u(p), p.size());
 	std::string s;
 	CHECK(!pr.getString(s));
 	CHECK(pr.ppos == 0);
-	enet_packet_destroy(p);
 }
 
 static void testStringOk()
 {
-	ENetPacket* p = makePacket(std::string("abc\0de\0", 7));
-	packetReader pr(p);
+	const std::string p = std::string("abc\0de\0", 7);
+	packetReader pr(u(p), p.size());
 	std::string s;
 	CHECK(pr.getString(s) && s == "abc");
 	CHECK(pr.getString(s) && s == "de");
 	CHECK(!pr.getString(s));
-	enet_packet_destroy(p);
 }
 
 static void testValueBounds()
 {
-	ENetPacket* p = makePacket(std::string("\x01\x00\x00\x00\x02\x09", 6));
-	packetReader pr(p);
+	const std::string p = std::string("\x01\x00\x00\x00\x02\x09", 6);
+	packetReader pr(u(p), p.size());
 	unsigned char type = 0;
 	unsigned int value = 0;
 	CHECK(pr.getValue(type) && type == 1);
 	CHECK(pr.getValue(value) && value == 2); // big-endian on the wire
 	CHECK(pr.getValue(type) && type == 9);
 	CHECK(!pr.getValue(type));
-	enet_packet_destroy(p);
 
-	ENetPacket* shortPacket = makePacket(std::string("\x00\x01", 2));
-	packetReader pr2(shortPacket);
+	const std::string shortPacket = std::string("\x00\x01", 2);
+	packetReader pr2(u(shortPacket), shortPacket.size());
 	CHECK(!pr2.getValue(value));
 	CHECK(pr2.ppos == 0);
-	enet_packet_destroy(shortPacket);
 }
 
 static void testUnalignedRead()
 {
 	// getValue used to dereference a misaligned int pointer.
-	ENetPacket* p = makePacket(std::string("\x07\x00\x00\x01\x00", 5));
-	packetReader pr(p);
+	const std::string p = std::string("\x07\x00\x00\x01\x00", 5);
+	packetReader pr(u(p), p.size());
 	unsigned char type = 0;
 	unsigned int value = 0;
 	CHECK(pr.getValue(type) && type == 7);
 	CHECK(pr.getValue(value) && value == 256);
-	enet_packet_destroy(p);
 }
 
 static void testWriterRoundTrip()
@@ -76,8 +70,8 @@ static void testWriterRoundTrip()
 	const std::string bytes(pw.getArray(), static_cast<size_t>(pw.getLength()));
 	CHECK(bytes == std::string("\x07\x01\x02\x03\x04\x05\x06\xff\xff\xff\xfe", 11));
 
-	ENetPacket* p = makePacket(bytes);
-	packetReader pr(p);
+	const std::string p = bytes;
+	packetReader pr(u(p), p.size());
 	unsigned char a = 0;
 	unsigned int b = 0;
 	unsigned short c = 0;
@@ -85,19 +79,32 @@ static void testWriterRoundTrip()
 	CHECK(pr.getValue(a) && pr.getValue(b) && pr.getValue(c) && pr.getValue(d));
 	CHECK(a == 7 && b == 0x01020304 && c == 0x0506 && d == -2);
 	CHECK(pr.getChars(1) == nullptr);
-	enet_packet_destroy(p);
+}
+
+static void testByteOrder()
+{
+	// pvs_htons/htonl no longer come from ENet; they must give big-endian bytes on any host.
+	const unsigned int l = pvs_htonl(0x0A0B0C0Du);
+	const unsigned short s = pvs_htons(0x0A0Bu);
+	unsigned char lb[4];
+	unsigned char sb[2];
+	memcpy(lb, &l, 4);
+	memcpy(sb, &s, 2);
+	CHECK(lb[0] == 0x0A && lb[1] == 0x0B && lb[2] == 0x0C && lb[3] == 0x0D);
+	CHECK(sb[0] == 0x0A && sb[1] == 0x0B);
+	CHECK(pvs_htonl(pvs_htonl(0x12345678u)) == 0x12345678u);
+	packetReader none(nullptr, 5);
+	std::string str;
+	CHECK(!none.getString(str) && none.getChars(0) == nullptr);
 }
 
 int main()
 {
-	if (enet_initialize() != 0) {
-		return 1;
-	}
 	testStringNeedsTerminator();
 	testStringOk();
 	testValueBounds();
 	testUnalignedRead();
 	testWriterRoundTrip();
-	enet_deinitialize();
+	testByteOrder();
 	TEST_MAIN_END();
 }

@@ -243,7 +243,7 @@ void PVS_Client::disconnect()
 void PVS_Client::receive(ENetEvent& event)
 {
 	// Get first byte
-	packetReader pr(event.packet);
+	packetReader pr(event.packet->data, event.packet->dataLength);
 	unsigned char type = 0;
 	if (!pr.getValue(type))
 		return;

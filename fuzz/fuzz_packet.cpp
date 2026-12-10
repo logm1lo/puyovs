@@ -4,16 +4,11 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <enet/enet.h>
 #include <string>
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-	ENetPacket* packet = enet_packet_create(data, size, 0);
-	if (!packet) {
-		return 0;
-	}
-	packetReader pr(packet);
+	packetReader pr(data, size);
 	// Read the way PVS_Client does: a type byte then a mix of ints and strings, until it fails.
 	unsigned char type = 0;
 	unsigned int value = 0;
@@ -30,11 +25,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 			if (!ok) {
 				break;
 			}
-			if (pr.ppos > packet->dataLength) {
+			if (pr.ppos > size) {
 				__builtin_trap();
 			}
 		}
 	}
-	enet_packet_destroy(packet);
 	return 0;
 }

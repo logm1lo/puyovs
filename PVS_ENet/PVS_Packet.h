@@ -1,11 +1,11 @@
 #pragma once
 
+#include <cstddef>
 #include <cstring>
 
 #include <string>
 
-struct _ENetPacket;
-
+// Host to network byte order (big-endian) and back; the same function both ways, like htons/htonl.
 unsigned short pvs_htons(unsigned short);
 unsigned int pvs_htonl(unsigned int);
 
@@ -67,19 +67,21 @@ public:
 	bool writeString(const char* str);
 	bool writeString(std::string& str) { return writeString(str.c_str()); }
 	// Copy packet
-	bool copyChars(char* pack, unsigned int n);
+	bool copyChars(const char* pack, unsigned int n);
 };
 
-// PacketReader helps reading ENetPackets
+// packetReader reads one received packet: size bytes at data. It does not own the bytes, which
+// must stay valid while it is used.
 class packetReader {
 public:
 	size_t ppos;
-	_ENetPacket* packet;
+	const unsigned char* data;
+	size_t size;
 	bool initialized;
 	packetReader();
-	packetReader(_ENetPacket* p);
+	packetReader(const unsigned char* d, size_t n);
 	// Set
-	void set(_ENetPacket* p);
+	void set(const unsigned char* d, size_t n);
 	void reset() { ppos = 0; }
 	// Read
 	// Copies n bytes from the current position. Fails without moving when fewer remain.
@@ -102,5 +104,5 @@ public:
 		return true;
 	}
 	bool getString(std::string& in);
-	char* getChars(unsigned int n);
+	const char* getChars(unsigned int n);
 };
