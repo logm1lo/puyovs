@@ -1,5 +1,7 @@
 # The private room server: the room protocol (RoomServer) and, later, the TLS host around it.
 add_library(PvsServer STATIC
+    FrameCodec.cpp
+    FrameCodec.h
     RoomServer.cpp
     RoomServer.h
 )

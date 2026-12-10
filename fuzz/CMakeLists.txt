@@ -1,7 +1,7 @@
 # libFuzzer targets. Configure with clang and -DPVS_FUZZ=ON, for example:
 #   CC=clang CXX=clang++ cmake -S . -B .build-fuzz -G Ninja -DPVS_FUZZ=ON -DENABLE_ASAN=ON \
 #     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-#   cmake --build .build-fuzz --target fuzz_message fuzz_packet fuzz_animation_xml fuzz_replay fuzz_release_json fuzz_vorbis fuzz_room_server
+#   cmake --build .build-fuzz --target fuzz_message fuzz_packet fuzz_animation_xml fuzz_replay fuzz_release_json fuzz_vorbis fuzz_room_server fuzz_frame
 #   .build-fuzz/fuzz/fuzz_message fuzz/corpus/message -max_total_time=600
 
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -21,6 +21,7 @@ endfunction()
 pvs_fuzzer(fuzz_message Puyolib::Puyolib)
 pvs_fuzzer(fuzz_packet PVS_ENet)
 pvs_fuzzer(fuzz_room_server PvsServer)
+pvs_fuzzer(fuzz_frame PvsServer)
 pvs_fuzzer(fuzz_animation_xml Puyolib::Puyolib)
 pvs_fuzzer(fuzz_replay Puyolib::Puyolib)
 pvs_fuzzer(fuzz_vorbis Audiolib::Audiolib)
