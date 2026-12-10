@@ -44,7 +44,7 @@ struct DInputDriver::Priv {
 
 			void update(DIJOYSTATE2& state, Priv* p)
 			{
-				const bool events = p->processEvents > 0;
+				const bool report = p->processEvents > 0;
 
 				for (int i = 0; i < 4; ++i) {
 					const HatPosition hatBefore = hats[i];
@@ -62,13 +62,13 @@ struct DInputDriver::Priv {
 							hats[i] |= HatPosition::HatLeft;
 					}
 
-					if (events && hats[i] != hatBefore) {
+					if (report && hats[i] != hatBefore) {
 						p->queue(InputEvent::createHatEvent(id, i, static_cast<HatPosition>(hats[i])));
 					}
 				}
 
 #define AXIS(i, member)                                                       \
-	if (events && axes[i] != state.member)                                    \
+	if (report && axes[i] != state.member)                                    \
 		p->queue(InputEvent::createAxisEvent(id, i, state.member / 32767.f)); \
 	axes[i] = static_cast<short>(state.member)
 				AXIS(0, lX);
@@ -80,7 +80,7 @@ struct DInputDriver::Priv {
 #undef AXIS
 
 				for (int i = 0; i < 128; ++i) {
-					if (events && buttons[i] != static_cast<bool>(state.rgbButtons[i])) {
+					if (report && buttons[i] != static_cast<bool>(state.rgbButtons[i])) {
 						const InputEvent::Type type = state.rgbButtons[i] ? InputEvent::Type::ButtonDownEvent : InputEvent::Type::ButtonUpEvent;
 						p->queue(InputEvent::createButtonEvent(type, id, i));
 					}

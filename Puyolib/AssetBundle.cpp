@@ -211,7 +211,7 @@ std::list<std::string> FolderAssetBundle::listPuyoSkins()
 			new_list.push_back((folder.path().stem()).string());
 		}
 	}
-	catch (std::filesystem::filesystem_error& e) {
+	catch (const std::filesystem::filesystem_error&) {
 		// Illegal path, fail silent
 		std::cerr << "Failed to locate bundles in " << m_translator->token2fn("%base%/") + kFolderUserPuyo<<std::endl;
 	}
@@ -228,7 +228,7 @@ std::list<std::string> FolderAssetBundle::listBackgrounds()
 			}
 		}
 	}
-	catch (std::filesystem::filesystem_error& e) {
+	catch (const std::filesystem::filesystem_error&) {
 		// Illegal path, fail silent
 		std::cerr << "Failed to locate bundles in " << m_translator->token2fn("%base%/") + kFolderUserBackgrounds<<std::endl;
 	}
@@ -245,7 +245,7 @@ std::list<std::string> FolderAssetBundle::listSfx()
 			}
 		}
 	}
-	catch (std::filesystem::filesystem_error& e) {
+	catch (const std::filesystem::filesystem_error&) {
 		// Illegal path, fail silent
 		std::cerr << "Failed to locate bundles in " << m_translator->token2fn("%base%/") + kFolderUserSounds<<std::endl;
 	}
@@ -262,7 +262,7 @@ std::list<std::string> FolderAssetBundle::listCharacterSkins()
 			}
 		}
 	}
-	catch (std::filesystem::filesystem_error& e) {
+	catch (const std::filesystem::filesystem_error&) {
 		// Illegal path, fail silent
 		std::cerr << "Failed to locate bundles in " << m_translator->token2fn("%base%/") + kFolderUserCharacter<<std::endl;
 	}
