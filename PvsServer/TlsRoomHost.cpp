@@ -1,6 +1,7 @@
 #include "TlsRoomHost.h"
 
 #include "NetPolicy.h"
+#include "TlsBackend.h"
 
 #include <QSslCertificate>
 #include <QSslKey>
@@ -46,14 +47,6 @@ void closeDescriptor(qintptr descriptor)
 #endif
 }
 
-bool useOpenSsl()
-{
-	const QString openssl = QStringLiteral("openssl");
-	if (QSslSocket::activeBackend() == openssl)
-		return true;
-	return QSslSocket::availableBackends().contains(openssl) && QSslSocket::setActiveBackend(openssl);
-}
-
 }
 
 TlsRoomHost::TlsRoomHost(TlsHostConfig config, QObject* parent)
@@ -79,7 +72,7 @@ bool TlsRoomHost::start(QString* error)
 	};
 	stop();
 
-	if (!useOpenSsl())
+	if (!useOpenSslBackend())
 		return fail(QStringLiteral("Qt's OpenSSL TLS backend is not available"));
 	const QSslCertificate cert(m_config.identity.certificatePem, QSsl::Pem);
 	const QSslKey key(m_config.identity.privateKeyPem, QSsl::Ec, QSsl::Pem, QSsl::PrivateKey);

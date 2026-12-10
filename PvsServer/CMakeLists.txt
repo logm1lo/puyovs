@@ -1,6 +1,7 @@
 # The private room server: the room protocol (RoomServer), the host's TLS identity
 # (HostIdentity), where it may listen (NetPolicy), the TLS host around them (TlsRoomHost), and
-# the invites guests join with (Invite).
+# the invites guests join with (Invite) and the client side of the connection
+# (TlsClientTransport).
 add_library(PvsServer STATIC
     FrameCodec.cpp
     FrameCodec.h
@@ -12,6 +13,10 @@ add_library(PvsServer STATIC
     NetPolicy.h
     RoomServer.cpp
     RoomServer.h
+    TlsBackend.cpp
+    TlsBackend.h
+    TlsClientTransport.cpp
+    TlsClientTransport.h
     TlsRoomHost.cpp
     TlsRoomHost.h
 )
