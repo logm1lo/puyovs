@@ -23,9 +23,11 @@ struct RoomConfig {
 	std::string passwordMd5Hex;
 	std::size_t maxPeers = 16; // logged-in players
 	// Connections that have not logged in yet are counted on their own, so they can never take
-	// a player's place. Each address may have one at a time; it must log in within
-	// loginTimeoutMs. When maxPendingLogins are waiting, the oldest is closed to make room, so
-	// cycling connections from a few addresses cannot keep others from reaching the login.
+	// a player's place, and must log in within loginTimeoutMs. Each address may have
+	// maxPendingPerAddress waiting; a new one from that address replaces its oldest. When
+	// maxPendingLogins are waiting, the oldest one of the network group holding the most goes,
+	// so one network (an IPv6 /48 can hold 65536 /64s) competes as one group and cannot evict
+	// players who are still logging in from other networks.
 	std::size_t maxPendingLogins = 64;
 	std::size_t maxPendingPerAddress = 1;
 	std::size_t maxConnectionsPerAddress = 8;
@@ -66,8 +68,9 @@ public:
 	RoomServer(RoomConfig config, Output& out);
 
 	// address identifies where the connection comes from for the per-address limits: the bare
-	// IP for IPv4, and the /64 prefix for IPv6 (one host usually has a whole /64).
-	void opened(ConnId conn, const std::string& address, std::int64_t nowMs);
+	// IP for IPv4, and the /64 prefix for IPv6 (one host usually has a whole /64). group is the
+	// wider network for fair eviction: the /24 for IPv4, the /48 for IPv6; empty means address.
+	void opened(ConnId conn, const std::string& address, std::int64_t nowMs, const std::string& group = {});
 	void received(ConnId conn, const unsigned char* data, std::size_t size, std::int64_t nowMs);
 	void closed(ConnId conn);
 	// Closes connections that have been silent longer than the idle timeout.
@@ -81,6 +84,7 @@ private:
 	struct Peer {
 		std::uint32_t id = 0;
 		std::string address;
+		std::string group;
 		bool loggedIn = false;
 		std::string user; // from the login
 		std::string name; // set by PT_NAME, empty until then
@@ -133,6 +137,8 @@ private:
 	std::map<std::string, Channel> m_channels;
 	std::map<std::string, AddressFailures> m_addressFailures;
 	std::uint32_t m_nextId = 1;
+
+	std::uint32_t allocateId();
 };
 
 }

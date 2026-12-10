@@ -9,6 +9,7 @@
 #include "check.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <set>
 #include <string>
 #include <vector>
@@ -110,7 +111,7 @@ struct Room {
 	{
 	}
 
-	void open(ConnId c, const std::string& address = "10.0.0.1") { server.opened(c, address, now); }
+	void open(ConnId c, const std::string& address = "10.0.0.1", const std::string& group = {}) { server.opened(c, address, now, group); }
 	void send(ConnId c, const Packet& p) { server.received(c, p.b.data(), p.b.size(), now); }
 	void serverMessage(ConnId c, unsigned char sub, const std::string& text, unsigned int id = 0)
 	{
@@ -385,8 +386,9 @@ void limits()
 		Room r(config);
 		for (ConnId c = 1; c <= 4; ++c)
 			r.open(c, "10.0.0." + std::to_string(c));
-		r.open(5, "10.0.0.1"); // a second pending connection from one address
-		CHECK(r.out.closedConns.count(5) == 1);
+		r.open(5, "10.0.0.1"); // a second pending connection from one address replaces the first
+		CHECK(r.out.closedConns.count(1) == 1 && r.out.closedConns.count(5) == 0);
+		r.server.closed(5);
 
 		// The attacker keeps 4 pending connections cycling; a player still gets in, because
 		// the oldest pending one makes room.
@@ -402,6 +404,24 @@ void limits()
 			}
 		}
 		CHECK(r.out.closedConns.count(1) == 1); // evicted at least once
+
+		// One network cycling through many addresses (found by the third review: about 64
+		// IPv6 /64s from one /48 evicted every player still logging in). A player who waits a
+		// second between connecting and logging in still gets in, because eviction picks the
+		// network with the most waiting connections.
+		RoomConfig wide;
+		wide.maxPendingLogins = 64;
+		Room w(wide);
+		w.open(500, "2001:db8:aaaa:1::", "2001:db8:bbbb::"); // the player, its own /48
+		for (int i = 0; i < 300; ++i) {
+			w.now += 3;
+			char a[64];
+			std::snprintf(a, sizeof a, "2001:db8:1:%x::", i);
+			w.open(static_cast<ConnId>(1000 + i), a, "2001:db8:1::");
+		}
+		w.login(500, "player");
+		CHECK(w.out.closedConns.count(500) == 0);
+		CHECK(w.lastServerText(500, 2) == "ok:0");
 
 		// The login deadline; packets before login do not extend it.
 		Room d(config);

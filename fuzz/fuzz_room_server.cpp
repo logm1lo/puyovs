@@ -65,7 +65,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 		now += op >> 4;
 		if (op & 0x80) {
 			switch (op & 0x18) {
-			case 0x00: server.opened(conn, "10.0.1.1", now); break;
+			case 0x00: server.opened(conn, "10.0.1." + std::to_string(length & 7), now, "10.0." + std::to_string(length >> 6)); break;
 			case 0x08: server.closed(conn); break;
 			default: server.tick(now); break;
 			}

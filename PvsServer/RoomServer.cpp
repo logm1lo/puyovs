@@ -232,44 +232,81 @@ bool RoomServer::validChannelName(const std::string& name) const
 	return std::none_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20; });
 }
 
-void RoomServer::opened(ConnId conn, const std::string& address, std::int64_t nowMs)
+// Ids go up to 2^32 - 1, then wrap, skipping 0 and ids still in use.
+std::uint32_t RoomServer::allocateId()
 {
-	if (conn == 0 || m_peers.count(conn) || m_nextId == 0) {
+	for (;;) {
+		const std::uint32_t id = m_nextId++;
+		if (id != 0 && connOf(id) == 0)
+			return id;
+	}
+}
+
+void RoomServer::opened(ConnId conn, const std::string& address, std::int64_t nowMs, const std::string& groupIn)
+{
+	if (conn == 0 || m_peers.count(conn)) {
 		m_out.close(conn);
 		return;
 	}
-	std::size_t pending = 0;
+	const std::string& group = groupIn.empty() ? address : groupIn;
+
 	std::size_t fromAddress = 0;
-	std::size_t pendingFromAddress = 0;
-	ConnId oldestPending = 0;
-	std::int64_t oldestMs = 0;
+	ConnId oldestSameAddress = 0;
+	std::size_t pendingSameAddress = 0;
+	std::size_t pending = 0;
+	std::map<std::string, std::size_t> pendingPerGroup;
 	for (const auto& [other, q] : m_peers) {
 		const bool same = q.address == address;
 		fromAddress += same ? 1 : 0;
 		if (q.loggedIn)
 			continue;
 		++pending;
-		pendingFromAddress += same ? 1 : 0;
-		if (oldestPending == 0 || q.openedMs < oldestMs) {
-			oldestPending = other;
-			oldestMs = q.openedMs;
+		++pendingPerGroup[q.group];
+		if (same) {
+			++pendingSameAddress;
+			if (oldestSameAddress == 0 || q.openedMs < m_peers.at(oldestSameAddress).openedMs)
+				oldestSameAddress = other;
 		}
 	}
-	if (fromAddress >= m_config.maxConnectionsPerAddress || pendingFromAddress >= m_config.maxPendingPerAddress) {
+	if (m_config.maxPendingPerAddress == 0 || m_config.maxPendingLogins == 0) {
+		m_out.close(conn);
+		return;
+	}
+	if (pendingSameAddress >= m_config.maxPendingPerAddress) {
+		// The newest attempt from an address replaces its oldest waiting one.
+		drop(oldestSameAddress);
+		--pending;
+		--fromAddress;
+	}
+	if (fromAddress >= m_config.maxConnectionsPerAddress) {
 		m_out.close(conn);
 		return;
 	}
 	if (pending >= m_config.maxPendingLogins) {
-		if (oldestPending == 0) {
+		// Make room: the longest-waiting connection of the group with the most waiting.
+		std::string busiest;
+		std::size_t most = 0;
+		for (const auto& [g, n] : pendingPerGroup) {
+			if (n > most) {
+				most = n;
+				busiest = g;
+			}
+		}
+		ConnId victim = 0;
+		for (const auto& [other, q] : m_peers) {
+			if (!q.loggedIn && q.group == busiest && (victim == 0 || q.openedMs < m_peers.at(victim).openedMs))
+				victim = other;
+		}
+		if (victim == 0) {
 			m_out.close(conn);
 			return;
 		}
-		// Make room: the connection that has waited longest without logging in goes.
-		drop(oldestPending);
+		drop(victim);
 	}
 	Peer p;
-	p.id = m_nextId++;
+	p.id = allocateId();
 	p.address = address;
+	p.group = group;
 	p.tokens = m_config.burstPackets;
 	p.lastRefillMs = nowMs;
 	p.openedMs = nowMs;
