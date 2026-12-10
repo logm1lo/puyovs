@@ -203,6 +203,27 @@ int main()
 		CHECK(!client.channelManager.channelExists("PVSL0032Main"));
 	}
 	{
+		// A client destroyed while it is still in a channel frees the channel and its peers
+		// (LeakSanitizer reports them otherwise).
+		TestClient client;
+		FakeTransport* t = attach(client);
+		t->up();
+		t->deliver(connectPacket(42));
+		Bytes join { PT_REQUESTJOINCHANNEL, 1 };
+		putString(join, "PVSL0032Main");
+		putString(join, "lobby");
+		put32(join, 2);
+		put32(join, 42);
+		putString(join, "me");
+		join.push_back(0);
+		put32(join, 7);
+		putString(join, "friend");
+		join.push_back(0);
+		t->deliver(join);
+		CHECK(client.joined == 1);
+		CHECK(client.channelManager.globalChannelList.size() == 1);
+	}
+	{
 		// PT_CONNECT after the disconnect cleared the peer data.
 		TestClient client;
 		FakeTransport* t = attach(client);

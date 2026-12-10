@@ -46,6 +46,10 @@ typedef std::list<PVS_Channel*> channelList;
 
 struct PVS_ChannelManager {
 	PVS_ChannelManager();
+	// Destroys every channel left (and, on the client side, the peers in them).
+	~PVS_ChannelManager();
+	PVS_ChannelManager(const PVS_ChannelManager&) = delete;
+	PVS_ChannelManager& operator=(const PVS_ChannelManager&) = delete;
 	channelList globalChannelList;
 
 	// On server side: the PVS_Peers are contained in ENet_peer managed by enet
