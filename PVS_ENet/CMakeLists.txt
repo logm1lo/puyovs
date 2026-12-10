@@ -15,3 +15,5 @@ add_library(PVS_ENet STATIC
 
 target_link_libraries(PVS_ENet ENet)
 target_include_directories(PVS_ENet PUBLIC .)
+
+target_compile_features(PVS_ENet PUBLIC cxx_std_17)
