@@ -89,13 +89,8 @@ MainWindow::MainWindow(QWidget* parent)
 	ui->AdminToolButton->hide();
 	userLevel = 0;
 
-	// Hack: use sub-classing to do this 'right.'
-	// Set fixed tabs.
-	class F : public QTabWidget {
-	public:
-		QTabBar* tabBar() const { return QTabWidget::tabBar(); }
-	};
-	QTabBar* tabBar = static_cast<F*>(ui->tabWidget)->tabBar();
+	// The first two tabs cannot be closed.
+	QTabBar* tabBar = ui->tabWidget->tabBar();
 	tabBar->setTabButton(0, QTabBar::RightSide, nullptr);
 	tabBar->setTabButton(1, QTabBar::RightSide, nullptr);
 
