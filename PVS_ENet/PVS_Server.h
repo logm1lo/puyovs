@@ -5,6 +5,7 @@
 #include "PVS_Peer.h"
 #include <enet/enet.h>
 
+#include <cstdint>
 #include <list>
 #include <string>
 
@@ -35,7 +36,7 @@ struct PVS_Server {
 
 	bool initNetwork();
 	void checkEvent();
-	void sendPacket(int channelNum, char* pack, int len, ENetPeer* peer) const;
+	void sendPacket(std::uint8_t channelNum, char* pack, int len, ENetPeer* peer) const;
 	void sendToPeer(unsigned char subchannel, const std::string& mes, unsigned int id);
 	void sendChannelList(ENetPeer* peer);
 	void showAllPeers(); // For debugging purposes

@@ -173,13 +173,19 @@ void PVS_Client::requestChannelDescription(const char* channelname, const char* 
 	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
 }
 
-void PVS_Client::sendPacket(int channelNum, char* pack, int len, ENetPeer* peer) const
+void PVS_Client::sendPacket(std::uint8_t channelNum, char* pack, int len, ENetPeer* peer) const
 {
-	if (!networkInitialized || !connected)
+	if (!networkInitialized || !connected || !peer || len < 0)
 		return;
 
-	ENetPacket* packet = enet_packet_create(pack, len, ENET_PACKET_FLAG_RELIABLE);
-	enet_peer_send(peer, channelNum, packet);
+	ENetPacket* packet = enet_packet_create(pack, static_cast<size_t>(len), ENET_PACKET_FLAG_RELIABLE);
+	if (!packet)
+		return;
+	// On failure ENet leaves the packet to the caller.
+	if (enet_peer_send(peer, channelNum, packet) < 0) {
+		enet_packet_destroy(packet);
+		return;
+	}
 	enet_host_flush(host);
 }
 

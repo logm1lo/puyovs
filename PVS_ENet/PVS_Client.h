@@ -6,6 +6,7 @@
 #include "PVS_Packet.h"
 #include "PVS_Peer.h"
 
+#include <cstdint>
 #include <list>
 #include <string>
 #include <vector>
@@ -80,7 +81,7 @@ struct PVS_Client {
 	void sendToChannel(unsigned char subchannel, const char* message, const char* channelname) const;
 	void sendToPeer(unsigned char subchannel, const std::string& message, const std::string& channelname, unsigned int id) const;
 	void sendToPeer(unsigned char subchannel, const char* message, const char* channelname, unsigned int id) const;
-	void sendPacket(int channelNum, char* pack, int len, _ENetPeer* peer) const;
+	void sendPacket(std::uint8_t channelNum, char* pack, int len, _ENetPeer* peer) const;
 	void changeStatus(const std::string& channelname, unsigned char status) const;
 	void changeStatus(const char* channelname, unsigned char status) const;
 	void checkEvent();

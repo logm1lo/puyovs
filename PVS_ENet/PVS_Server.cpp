@@ -73,15 +73,20 @@ bool PVS_Server::initNetwork()
 	return true;
 }
 
-void PVS_Server::sendPacket(int channelNum, char* pack, int len, ENetPeer* peer) const
+void PVS_Server::sendPacket(std::uint8_t channelNum, char* pack, int len, ENetPeer* peer) const
 {
-	/* Create a reliable packet of size 7 containing "packet\0" */
-	ENetPacket* packet = enet_packet_create(pack, len, ENET_PACKET_FLAG_RELIABLE);
+	// getPeerFromID() returns null for an unknown id.
+	if (!peer || len < 0)
+		return;
 
-	/* Send the packet to the peer over channel id 0. */
-	/* One could also broadcast the packet by         */
-	/* enet_host_broadcast (host, 0, packet);         */
-	enet_peer_send(peer, channelNum, packet);
+	ENetPacket* packet = enet_packet_create(pack, static_cast<size_t>(len), ENET_PACKET_FLAG_RELIABLE);
+	if (!packet)
+		return;
+	// On failure ENet leaves the packet to the caller.
+	if (enet_peer_send(peer, channelNum, packet) < 0) {
+		enet_packet_destroy(packet);
+		return;
+	}
 	enet_host_flush(host);
 }
 
