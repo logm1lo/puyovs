@@ -89,7 +89,8 @@ set_target_properties(test_gameaudio PROPERTIES AUTOMOC ON)
 target_link_libraries(test_gameaudio Audiolib::Audiolib Qt6::Widgets JsonCpp::JsonCpp)
 target_compile_features(test_gameaudio PRIVATE cxx_std_17)
 add_test(NAME gameaudio COMMAND test_gameaudio ${CMAKE_CURRENT_SOURCE_DIR}/data)
-set_tests_properties(gameaudio PROPERTIES TIMEOUT 60 ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+set_tests_properties(gameaudio PROPERTIES TIMEOUT 60 ENVIRONMENT
+	"SDL_AUDIODRIVER=dummy;LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan.supp")
 
 find_package(Qt6 6.4 COMPONENTS Widgets REQUIRED)
 add_executable(test_json_files test_json_files.cpp ../Client/settings.cpp ../Client/language.cpp ../Client/jsonsafe.cpp)
