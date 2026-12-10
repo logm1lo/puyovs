@@ -262,3 +262,11 @@ found, besides compile errors and warnings:
   outside it threw an uncaught exception where the UTF-8 code page manifest is not in effect;
 - audio files opened by UTF-8 name failed for non-ASCII paths (`fae5404`);
 - `Puyolib` did not link `winmm`, and `Lower()` passed signed chars to `tolower`.
+
+### CodeQL
+
+`.github/workflows/codeql.yml` runs the `security-extended` C/C++ queries on every push. The
+first run (48485459633) reported 140 alerts; each has a verdict in `codeql-triage.md`. None was a
+vulnerability reachable from the network, a pack or a replay. Seven bounded `int` size products
+in Audiolib were moved to `size_t` anyway (`821a0ad`). The vgmstream offset products stay under
+"Needs manual check" until the vgmstream update.
