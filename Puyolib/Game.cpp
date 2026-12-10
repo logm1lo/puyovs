@@ -15,10 +15,6 @@
 #include <fstream>
 #include <zlib.h>
 
-#ifdef _WIN32
-#include <Windows.h>
-#endif
-
 namespace ppvs {
 
 using ppvs::DebugMessageType;

@@ -122,6 +122,10 @@ foreach(t PuyoVS Puyolib Inputlib Audiolib PVS_ENet
           test_netmessage test_packet test_releasecheck test_formatmessage test_credentialstore test_playlisturl test_vorbis_comments test_richtext test_enet_limits test_audio_stream test_json_files test_animation test_replay test_gameaudio test_rulesdialog test_chatlogpath)
   if(TARGET ${t})
     pvs_harden(${t})
+    if(WIN32)
+      # windows.h otherwise defines min and max as macros, which breaks std::min/std::max.
+      target_compile_definitions(${t} PRIVATE NOMINMAX)
+    endif()
   endif()
 endforeach()
 
