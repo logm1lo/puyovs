@@ -194,6 +194,19 @@ The data folder holds `Settings.json` and `User/` with your characters, backgrou
 
 **Windows install location**: `cmake --install` defaults to `%LOCALAPPDATA%\Programs\PuyoVS`, which needs no administrator rights and which other accounts cannot change.
 
+## Hosting a private room
+
+`puyovs-server` hosts a room your friends join over TLS, without a public server:
+
+```
+printf 'a room password\n' > room.pass && chmod 600 room.pass
+puyovs-server --password-file room.pass
+```
+
+It listens only on loopback, private LAN and VPN addresses (Tailscale, ZeroTier, WireGuard) unless you pass `--allow-public`, and prints one invite per address, such as `pvs://100.101.102.103#<64 hex digits>`. A guest pastes the invite into the server box, picks a name and types the room password. The part after `#` is the room's certificate fingerprint: the game refuses any server that presents another certificate. The key and certificate are kept in the data folder under `Server/`, so the invite stays the same between runs. See `puyovs-server --help` for the other options.
+
+Legacy servers such as bayoen.fr still use the old unencrypted protocol; use a password there that you use nowhere else.
+
 ## Source Organization
 
 - Audiolib: An audio file loading, audio output and mixing library. Written by John Chadwick, but contains some vendored libraries.
@@ -207,6 +220,8 @@ The data folder holds `Settings.json` and `User/` with your characters, backgrou
 - JsonCpp: A vendored copy of [JsonCpp](https://github.com/open-source-parsers/jsoncpp).
 - Puyolib: The core game logic of Puyo VS 2. Written by Hernan.
 - PVS_Enet: Puyo VS-specific networking code, wrapping ENet. Written by Hernan.
+- PvsServer: The private room server (room protocol, TLS host, invites) and the game's TLS client transport.
+- Server: `puyovs-server`, the private room server on the command line.
 - SDL: A vendored copy of [SDL](https://www.libsdl.org/).
 - Test: The assets that are bundled with builds.
 - VgmStream: A vendored copy of [VgmStream](https://vgmstream.org/).

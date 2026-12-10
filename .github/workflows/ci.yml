@@ -89,7 +89,7 @@ jobs:
         run: ctest --preset linux-release
 
       - name: Check hardening
-        run: tools/check-hardening.sh .build-linux-release/Client/PuyoVS
+        run: tools/check-hardening.sh .build-linux-release/Client/PuyoVS .build-linux-release/Server/puyovs-server
 
       - name: Configure (ASan + UBSan)
         if: matrix.asan
@@ -183,7 +183,7 @@ jobs:
 
       - name: Check hardening
         shell: pwsh
-        run: pwsh tools/check-hardening.ps1 .build-windows-release/Client/PuyoVS.exe
+        run: pwsh tools/check-hardening.ps1 .build-windows-release/Client/PuyoVS.exe .build-windows-release/Server/puyovs-server.exe
 
       - name: Keep test logs
         if: failure()
