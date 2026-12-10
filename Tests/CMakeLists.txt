@@ -88,6 +88,13 @@ target_link_libraries(test_frame PvsServer)
 target_compile_features(test_frame PRIVATE cxx_std_17)
 add_test(NAME frame COMMAND test_frame)
 
+find_package(OpenSSL 3.0 REQUIRED)
+add_executable(test_tls_backend test_tls_backend.cpp)
+target_link_libraries(test_tls_backend Qt6::Network OpenSSL::Crypto)
+target_compile_definitions(test_tls_backend PRIVATE OPENSSL_API_COMPAT=30000 OPENSSL_NO_DEPRECATED)
+target_compile_features(test_tls_backend PRIVATE cxx_std_17)
+add_test(NAME tls_backend COMMAND test_tls_backend)
+
 add_executable(test_audio_stream test_audio_stream.cpp)
 target_link_libraries(test_audio_stream Audiolib::Audiolib)
 target_compile_features(test_audio_stream PRIVATE cxx_std_17)

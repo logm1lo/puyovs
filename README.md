@@ -99,11 +99,11 @@ Other IDEs and text editors that support CMake should work just fine. For most t
 
 #### Install Dependencies
 
-You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS also depends on `libpulse`, `libasound2`, `libx11`, OpenGL and Qt 6 (6.4 or newer), so you need to install the development packages for these. libvorbis and libogg are used from the system when found, and built from the submodules otherwise. QtKeychain is optional: with it, the saved login goes to the system keychain instead of `Settings.json`. The packages vary per distro, but on Ubuntu 24.04 or Debian 12 you can install them with:
+You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS also depends on `libpulse`, `libasound2`, `libx11`, OpenGL, Qt 6 (6.4 or newer) and OpenSSL (3.0 or newer, for private rooms), so you need to install the development packages for these. libvorbis and libogg are used from the system when found, and built from the submodules otherwise. QtKeychain is optional: with it, the saved login goes to the system keychain instead of `Settings.json`. The packages vary per distro, but on Ubuntu 24.04 or Debian 12 you can install them with:
 
 ```sh
 sudo apt update
-sudo apt install gcc cmake make pkg-config libpulse-dev libasound2-dev libx11-dev libxext-dev libgl-dev qt6-base-dev libvorbis-dev libogg-dev qtkeychain-qt6-dev
+sudo apt install gcc cmake make pkg-config libpulse-dev libasound2-dev libx11-dev libxext-dev libgl-dev qt6-base-dev libvorbis-dev libogg-dev libssl-dev qtkeychain-qt6-dev
 ```
 
 On Arch, they can be installed with:
@@ -112,7 +112,7 @@ On Arch, they can be installed with:
 # This will upgrade your system - check archlinux.org for breakage info first.
 # This is done to avoid unsupported "partial upgrades" that can render your system unusable.
 # https://wiki.archlinux.org/title/system_maintenance#Partial_upgrades_are_unsupported
-pacman -Syu cmake gcc make pkgconf libx11 alsa-lib libpulse qt6-base libvorbis libogg qtkeychain-qt6
+pacman -Syu cmake gcc make pkgconf libx11 alsa-lib libpulse qt6-base libvorbis libogg openssl qtkeychain-qt6
 ```
 
 #### Building

@@ -56,18 +56,18 @@ jobs:
               DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
                 ca-certificates git g++ cmake ninja-build pkg-config binutils python3 \
                 libpulse-dev libasound2-dev libx11-dev libxext-dev libgl-dev qt6-base-dev libqt6opengl6-dev \
-                libvorbis-dev libogg-dev
+                libvorbis-dev libogg-dev libssl-dev
               ;;
             fedora)
               dnf install -y --setopt=install_weak_deps=False \
                 git gcc-c++ cmake ninja-build pkgconf-pkg-config binutils python3 \
                 pulseaudio-libs-devel alsa-lib-devel libX11-devel libXext-devel mesa-libGL-devel qt6-qtbase-devel \
-                libvorbis-devel libogg-devel
+                libvorbis-devel libogg-devel openssl-devel
               ;;
             arch)
               pacman -Syu --noconfirm --needed \
                 git gcc cmake ninja pkgconf binutils python \
-                libpulse alsa-lib libx11 libxext mesa qt6-base libvorbis libogg
+                libpulse alsa-lib libx11 libxext mesa qt6-base libvorbis libogg openssl
               ;;
           esac
 
