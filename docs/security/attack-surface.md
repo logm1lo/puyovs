@@ -130,7 +130,7 @@ where the table says otherwise.
 | E1 Command line | `--remove-cruft` removed with the updater | `6a934e2` |
 | W1 Files written (section 4) | Fixed: every write goes under one data folder (`Client/paths.h`): the per-user folder, created 0700, or the portable folder. Replays, chat logs, playlists and `cache.db` no longer go to the current directory or next to the executable; replay folder names are sanitized and creation errors checked. `Settings.json` is no longer copied from the start folder | `05b0954`, `a43e73e` |
 | W2 Import from an older folder | New: copies only regular files under known `User/` folders, never follows symlinks or NTFS junctions (finding 21 in `file-parser-findings.md`), never overwrites, 50,000 files and 8 GiB at most, copies readable by the user only | `3b46a39` |
-| E2 DLL and plugin loading (Windows) | Fixed in code, not yet built on Windows: `SetDefaultDllDirectories` first in `main()`, `dinput8.dll` from System32 only, Qt plugins only from next to the executable, per-user install prefix instead of `C:\PuyoVS`, UTF-8 code page manifest | `fd9efdd` |
+| E2 DLL and plugin loading (Windows) | Fixed, built and tested by Windows CI: `SetDefaultDllDirectories` first in `main()`, `dinput8.dll` from System32 only, Qt plugins only from next to the executable, per-user install prefix instead of `C:\PuyoVS`, UTF-8 code page manifest | `fd9efdd` |
 
 Ten riskiest locations from section 6: 1 to 8 and 10 are fixed (commits above). 9 (TinyXML) is
 fixed in `d0e543f`.
@@ -150,8 +150,8 @@ value in `FShaderGL::setParameter`, a send on the wrong ENet subchannel, an unin
 `MusicPlayer` loop mode, a `struct`/`class` mismatch that breaks MSVC linking, leaked random
 generators, and broken dead code that was deleted. vgmstream file names are now copied whole or
 refused (`0d8c17e`) instead of cut with `strncpy`. Not covered yet: ClientNG, Audiotest and
-Inputtest (built without our warning flags; they get a pass before ClientNG ships), and MSVC
-`/W4`, which needs the Windows CI of Phase 6.
+Inputtest (built without our warning flags; they get a pass before ClientNG ships). MSVC `/W4`
+is clean since the Windows CI job (see "Windows CI" below).
 
 Second `/security-review` (fresh session, over the commits above) found nothing above its 80%
 bar. Its three notes, traced:
@@ -233,8 +233,8 @@ Phase 4 (paths and platform), 2026-12-09:
 - Pack files are found whatever their case, without following symlinks out of the pack
   (`ed35f96`).
 - A one-time import from an older folder (`3b46a39`).
-- Windows DLL search, plugin path and install location (`fd9efdd`), which still need a Windows
-  build and `check-hardening.ps1` in CI (Phase 6).
+- Windows DLL search, plugin path and install location (`fd9efdd`), now built and tested by
+  Windows CI.
 - Linux needed no change: our libraries are static, nothing sets `LD_LIBRARY_PATH`, and
   `check-hardening.sh` already rejects unsafe RPATH entries.
 
@@ -246,4 +246,19 @@ Still open, in order:
    (memory-findings L4).
 3. Login is still an unsalted MD5 sent in clear to the legacy server. Only the new protocol can
    fix that.
-4. The Windows changes from Phase 4 are untested until Windows CI exists (Phase 6).
+4. Closed: Windows is built and tested in CI (see below).
+
+### Windows CI
+
+`.github/workflows/ci.yml` builds with MSVC x64 against Qt 6.10.3, with `/W4 /WX` on our targets,
+runs all 20 test suites and `tools/check-hardening.ps1` on `PuyoVS.exe`. First fully green run:
+48482339060 (ASLR with high-entropy VA, DEP, CFG, `/GS` and CET all reported ok). Bringing it up
+found, besides compile errors and warnings:
+- the game froze when the 32-bit `timeGetTime()` wrapped after 49.7 days of uptime, and caught
+  up stalls without a limit (`07d4a2d`, `ppvs::FrameClock`);
+- the import from an older folder followed NTFS junctions out of it (file-parser-findings 21,
+  `4d2038f`);
+- pack listings and replay loading read UTF-8 paths in the ANSI code page, and a pack folder name
+  outside it threw an uncaught exception where the UTF-8 code page manifest is not in effect;
+- audio files opened by UTF-8 name failed for non-ASCII paths (`fae5404`);
+- `Puyolib` did not link `winmm`, and `Lower()` passed signed chars to `tolower`.
