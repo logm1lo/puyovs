@@ -14,4 +14,4 @@ target_link_libraries(puyovs-server PRIVATE PvsServerCli)
 target_compile_features(puyovs-server PRIVATE cxx_std_17)
 
 include(GNUInstallDirs)
-install(TARGETS puyovs-server DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS puyovs-server DESTINATION ${bindir})
