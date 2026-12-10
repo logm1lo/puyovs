@@ -1,0 +1,233 @@
+# Release builds: AppImage, Flatpak bundle and Windows zip and installer, plus a check that the
+# PKGBUILD builds. A tag v<version> also creates a draft GitHub release with SHA256SUMS, the
+# CycloneDX SBOM and signed build provenance for every file; the maintainer publishes the draft.
+# Pushes to ci/** build everything without releasing, to try changes before a tag.
+#
+# Every action is pinned to a full commit SHA, and the build tools the scripts under packaging/
+# and .github/ci/ download (linuxdeploy, appimagetool, the AppImage runtime, aqtinstall, NASM,
+# OpenSSL) by SHA-256. Not pinned here: Qt itself (aqtinstall checks each archive against the
+# SHA-256 in Qt's HTTPS repository index), the Flathub runtime, and Ubuntu and Arch packages,
+# which come signed from their distributions' repositories.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: ["ci/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  appimage:
+    name: AppImage (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    steps:
+      - name: Install git
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            $(grep -v '^#' packaging/appimage/ubuntu-packages.txt)
+
+      - name: Build AppImage
+        run: packaging/appimage/build-appimage.sh "$RUNNER_TEMP/appimage" dist
+
+      - name: Keep AppImage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  flatpak:
+    name: Flatpak (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update
+          # elfutils: flatpak-builder runs eu-strip on the host.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - name: Build Flatpak
+        run: |
+          version=$(sed -n 's/^project(puyovs VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
+            --repo="$RUNNER_TEMP/repo" "$RUNNER_TEMP/build" packaging/flatpak/io.github.logm1lo.PuyoVS.yaml
+          mkdir -p dist
+          flatpak build-bundle "$RUNNER_TEMP/repo" "dist/PuyoVS-$version-x86_64.flatpak" io.github.logm1lo.PuyoVS \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - name: Keep Flatpak
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows (x64)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      QT_VERSION: 6.12.1
+      QT_ARCH: win64_msvc2022_64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Qt
+        shell: pwsh
+        run: >-
+          pwsh .github/ci/install-qt.ps1 -Version $env:QT_VERSION -Arch $env:QT_ARCH
+          -Work "$env:RUNNER_TEMP\aqt"
+
+      - name: Set up MSVC
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "No Visual Studio with the x64 C++ tools" }
+          $vars = cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set"
+          foreach ($line in $vars) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            }
+          }
+
+      - name: Build OpenSSL
+        shell: pwsh
+        run: >-
+          pwsh .github/ci/build-openssl.ps1
+          -Prefix "$env:RUNNER_TEMP\openssl" -Work "$env:RUNNER_TEMP\openssl-build"
+
+      - name: Configure
+        shell: pwsh
+        run: >-
+          cmake --preset windows-release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT"
+          "-DOPENSSL_ROOT_DIR=$env:OPENSSL_ROOT" -DPVS_USE_KEYCHAIN=OFF -DPVS_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build --preset windows-release
+
+      - name: Package
+        shell: pwsh
+        run: >-
+          pwsh packaging/windows/package-windows.ps1 -Build .build-windows-release
+          -Stage "$env:RUNNER_TEMP\stage" -Out dist
+
+      - name: Keep Windows files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  arch:
+    name: PKGBUILD (Arch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: archlinux:latest@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc
+    steps:
+      - name: Install git
+        run: pacman -Syu --noconfirm --needed git
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: makepkg and namcap
+        run: packaging/arch/ci-makepkg.sh "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/pkg"
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [appimage, flatpak, windows, arch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # create the draft release
+      id-token: write # sign the provenance (Sigstore, keyless)
+      attestations: write # store the provenance
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check the tag matches the version
+        id: version
+        run: |
+          version=$(sed -n 's/^project(puyovs VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match project version $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Collect files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: SBOM and checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 tools/gen-sbom.py --version "$VERSION" -o "dist/puyovs-$VERSION.cdx.json"
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --repo "$GITHUB_REPOSITORY" --title "PuyoVS $VERSION" --generate-notes
