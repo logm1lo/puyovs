@@ -176,4 +176,20 @@ target_include_directories(PuyoVS PRIVATE .)
 target_compile_features(PuyoVS PUBLIC cxx_std_17)
 
 install(TARGETS PuyoVS DESTINATION ${bindir})
-install(DIRECTORY ../Assets/ DESTINATION ${datadir})
+# Not puyovs.conf: next to the executable (the Windows layout) it switches on portable mode, which
+# would put settings, replays and logs in the install folder. Portable users add it themselves.
+install(DIRECTORY ../Assets/ DESTINATION ${datadir} PATTERN puyovs.conf EXCLUDE)
+
+# Desktop integration on Linux and the BSDs: menu entry, AppStream metadata, icons.
+if(UNIX AND NOT APPLE)
+    include(GNUInstallDirs)
+    set(_pvs_appid io.github.logm1lo.PuyoVS)
+    set(_pvs_pkg ${CMAKE_SOURCE_DIR}/packaging/linux)
+    install(FILES ${_pvs_pkg}/${_pvs_appid}.desktop DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
+    install(FILES ${_pvs_pkg}/${_pvs_appid}.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)
+    foreach(_size 48 64 128 256)
+        install(FILES ${_pvs_pkg}/icon-${_size}.png
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/${_size}x${_size}/apps
+            RENAME ${_pvs_appid}.png)
+    endforeach()
+endif()
