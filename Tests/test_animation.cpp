@@ -155,8 +155,16 @@ static std::map<std::string, std::function<void()>> cases()
 		fs::create_directories(base / "User" / "Characters" / "Amitie" / "voice");
 		writeBytes(base / "User" / "Characters" / "Amitie" / "Field.PNG", "x");
 		writeBytes(base / "User" / "Characters" / "Amitie" / "voice" / "Chain1.WAV", "x");
-		CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/Amitie/field.png") == b + "User/Characters/Amitie/Field.PNG");
-		CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/amitie/Voice/chain1.wav") == b + "User/Characters/Amitie/voice/Chain1.WAV");
+		// On a case-insensitive filesystem (Windows, macOS) the name as typed already opens the
+		// file, so it comes back unchanged; elsewhere it is rewritten to the name on disk.
+		const bool caseInsensitive = fs::exists(base / "User" / "Characters" / "Amitie" / "FIELD.png");
+		if (caseInsensitive) {
+			CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/Amitie/field.png") == b + "./User/Characters/Amitie/field.png");
+			CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/amitie/Voice/chain1.wav") == b + "./User/Characters/amitie/Voice/chain1.wav");
+		} else {
+			CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/Amitie/field.png") == b + "User/Characters/Amitie/Field.PNG");
+			CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/amitie/Voice/chain1.wav") == b + "User/Characters/Amitie/voice/Chain1.WAV");
+		}
 		// Nothing matches, or the path is not under the base: unchanged.
 		CHECK(ppvs::findIgnoringCase(b, b + "./User/Characters/Amitie/icon.png") == b + "./User/Characters/Amitie/icon.png");
 		CHECK(ppvs::findIgnoringCase(b, "/etc/passwd") == "/etc/passwd");
