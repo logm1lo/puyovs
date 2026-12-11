@@ -4,7 +4,7 @@
 # apply to them. Only ENet is built from the pinned submodule.
 #
 # This copy can't hold a checksum of the tag it is part of, so it says SKIP for puyovs. The copy
-# published to the AUR gets the real one after the tag is pushed (makepkg -g, or updpkgsums; pacman
+# published to the AUR gets the real one after the tag is pushed (packaging/arch/make-aur.sh; pacman
 # 6.1 checksums git sources), so a tag moved later no longer matches.
 
 pkgname=puyovs
