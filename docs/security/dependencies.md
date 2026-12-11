@@ -7,7 +7,11 @@ client (`vs2`, ClientNG) or both.
 
 Generate a CycloneDX SBOM for a release with `tools/gen-sbom.py -o puyovs-<version>.cdx.json`
 (standard library only). Vendored copies have no git metadata and are listed by hand in the
-script; update its table together with the one below.
+script; update its table together with the one below. The release workflow adds what each package
+ships besides the source tree, with `--components`: `package-windows.ps1` reads the Qt, OpenSSL,
+MSVC runtime and Inno Setup versions from the shipped files, `packaging/appimage/list-components.sh`
+maps every bundled library to Qt or its Ubuntu package (and fails on one it can't place), and the
+Flatpak job records the runtime branch and commit.
 
 ## Submodules (pinned by commit)
 
@@ -68,6 +72,7 @@ digests in `ci.yml` are bumped by hand.
 | appimagetool | 1.9.1, SHA-256 pinned | https://github.com/AppImage/appimagetool | MIT | Packs the AppImage |
 | AppImage type2-runtime | `20251108`, SHA-256 pinned | https://github.com/AppImage/type2-runtime | MIT | The loader at the start of the AppImage; passed with `--runtime-file` so appimagetool does not fetch the newest one at build time |
 | flatpak-builder and the KDE runtime | Ubuntu 24.04 package; `org.kde.Platform`/`Sdk` 6.11 from Flathub | https://github.com/flatpak/flatpak-builder, https://invent.kde.org/packaging/flatpak-kde-runtime | LGPL-2.1-or-later | Build the Flatpak bundle. The runtime is a moving branch that KDE updates with security fixes |
+| SignPath submit-signing-request action | v3.2 (`a2c5b60`), used only once signing is set up | https://github.com/SignPath/github-action-submit-signing-request | No license file or license field in the repository (published by SignPath GmbH) | Sends the Windows executables and installer of a `v*` tag to SignPath for Authenticode signing (docs/code-signing.md). Runs only when `SIGNPATH_ORGANIZATION_ID` is set, in the `sign-stage` and `sign-installer` jobs with the token from the `signing` environment |
 | Inno Setup | 6.7.1, from the `windows-2025` runner image | https://jrsoftware.org/isinfo.php | Inno Setup license (free, modified BSD style) | Builds the per-user Windows installer |
 | google/clusterfuzzlite actions | `884713a` (v1) | https://github.com/google/clusterfuzzlite | Apache-2.0 | Fuzzes pull requests (10 minutes, ASan and UBSan, code-change mode) and runs a weekly batch. The actions pull the `gcr.io/oss-fuzz-base/clusterfuzzlite-*:v1` images by tag, which Google rebuilds; they can't be pinned from here |
 | OSS-Fuzz base-builder | `gcr.io/oss-fuzz-base/base-builder:ubuntu-24-04`, pinned by digest | https://github.com/google/oss-fuzz | Apache-2.0 | Base of `.clusterfuzzlite/Dockerfile`, with clang and libFuzzer. Google prunes old images, so a pinned digest stops working after a while; Dependabot proposes new ones |

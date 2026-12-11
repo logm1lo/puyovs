@@ -362,7 +362,22 @@ the AppImage runtime, aqtinstall, NASM, OpenSSL) or by digest (container images)
 `dependencies.md`.
 
 Still open for releases:
-- Authenticode signing (SignPath Foundation, after the project is accepted).
+- Authenticode signing: the policy (`docs/code-signing.md`), the artifact configurations
+  (`.signpath/`) and the workflow steps are in place, off until SignPath Foundation accepts the
+  project and the repository variables are set. The signed files come back from outside the job;
+  `.github/ci/stage-manifest.ps1` refuses a stage where anything but the two executables changed,
+  and CI tests that check on every run. The SignPath token is a secret of the `signing`
+  environment, limited to `v*` tags and gated by a required reviewer, and only the two jobs that
+  send files to SignPath use it; they run nothing from the build (the smoke test and Inno Setup
+  run in `package-signed`, without the token). Each signed file must carry the exact signer
+  subject from `SIGNPATH_SIGNER_SUBJECT` and a timestamp (`.github/ci/check-signature.ps1`). The
+  release job downloads each artifact by name and checks every file against the SHA-256 its
+  job recorded as a job output.
+- Still unchecked: whether a job in the same run could delete or replace an artifact between
+  upload and download through the artifact API. The checksum check in the release job covers the
+  release files; the signing jobs download by artifact ID, and download-artifact fails on a
+  mismatch with the digest recorded at upload (its default), which protects the transfer but not
+  against a file replaced through the API.
 - OpenSSL's compiled-in folders are admin-only when Windows is on `C:`. On a machine where `C:` is
   a second data drive, ordinary users can create `C:\Program Files\OpenSSL` there and plant
   `openssl.cnf` or provider modules. Rare; not handled.
@@ -375,7 +390,8 @@ Still open for releases:
   that another local user could create first. Only used when the player sets that variable.
 - The Flatpak runtime is KDE's Qt 6.11 branch, which upstream Qt no longer patches for free; it
   relies on KDE's backports. Move to the 6.12 runtime when Flathub has it.
-- The AUR copy of the PKGBUILD needs the tag's checksum filled in after tagging (see its header).
+- The AUR copy of the PKGBUILD gets the tag's checksum from `packaging/arch/make-aur.sh` after
+  tagging; publishing it to the AUR is a manual step.
 - The Flatpak bundle is not on Flathub, so it gets no automatic updates; the in-game release
   check tells players about a new version.
 - ClusterFuzzLite (`.clusterfuzzlite/`) fuzzes pull requests for 10 minutes per sanitizer and

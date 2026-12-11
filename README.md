@@ -25,8 +25,8 @@ Releases are on the [releases page](https://github.com/logm1lo/puyovs/releases).
 
 - `PuyoVS-<version>-x86_64.AppImage`: Linux, any distribution with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, current Fedora and Arch). It uses the system's OpenSSL 3, so `libssl.so.3` must be installed; on Arch that is the `openssl-3` package. Make it executable and run it.
 - `PuyoVS-<version>-x86_64.flatpak`: install with `flatpak install --user PuyoVS-<version>-x86_64.flatpak`. It has no access to your files outside its own folder; music, packs and replays from elsewhere are picked through the file chooser. Gamepads need `flatpak override --user --device=all io.github.logm1lo.PuyoVS`.
-- `PuyoVS-<version>-windows-x64-setup.exe`: Windows 10 and 11, installs for your user only (no administrator rights) to `%LOCALAPPDATA%\Programs\PuyoVS`. `PuyoVS-<version>-windows-x64.zip` is the same files without an installer; unpack it inside your own user folder (such as `%LOCALAPPDATA%\Programs`), not in a folder made directly under `C:\` or on a second drive, where other accounts can change files. The files are not code-signed yet, so SmartScreen warns on the first start.
-- Arch Linux: the `PKGBUILD` in this repository builds the tagged release against the system's Qt, OpenSSL, SDL2 and libvorbis (`makepkg -si`).
+- `PuyoVS-<version>-windows-x64-setup.exe`: Windows 10 and 11, installs for your user only (no administrator rights) to `%LOCALAPPDATA%\Programs\PuyoVS`. `PuyoVS-<version>-windows-x64.zip` is the same files without an installer; unpack it inside your own user folder (such as `%LOCALAPPDATA%\Programs`), not in a folder made directly under `C:\` or on a second drive, where other accounts can change files. The files are not code-signed yet, so SmartScreen warns on the first start; [docs/code-signing.md](docs/code-signing.md) has the signing policy and its status.
+- Arch Linux: the `puyovs` package on the AUR, or the `PKGBUILD` in this repository (`makepkg -si`). Both build the tagged release against the system's Qt, OpenSSL, SDL2 and libvorbis; the AUR copy also pins the tag's checksum (`packaging/arch/make-aur.sh`).
 
 There is no Nix package any more: the old flake was for Qt 5 and was never built for this fork.
 
@@ -44,7 +44,7 @@ Each file also has a signed build provenance record that says which workflow run
 gh attestation verify PuyoVS-<version>-x86_64.AppImage -R logm1lo/puyovs
 ```
 
-It fails if the file was not built by this repository's release workflow. `puyovs-<version>.cdx.json` is the CycloneDX list of the libraries in the release.
+It fails if the file was not built by this repository's release workflow. `puyovs-<version>.cdx.json` is the CycloneDX list of the libraries in the release: those in the source tree, and what each package ships on top (Qt, OpenSSL and the MSVC runtime on Windows, Qt, ICU and Ubuntu libraries in the AppImage, the Flatpak runtime).
 
 ## Development Setup
 
