@@ -689,12 +689,13 @@ jobs:
           SIGNED: ${{ needs.sign-installer.result == 'success' }}
         run: |
           if [ "$SIGNED" = true ]; then
-            note='The Windows executables and installer are signed through SignPath Foundation.'
+            note='The Windows executables and installer are signed through SignPath Foundation: free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).'
           else
-            note='The Windows files are not code-signed yet, so SmartScreen may warn the first time you start them.'
+            note='The Windows files are not code-signed yet, so SmartScreen may warn the first time you start them. We have applied to [SignPath Foundation](https://signpath.org/) for free code signing.'
           fi
-          # VERSION is digits and dots (checked above), so it is safe in a sed replacement.
-          sed -e "s/@VERSION@/$VERSION/g" -e "s/@SIGNING_NOTE@/$note/" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+          # VERSION is digits and dots (checked above), and the notes are fixed text with no '|',
+          # '&' or backslash, so both are safe in a sed replacement ('|' as delimiter: the notes hold URLs).
+          sed -e "s|@VERSION@|$VERSION|g" -e "s|@SIGNING_NOTE@|$note|" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
           if grep -q '@[A-Z_]*@' "$RUNNER_TEMP/notes.md"; then
             echo "unreplaced placeholder in the release notes" >&2
             exit 1

@@ -8,7 +8,7 @@ PuyoVS @VERSION@, the security-maintained fork of Puyo VS. It plays on the exist
 | `PuyoVS-@VERSION@-windows-x64.zip` | Windows without installing. Unpack it inside your own user folder, not directly under `C:\`. |
 | `PuyoVS-@VERSION@-x86_64.AppImage` | Linux with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, current Fedora and Arch). Uses the system's OpenSSL. |
 | `PuyoVS-@VERSION@-x86_64.flatpak` | Linux, sandboxed. Install with `flatpak install --user PuyoVS-@VERSION@-x86_64.flatpak`; the KDE runtime comes from Flathub. |
-| Arch Linux | `puyovs` on the AUR, which follows each tag, or the `PKGBUILD` in the repository. |
+| Arch Linux | The `PKGBUILD` in the repository. |
 
 @SIGNING_NOTE@ See [docs/code-signing.md](https://github.com/logm1lo/puyovs/blob/v@VERSION@/docs/code-signing.md).
 
