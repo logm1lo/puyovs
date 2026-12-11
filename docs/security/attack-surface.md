@@ -363,8 +363,8 @@ the AppImage runtime, aqtinstall, NASM, OpenSSL) or by digest (container images)
 
 Still open for releases:
 - Authenticode signing: the policy (`docs/code-signing.md`), the artifact configurations
-  (`.signpath/`) and the workflow steps are in place, off until SignPath Foundation accepts the
-  project and the repository variables are set. The signed files come back from outside the job;
+  (`.signpath/`) and the workflow steps are in place, off: SignPath Foundation declined the first
+  application (December 2026), so signing waits for a later one and the repository variables. The signed files come back from outside the job;
   `.github/ci/stage-manifest.ps1` refuses a stage where anything but the two executables changed,
   and CI tests that check on every run. The SignPath token is a secret of the `signing`
   environment, limited to `v*` tags and gated by a required reviewer, and only the two jobs that
