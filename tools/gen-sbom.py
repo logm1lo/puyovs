@@ -5,11 +5,22 @@ Uses only the standard library and git. Submodules are read from `git submodule 
 copies without a git history are listed from the table below and must be updated by hand when
 they change (docs/security/dependencies.md has the same table).
 
-usage: tools/gen-sbom.py [--version X.Y.Z] [-o sbom.cdx.json]
+The release packages also ship libraries that are not in the source tree (Qt, OpenSSL and the
+MSVC runtime on Windows, Qt and Ubuntu libraries in the AppImage, the KDE runtime the Flatpak
+needs). The package jobs list those in small JSON files, passed with --components:
+
+  [{"name": "Qt", "version": "6.12.1", "package": "windows", "license": "LGPL-3.0-only",
+    "purl": "pkg:generic/qt@6.12.1", "url": "https://www.qt.io/"}, ...]
+
+name, version and package are required; license, purl and url are optional. Every value must be
+a short string without control characters.
+
+usage: tools/gen-sbom.py [--version X.Y.Z] [--components FILE ...] [-o sbom.cdx.json]
 """
 import argparse
 import datetime
 import json
+import re
 import subprocess
 import sys
 import uuid
@@ -82,9 +93,67 @@ def vendored_components():
     } for name, version, lic, url, loc in VENDORED]
 
 
+MAX_COMPONENT_FILE = 1 << 20  # bytes
+MAX_COMPONENTS = 2000
+FIELDS = {"name": True, "version": True, "package": True, "license": False, "purl": False, "url": False}
+SAFE_VALUE = re.compile(r"[^\x00-\x1f\x7f]{1,512}")
+PACKAGES = {"windows", "appimage", "flatpak"}
+
+
+def shipped_components(paths):
+    """Reads the package jobs' component lists; refuses anything malformed."""
+    out, seen = [], set()
+    for path in paths:
+        # Read at most one byte past the limit, so a huge file is never loaded whole.
+        with open(path, "rb") as f:
+            data = f.read(MAX_COMPONENT_FILE + 1)
+        if len(data) > MAX_COMPONENT_FILE:
+            raise SystemExit(f"{path}: larger than {MAX_COMPONENT_FILE} bytes")
+        items = json.loads(data)
+        if not isinstance(items, list):
+            raise SystemExit(f"{path}: expected a JSON list")
+        for item in items:
+            if not isinstance(item, dict) or set(item) - FIELDS.keys():
+                raise SystemExit(f"{path}: bad entry {item!r}")
+            for key, required in FIELDS.items():
+                if key not in item:
+                    if required:
+                        raise SystemExit(f"{path}: missing {key} in {item!r}")
+                    continue
+                # A key that is present must hold a string, also when it is optional (no null).
+                value = item[key]
+                if not isinstance(value, str) or not SAFE_VALUE.fullmatch(value):
+                    raise SystemExit(f"{path}: bad {key} in {item!r}")
+            if item["package"] not in PACKAGES:
+                raise SystemExit(f"{path}: unknown package {item['package']!r}")
+            ref = f"{item['package']}:{item['name']}@{item['version']}"
+            if ref in seen:
+                continue
+            seen.add(ref)
+            comp = {
+                "type": "library",
+                "bom-ref": ref,
+                "name": item["name"],
+                "version": item["version"],
+                "properties": [{"name": "puyovs:package", "value": item["package"]}],
+            }
+            if "license" in item:
+                comp["licenses"] = [{"expression": item["license"]}]
+            if "purl" in item:
+                comp["purl"] = item["purl"]
+            if "url" in item:
+                comp["externalReferences"] = [{"type": "website", "url": item["url"]}]
+            out.append(comp)
+            if len(out) > MAX_COMPONENTS:
+                raise SystemExit(f"more than {MAX_COMPONENTS} shipped components")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", default="32.0.0")
+    ap.add_argument("--components", action="append", default=[],
+                    help="component list written by a package job (repeatable)")
     ap.add_argument("-o", "--output", default="-")
     args = ap.parse_args()
 
@@ -105,7 +174,7 @@ def main():
                 "properties": [{"name": "puyovs:commit", "value": head}],
             },
         },
-        "components": submodule_components() + vendored_components(),
+        "components": submodule_components() + vendored_components() + shipped_components(args.components),
     }
     text = json.dumps(bom, indent=2) + "\n"
     if args.output == "-":

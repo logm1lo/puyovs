@@ -93,6 +93,9 @@ fi
 # on the way (Client/paths.h, installedAssetsDir); a umask of 002 would make it fall back.
 chmod -R go-w "$appdir"
 
+# What the AppImage bundles besides the game, for the SBOM (tools/gen-sbom.py --components).
+"$src/packaging/appimage/list-components.sh" "$appdir" "$qt" "$out/components-appimage.json"
+
 file="$out/PuyoVS-$version-x86_64.AppImage"
 ARCH=x86_64 appimagetool-x86_64.AppImage --runtime-file "$work/tools/runtime-x86_64" "$appdir" "$file"
 echo "built $file"

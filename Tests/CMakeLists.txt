@@ -190,3 +190,11 @@ add_executable(test_replay test_replay.cpp)
 target_link_libraries(test_replay Puyolib::Puyolib)
 target_compile_features(test_replay PRIVATE cxx_std_17)
 add_test(NAME replay COMMAND test_replay)
+
+# tools/gen-sbom.py reads the component lists the release jobs write; its refusal paths are
+# tested here.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+	add_test(NAME gen_sbom COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/test_gen_sbom.py)
+	set_tests_properties(gen_sbom PROPERTIES TIMEOUT 60)
+endif()
