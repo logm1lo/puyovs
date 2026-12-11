@@ -27,6 +27,11 @@
     <binary>puyovs-server</binary>
   </provides>
   <releases>
+    <release version="32.1.1" date="2026-12-11">
+      <description>
+        <p>The SBOM now names the libraries each package ships (Qt, OpenSSL and the MSVC runtime on Windows, Qt and the bundled system libraries in the AppImage, the Flatpak runtime), the release notes name the planned code signing, and an unused, non-redistributable font file is no longer installed.</p>
+      </description>
+    </release>
     <release version="32.1.0" date="2026-12-11">
       <description>
         <p>First release of the fork: Qt 6, security fixes, private rooms.</p>
