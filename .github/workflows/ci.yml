@@ -176,6 +176,53 @@ jobs:
         shell: pwsh
         run: pwsh tools/check-hardening.ps1 .build-windows-release/Client/PuyoVS.exe .build-windows-release/Server/puyovs-server.exe
 
+      - name: Package (as a release would, unsigned)
+        # The release's staging runs here too, so a change that breaks it, or drops qt.conf and
+        # its relocated-prefix check, fails on the pull request and not at tag time. Staged and
+        # packaged in two phases, the way a signed release does it.
+        shell: pwsh
+        run: |
+          $stage = "$env:RUNNER_TEMP\stage"
+          $out = "$env:RUNNER_TEMP\package"
+          pwsh packaging/windows/package-windows.ps1 -Build .build-windows-release -Stage $stage -Out $out -Phase Stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh packaging/windows/package-windows.ps1 -Build .build-windows-release -Stage $stage -Out $out -Phase Package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content "$out\components-windows.json"
+
+      - name: Check the signing round-trip guard
+        # .github/ci/stage-manifest.ps1 is what a signed release relies on to make sure SignPath
+        # only changed the two executables. Simulated here: changed executables must pass; an
+        # unchanged executable, a changed DLL, an added file or a missing one must be refused.
+        shell: pwsh
+        run: |
+          $stage = "$env:RUNNER_TEMP\stage"
+          $manifest = "$env:RUNNER_TEMP\stage-manifest.json"
+          pwsh .github/ci/stage-manifest.ps1 -Stage $stage -Write $manifest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          function Test-Copy([string] $Name, [string[]] $Touch, [bool] $ShouldPass, [scriptblock] $Also) {
+            $copy = "$env:RUNNER_TEMP\manifest-$Name"
+            Copy-Item -Recurse $stage $copy
+            if ($Also) { & $Also $copy }
+            foreach ($f in $Touch) {
+              $file = Join-Path $copy $f
+              # A missing file would make the check fail for the wrong reason.
+              if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "test file missing from the stage: $f" }
+              [IO.File]::AppendAllText($file, 'x')
+            }
+            pwsh .github/ci/stage-manifest.ps1 -Stage $copy -Check $manifest
+            $passed = $LASTEXITCODE -eq 0
+            Remove-Item -Recurse -Force $copy
+            if ($passed -ne $ShouldPass) { throw "stage-manifest check '$Name' gave $passed, expected $ShouldPass" }
+            Write-Host "ok  $Name"
+          }
+          Test-Copy 'signed-exes' @('PuyoVS.exe', 'puyovs-server.exe') $true
+          Test-Copy 'one-exe-unsigned' @('PuyoVS.exe') $false
+          Test-Copy 'dll-changed' @('PuyoVS.exe', 'puyovs-server.exe', 'Qt6Core.dll') $false
+          Test-Copy 'file-added' @('PuyoVS.exe', 'puyovs-server.exe') $false { param($c) Set-Content (Join-Path $c 'extra.dll') 'x' }
+          Test-Copy 'file-missing' @('PuyoVS.exe', 'puyovs-server.exe') $false { param($c) Remove-Item (Join-Path $c 'qt.conf') }
+          exit 0
+
       - name: Keep test logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
