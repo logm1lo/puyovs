@@ -4,7 +4,9 @@
 #include "fshadergl.h"
 #include "fsoundalib.h"
 
-FrontendGL::FrontendGL(QGLWidget* gl, GameAudio* audio, ppvs::FeInput& input, GLExtensions& ext, QObject* parent)
+#include <QOpenGLWidget>
+
+FrontendGL::FrontendGL(QOpenGLWidget* gl, GameAudio* audio, ppvs::FeInput& input, GLExtensions& ext, QObject* parent)
 	: QObject(parent)
 	, gl(gl)
 	, audio(audio)
@@ -188,7 +190,6 @@ void FrontendGL::drawRect(ppvs::FeImage* image, double subx, double suby, double
 	} else
 		glBindTexture(GL_TEXTURE_2D, 0);
 
-	double off = 0.0, toff = 0.0; // Bleed a bit
 	glBegin(GL_QUADS);
 	{
 		glTexCoord2d(u1, v2);
@@ -210,5 +211,5 @@ void FrontendGL::clear()
 
 void FrontendGL::swapBuffers()
 {
-	gl->swapBuffers();
+	// Nothing to do: the game draws inside QOpenGLWidget::paintGL, and Qt shows the frame after it.
 }

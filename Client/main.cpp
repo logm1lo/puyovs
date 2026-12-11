@@ -14,18 +14,17 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-#include "main.h"
+#include "paths.h"
 #include "mainwindow.h"
 #include "pvsapplication.h"
-#include "updatedialog.h"
 #include <QDebug>
-#include <QDesktopWidget>
 #include <QDir>
-#include <QSettings>
-#include <QTextCodec>
+#include <QSurfaceFormat>
 
 #ifdef Q_OS_WIN
-#include <windows.h> // for Sleep
+#include <QFileInfo>
+#include <vector>
+#include <windows.h> // Sleep, DLL search, module path
 #endif
 
 void qSleep(int ms)
@@ -40,82 +39,45 @@ void qSleep(int ms)
 
 int main(int argc, char* argv[])
 {
-	QTextCodec::setCodecForLocale(QTextCodec::codecForName("UTF-8"));
-#if QT_VERSION < QT_VERSION_CHECK(5, 0, 0)
-	// UTF-8 is now default in Qt 5!
-	QTextCodec::setCodecForCStrings(QTextCodec::codecForName("UTF-8"));
-	// Qt switched to Xcb in Qt 5, so this is irrelevant now.
-	QApplication::setAttribute(Qt::AA_X11InitThreads);
+#ifdef Q_OS_WIN
+	// Before anything loads a DLL at runtime: search the application folder and System32 only,
+	// never the current directory or PATH, where a planted DLL could be picked up.
+	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+	// Qt plugins (platform, styles, image formats) only from next to the executable. Otherwise
+	// Qt also looks in the plugin folder compiled into the build, such as C:\Qt\6.x\..., and any
+	// signed-in user can create folders in C:\.
+	{
+		std::vector<wchar_t> exe(32768);
+		const DWORD n = GetModuleFileNameW(nullptr, exe.data(), DWORD(exe.size()));
+		if (n > 0 && n < exe.size()) {
+			const QString dir = QFileInfo(QString::fromWCharArray(exe.data(), int(n))).absolutePath();
+			QCoreApplication::setLibraryPaths({ dir + QStringLiteral("/plugins"), dir });
+		}
+	}
 #endif
-// Rewrite this using QT_VERSION_CHECK macro.
-#if QT_VERSION >= QT_VERSION_CHECK(5, 6, 0)
-	QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#endif
+	// Qt 6 uses UTF-8 and high-DPI scaling by default, and runs natively on Wayland.
+
+	// Every game window has its own OpenGL context; sharing lets them use one set of textures.
+	// The renderer uses fixed-function OpenGL, so it needs a compatibility context, and the game
+	// draws with depth tests.
+	QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+	{
+		QSurfaceFormat format;
+		format.setRenderableType(QSurfaceFormat::OpenGL);
+		format.setProfile(QSurfaceFormat::CompatibilityProfile);
+		format.setDepthBufferSize(24);
+		QSurfaceFormat::setDefaultFormat(format);
+	}
 	QApplication::setApplicationName("PuyoVS");
 	PVSApplication a(argc, argv);
 	QStringList args = a.arguments();
 
-#ifdef PUYOVS_PACKAGED
-	QDir::setCurrent(defaultAssetPath);
-	QDebug() << "Running in packaged mode. puyovs.conf will be ignored.";
-#else
-	QString applicationPath = QCoreApplication::applicationDirPath();
-	QDir applicationDir(applicationPath);
-
-	// Check if a file named puyovs.conf exists.
-	QString binPath = applicationDir.absolutePath();
-	QString assetsPath = defaultAssetPath;
-
-	// If puyovs.conf exists, use it.
-	if (applicationDir.exists("puyovs.conf")) {
-		QDir::setCurrent(binPath);
-		QSettings settings("puyovs.conf", QSettings::IniFormat);
-		if (settings.contains("paths/bin")) {
-			binPath = settings.value("paths/bin").toString();
-		}
-		if (settings.contains("paths/assets")) {
-			assetsPath = settings.value("paths/assets").toString();
-		}
-	}
-
-	if (!assetsPath.isEmpty()) {
-		QDir::setCurrent(assetsPath);
-	}
-
-	qDebug() << "Bin Path: " << binPath;
-	qDebug() << "Asset Path: " << assetsPath;
-#endif
-
-#ifdef PUYOVS_UPDATER_ENABLED
-	if (!args.contains("--no-update")) {
-		if (args.contains("--remove-cruft")) {
-			qSleep(500);
-			qDebug() << "Removing old files.";
-
-			char** arg = &argv[2];
-			while (*arg) {
-				QString file = *(arg++);
-
-				qDebug() << "Removing" << file;
-				QFile::remove(file);
-			}
-		} else {
-			UpdateDialog d(binPath);
-			QDesktopWidget* desktop = QApplication::desktop();
-			QRect screenGeom = desktop->screenGeometry(QCursor::pos());
-			QRect frame = d.frameGeometry();
-			frame.moveCenter(screenGeom.center());
-			d.move(frame.topLeft());
-			d.exec();
-		}
-	}
-#endif
-
-	if (args.contains("--update-only")) {
-		return 0;
-	}
+	// PVSApplication has resolved the folders and made the asset folder current (Client/paths.h).
+	qDebug() << "Asset Path:" << appPaths().assets;
+	qDebug() << "Data Path:" << appPaths().data << (appPaths().portable ? "(portable)" : "");
 
 	MainWindow* w = new MainWindow();
+	w->offerOldDataImport();
 	w->showTelemetryPrompt();
 	w->exec();
 	return 0;

@@ -1,15 +1,21 @@
 #include "PVS_Packet.h"
-#include <enet/enet.h>
 #include <string.h>
 
 unsigned short pvs_htons(unsigned short s)
 {
-	return htons(s);
+	const unsigned char bytes[2] = { static_cast<unsigned char>(s >> 8), static_cast<unsigned char>(s) };
+	unsigned short out;
+	memcpy(&out, bytes, sizeof out);
+	return out;
 }
 
 unsigned int pvs_htonl(unsigned int l)
 {
-	return htonl(l);
+	const unsigned char bytes[4] = { static_cast<unsigned char>(l >> 24), static_cast<unsigned char>(l >> 16),
+		static_cast<unsigned char>(l >> 8), static_cast<unsigned char>(l) };
+	unsigned int out;
+	memcpy(&out, bytes, sizeof out);
+	return out;
 }
 
 /*
@@ -240,7 +246,7 @@ bool packetWriter::writeString(const char* str)
 }
 
 // Copies n bytes
-bool packetWriter::copyChars(char* pack, unsigned int n)
+bool packetWriter::copyChars(const char* pack, unsigned int n)
 {
 	if (!initialized)
 		return false;
@@ -256,19 +262,22 @@ bool packetWriter::copyChars(char* pack, unsigned int n)
 
 packetReader::packetReader()
 	: ppos(0)
+	, data(nullptr)
+	, size(0)
 	, initialized(false)
 {
 }
 
-packetReader::packetReader(ENetPacket* p)
+packetReader::packetReader(const unsigned char* d, size_t n)
 {
-	set(p);
+	set(d, n);
 }
 
-void packetReader::set(ENetPacket* p)
+void packetReader::set(const unsigned char* d, size_t n)
 {
-	packet = p;
-	initialized = true;
+	data = d;
+	size = d ? n : 0;
+	initialized = d != nullptr;
 	ppos = 0;
 }
 
@@ -277,33 +286,44 @@ bool packetReader::getString(std::string& in)
 	if (!initialized)
 		return false;
 
-	if (ppos >= packet->dataLength)
+	if (ppos >= size)
 		return false;
 
-	// Check string length, the string in the packet must contain a null terminator
-	if (strlen(reinterpret_cast<char*>(packet->data + ppos)) > packet->dataLength - ppos)
+	// The string must be NUL-terminated inside the packet. Look for the terminator within the
+	// remaining bytes only; never call strlen() on packet data.
+	const size_t remaining = size - ppos;
+	const void* nul = memchr(data + ppos, '\0', remaining);
+	if (nul == nullptr)
 		return false;
 
-	// Copy string
-	in = (const char*)(packet->data + ppos);
-	ppos += in.length() + 1;
+	const size_t length = static_cast<const unsigned char*>(nul) - (data + ppos);
+	in.assign(reinterpret_cast<const char*>(data + ppos), length);
+	ppos += length + 1;
 	return true;
 }
 
-char* packetReader::getChars(unsigned int n)
+bool packetReader::readRaw(void* out, size_t n)
+{
+	if (!initialized)
+		return false;
+	if (ppos > size || n > size - ppos)
+		return false;
+	memcpy(out, data + ppos, n);
+	ppos += n;
+	return true;
+}
+
+const char* packetReader::getChars(unsigned int n)
 {
 	// Return char pointer and move current position
 	if (!initialized)
 		return nullptr;
 
-	if (ppos >= packet->dataLength)
-		return nullptr;
-
-	// Check array length
-	if (ppos + n > packet->dataLength)
+	// Written so it cannot wrap on 32-bit size_t.
+	if (ppos > size || n > size - ppos)
 		return nullptr;
 
 	// Return pointer to char array
 	ppos += n;
-	return reinterpret_cast<char*>(packet->data + ppos - n);
+	return reinterpret_cast<const char*>(data + ppos - n);
 }

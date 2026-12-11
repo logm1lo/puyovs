@@ -31,6 +31,8 @@ public:
 	bool setFormat(int rate, int channels);
 	void read(float* buffer, int& length);
 	bool play(Stream stream);
+	// Removes every entry for this stream. Caller holds the device lock.
+	void stop(const Stream& stream);
 
 	int sampleRate() const;
 	int numChannels() const;

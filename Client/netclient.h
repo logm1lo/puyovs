@@ -9,6 +9,9 @@
 #include <vector>
 
 class NetClient;
+namespace pvs::room {
+struct Invite;
+}
 struct QPVSClientPriv;
 struct PVS_Client;
 class QTimer;
@@ -94,7 +97,10 @@ public:
 	NetClient();
 	~NetClient() override;
 
+	// A legacy server, over ENet (unencrypted).
 	bool connectToHost(const QString& host);
+	// A private room, over TLS with the room's certificate pinned by the invite.
+	bool connectToRoom(const pvs::room::Invite& invite);
 	void disconnectFromHost();
 	void setUsername(const QString& username);
 	void createChannel(const QString& channel, const QString& description, bool lock, bool autodestroy = true, unsigned char status = 0) const;

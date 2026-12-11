@@ -1,13 +1,8 @@
 #include "global.h"
+#include "NetMessage.h"
 #include <cmath>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/stat.h>
-#include <sys/types.h>
-#endif
-#include <ctype.h>
+#include <cctype>
 #include <stdio.h>
 
 namespace ppvs
@@ -78,10 +73,11 @@ void setBuffer(Sound& s, FeSound* sb)
 // Change each element of the string to lower case
 std::string Lower(std::string strToConvert)
 {
-	for (unsigned int i = 0; i < strToConvert.length(); i++)
-	{
-		strToConvert[i] = tolower(strToConvert[i]);
-	}
+	// tolower takes an unsigned char value (or EOF). A plain char above 0x7F is negative, which
+	// is undefined behaviour; MSVC's CRT indexes a table with it. The text comes from packs
+	// (the blend attribute in animation.xml).
+	for (char& c : strToConvert)
+		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 	return strToConvert; // Return the converted string
 }
 
@@ -93,13 +89,11 @@ int sign(int x)
 
 int toInt(const std::string& s)
 {
-	/*int out;
-	std::stringstream ss(s);
-	ss >> out;
-	return out;
-	*/
+	// Callers pass single digits from built-in patterns. 0 when it is not a number, as the
+	// sscanf("%i") this replaced returned.
 	int i = 0;
-	sscanf(s.c_str(), "%i", &i);
+	if (!net::parseInt(s, i))
+		return 0;
 	return i;
 }
 
@@ -136,15 +130,6 @@ void splitString(std::string& in, char delimiter, StringList& v)
 	{
 		v.push_back(token);
 	}
-}
-
-void createFolder(std::string folderName)
-{
-#ifdef _WIN32
-	CreateDirectoryA(folderName.c_str(), nullptr);
-#else
-	mkdir(folderName.c_str(), 0777);
-#endif
 }
 
 // This only needs to be called once

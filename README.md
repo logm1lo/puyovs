@@ -1,4 +1,4 @@
-# Puyo VS [![Build](https://github.com/puyonexus/puyovs/actions/workflows/compile.yml/badge.svg)](https://github.com/puyonexus/puyovs/actions/workflows/compile.yml)
+# Puyo VS [![CI](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml/badge.svg)](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml)
 
 Welcome to the Puyo VS 2 source code.
 
@@ -19,9 +19,36 @@ to grab submodules.
 ## Trademark Notice
 "Puyo Puyo" is a registered U.S. trademark of SEGA CORPORATION since 2017. Puyo VS is not endorsed or related to SEGA CORPORATION in any way.
 
+## Installing
+
+Releases are on the [releases page](https://github.com/logm1lo/puyovs/releases). Each one has:
+
+- `PuyoVS-<version>-x86_64.AppImage`: Linux, any distribution with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, current Fedora and Arch). It uses the system's OpenSSL 3, so `libssl.so.3` must be installed; on Arch that is the `openssl-3` package. Make it executable and run it.
+- `PuyoVS-<version>-x86_64.flatpak`: install with `flatpak install --user PuyoVS-<version>-x86_64.flatpak`. It has no access to your files outside its own folder; music, packs and replays from elsewhere are picked through the file chooser. Gamepads need `flatpak override --user --device=all io.github.logm1lo.PuyoVS`.
+- `PuyoVS-<version>-windows-x64-setup.exe`: Windows 10 and 11, installs for your user only (no administrator rights) to `%LOCALAPPDATA%\Programs\PuyoVS`. `PuyoVS-<version>-windows-x64.zip` is the same files without an installer; unpack it inside your own user folder (such as `%LOCALAPPDATA%\Programs`), not in a folder made directly under `C:\` or on a second drive, where other accounts can change files. The files are not code-signed yet, so SmartScreen warns on the first start. We have applied to [SignPath Foundation](https://signpath.org/) for free code signing; [docs/code-signing.md](docs/code-signing.md) has the signing policy, its status and the privacy policy.
+- Arch Linux: the `PKGBUILD` in this repository (`makepkg -si`), which builds the tagged release against the system's Qt, OpenSSL, SDL2 and libvorbis. An AUR package is planned but not published yet; until it is, a `puyovs` package on the AUR is not from this project.
+
+There is no Nix package any more: the old flake was for Qt 5 and was never built for this fork.
+
+### Checking a download
+
+`SHA256SUMS` lists every file in the release. In the folder with the downloads:
+
+```
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+Each file also has a signed build provenance record that says which workflow run and commit built it. With the GitHub CLI:
+
+```
+gh attestation verify PuyoVS-<version>-x86_64.AppImage -R logm1lo/puyovs
+```
+
+It fails if the file was not built by this repository's release workflow. `puyovs-<version>.cdx.json` is the CycloneDX list of the libraries in the release: those in the source tree, and what each package ships on top (Qt, OpenSSL and the MSVC runtime on Windows, Qt, ICU and Ubuntu libraries in the AppImage, the Flatpak runtime).
+
 ## Development Setup
 
-Puyo VS is a C++ application using the Qt framework, built using the CMake build system. Therefore, you need a C++ compiler, a copy of CMake, and an installation of the Qt framework SDK (version 5) to build it.
+Puyo VS is a C++ application using the Qt framework, built using the CMake build system. Therefore, you need a C++ compiler, a copy of CMake, and an installation of the Qt framework SDK (version 6.4 or newer) to build it. Qt 5 is no longer supported.
 
 Instructions for how to get started are provided here. The TL;DR is: Set up Qt SDK, set up CMake, run the install target once so that assets are available, and the Puyo VS binary is what you want to run.
 
@@ -40,6 +67,8 @@ You can [install winget here](https://aka.ms/getwinget) if you don't have it.
 #### Setup Qt SDK
 
 We don't recommend them, but the [Qt official download page](https://www.qt.io/download) offers official installers for Qt for various platforms. They are discouraged because they require you to sign in.
+
+**Note**: the minimal Qt SDK builds below are Qt 5.15.2, which this version no longer builds with. Use the official Qt 6 installer until there is a Qt 6 build. The steps are kept for reference.
 
 If you want to avoid this, you can use one of our minimal Qt SDK builds:
 
@@ -97,11 +126,11 @@ Other IDEs and text editors that support CMake should work just fine. For most t
 
 #### Install Dependencies
 
-You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS also depends on `libpulse`, `libasound2`, `libx11`, and Qt 5, so you need to install the development packages for these. The packages vary per distro, but on Ubuntu you can install them with:
+You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS also depends on `libpulse`, `libasound2`, `libx11`, OpenGL, Qt 6 (6.4 or newer) and OpenSSL (3.0 or newer, for private rooms), so you need to install the development packages for these. libvorbis and libogg are used from the system when found, and built from the submodules otherwise. QtKeychain is optional: with it, the saved login goes to the system keychain instead of `Settings.json`. The packages vary per distro, but on Ubuntu 24.04 or Debian 12 you can install them with:
 
 ```sh
 sudo apt update
-sudo apt install gcc cmake make libpulse-dev libasound2-dev libx11-dev qt5-default
+sudo apt install gcc cmake make pkg-config libpulse-dev libasound2-dev libx11-dev libxext-dev libgl-dev qt6-base-dev libvorbis-dev libogg-dev libssl-dev qtkeychain-qt6-dev
 ```
 
 On Arch, they can be installed with:
@@ -110,7 +139,7 @@ On Arch, they can be installed with:
 # This will upgrade your system - check archlinux.org for breakage info first.
 # This is done to avoid unsupported "partial upgrades" that can render your system unusable.
 # https://wiki.archlinux.org/title/system_maintenance#Partial_upgrades_are_unsupported
-pacman -Syu cmake gcc make libx11 alsa-lib libpulse qt5-base
+pacman -Syu cmake gcc make pkgconf libx11 alsa-lib libpulse qt6-base libvorbis libogg openssl qtkeychain-qt6
 ```
 
 #### Building
@@ -128,8 +157,12 @@ cmake --build .build --parallel 8
 sudo cmake --install .build
 
 # Run build!
-./.build/Client/PuyoVS.exe
+./.build/Client/PuyoVS
 ```
+
+The client runs natively on Wayland and on X11. To force XWayland, start it with `QT_QPA_PLATFORM=xcb`.
+
+With the fcitx5 input method, Qt may print `QObject::startTimer: Timers can only be used with threads started with QThread` when the game exits. That comes from fcitx5's Qt plugin while Qt shuts down, not from Puyo VS, and does no harm.
 
 ### macOS
 
@@ -140,6 +173,8 @@ You can install XCode from the Mac App Store. Once installed, you need to run it
 #### Setup Qt SDK
 
 We don't recommend them, but the [Qt official download page](https://www.qt.io/download) offers official installers for Qt for various platforms. They are discouraged because they require you to sign in.
+
+**Note**: the minimal Qt SDK builds below are Qt 5.15.2, which this version no longer builds with. Use the official Qt 6 installer until there is a Qt 6 build. The steps are kept for reference.
 
 If you want to avoid this, you can use one of our minimal Qt SDK builds:
 
@@ -171,6 +206,35 @@ sudo cmake --install .build
 open ./.build/Client/PuyoVS.app
 ```
 
+## Where Puyo VS keeps files
+
+Puyo VS reads its shipped game data (`Data/`, `Language/` and the default background, puyo skin and sounds) from the install folder and never writes there. Everything that belongs to you goes in one data folder:
+
+- Linux: `~/.local/share/PuyoVS`
+- Windows: `%LOCALAPPDATA%\PuyoVS`
+- Flatpak: `~/.var/app/io.github.logm1lo.PuyoVS/data/PuyoVS`
+
+The data folder holds `Settings.json` and `User/` with your characters, backgrounds, puyo skins, sounds, music and playlists, replays and chat logs. On Linux it is readable by you only. Put new character packs in `User/Characters` there; the game looks in your folder first, then in the shipped data. File names in packs may differ in case (`Field.PNG` works for `field.png`).
+
+**Portable mode**: if a `puyovs.conf` file sits next to the executable, the data folder is the executable's folder instead, as in older versions. `paths/assets` in that file points at the game data (relative to the executable). Add `portable = false` under `[paths]` to keep that game data but use the normal data folder.
+
+**Older versions**: on the first start that uses the normal data folder, Puyo VS offers once to copy characters, backgrounds, puyo skins, sounds, music and replays from an older Puyo VS folder (on Linux it suggests `~/.local/share/puyovs` if that has a `User` folder). Settings are not copied. The old folder is left as it is.
+
+**Windows install location**: `cmake --install` defaults to `%LOCALAPPDATA%\Programs\PuyoVS`, which needs no administrator rights and which other accounts cannot change.
+
+## Hosting a private room
+
+Press **Host room** on the login page to host a room from the game, or run `puyovs-server` on a computer that stays on. Friends join over TLS, without a public server:
+
+```
+printf 'a room password\n' > room.pass && chmod 600 room.pass
+puyovs-server --password-file room.pass
+```
+
+It listens only on loopback, private LAN and VPN addresses (Tailscale, ZeroTier, WireGuard) unless you pass `--allow-public`, and prints one invite per address, such as `pvs://100.101.102.103#<64 hex digits>`. A guest pastes the invite into the server box, picks a name and types the room password. The part after `#` is the room's certificate fingerprint: the game refuses any server that presents another certificate. The key and certificate are kept in the data folder under `Server/`, so the invite stays the same between runs. See `puyovs-server --help` for the other options, and [docs/self-hosting.md](docs/self-hosting.md) for getting friends to the room (Tailscale and other VPNs), Windows and Linux firewall steps, and what the room protects.
+
+Legacy servers such as bayoen.fr still use the old unencrypted protocol; use a password there that you use nowhere else.
+
 ## Source Organization
 
 - Audiolib: An audio file loading, audio output and mixing library. Written by John Chadwick, but contains some vendored libraries.
@@ -184,6 +248,8 @@ open ./.build/Client/PuyoVS.app
 - JsonCpp: A vendored copy of [JsonCpp](https://github.com/open-source-parsers/jsoncpp).
 - Puyolib: The core game logic of Puyo VS 2. Written by Hernan.
 - PVS_Enet: Puyo VS-specific networking code, wrapping ENet. Written by Hernan.
+- PvsServer: The private room server (room protocol, TLS host, invites) and the game's TLS client transport.
+- Server: `puyovs-server`, the private room server on the command line.
 - SDL: A vendored copy of [SDL](https://www.libsdl.org/).
 - Test: The assets that are bundled with builds.
 - VgmStream: A vendored copy of [VgmStream](https://vgmstream.org/).

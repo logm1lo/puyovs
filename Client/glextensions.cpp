@@ -1,6 +1,8 @@
 #include "glextensions.h"
 
-void loadExtensions(const QGLContext* gl, GLExtensions* ext)
+#include <QOpenGLContext>
+
+void loadExtensions(QOpenGLContext* gl, GLExtensions* ext)
 {
 	/* GLSL extensions */
 	ext->glCreateProgram = (glCreateProgramPtr)gl->getProcAddress("glCreateProgram");

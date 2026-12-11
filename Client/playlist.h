@@ -5,16 +5,8 @@
 #include <QStringList>
 #include <QUrl>
 
-class QNetworkAccessManager;
 class QIODevice;
 
-class UrlDispatcher {
-	static QNetworkAccessManager* manager;
-
-public:
-	static QUrl urlFromString(QString dir, QString path);
-	static QIODevice* openUrl(QUrl url);
-};
 
 class CacheDB {
 	static CacheDB* instance;

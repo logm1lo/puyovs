@@ -1,9 +1,11 @@
 #pragma once
 
+#include <cstddef>
+#include <cstring>
+
 #include <string>
 
-struct _ENetPacket;
-
+// Host to network byte order (big-endian) and back; the same function both ways, like htons/htonl.
 unsigned short pvs_htons(unsigned short);
 unsigned int pvs_htonl(unsigned int);
 
@@ -52,12 +54,12 @@ public:
 		if (dynSize && ppos + sizeof(T) > arraySize)
 			return false;
 		// Endianness
-		if (sizeof(in) == 2)
-			in = static_cast<T>(pvs_htons(in));
-		else if (sizeof(in) == 4)
-			in = static_cast<T>(pvs_htonl(in));
-		// Put in array
-		*reinterpret_cast<T*>(charArray + ppos) = in;
+		if constexpr (sizeof(T) == 2)
+			in = static_cast<T>(pvs_htons(static_cast<unsigned short>(in)));
+		else if constexpr (sizeof(T) == 4)
+			in = static_cast<T>(pvs_htonl(static_cast<unsigned int>(in)));
+		// Put in array (memcpy: charArray + ppos is not aligned for T)
+		memcpy(charArray + ppos, &in, sizeof(T));
 		ppos += sizeof(T);
 		return true;
 	}
@@ -65,50 +67,42 @@ public:
 	bool writeString(const char* str);
 	bool writeString(std::string& str) { return writeString(str.c_str()); }
 	// Copy packet
-	bool copyChars(char* pack, unsigned int n);
+	bool copyChars(const char* pack, unsigned int n);
 };
 
-// PacketReader helps reading ENetPackets
+// packetReader reads one received packet: size bytes at data. It does not own the bytes, which
+// must stay valid while it is used.
 class packetReader {
 public:
 	size_t ppos;
-	_ENetPacket* packet;
+	const unsigned char* data;
+	size_t size;
 	bool initialized;
 	packetReader();
-	packetReader(_ENetPacket* p);
+	packetReader(const unsigned char* d, size_t n);
 	// Set
-	void set(_ENetPacket* p);
+	void set(const unsigned char* d, size_t n);
 	void reset() { ppos = 0; }
 	// Read
+	// Copies n bytes from the current position. Fails without moving when fewer remain.
+	bool readRaw(void* out, size_t n);
+
 	template <class T>
 	bool getValue(T& in)
 	{
-		// Function to read a value from packet
-		struct _T_ENetPacket {
-			size_t referenceCount;
-			unsigned int flags;
-			unsigned char* data;
-			size_t dataLength;
-		};
-		_T_ENetPacket* t_packet = reinterpret_cast<_T_ENetPacket*>(packet);
-		// Already beyond packet length
-		if (ppos >= t_packet->dataLength)
+		// Bounds-checked, alignment-safe read of a value from the packet.
+		T value;
+		if (!readRaw(&value, sizeof(T)))
 			return false;
-		// Value doesn't fit in packet
-		if (ppos + sizeof(T) > t_packet->dataLength)
-			return false;
-
-		// Copy to input
-		in = *reinterpret_cast<T*>(t_packet->data + ppos);
+		in = value;
 
 		// Endianness
-		if (sizeof(in) == 2)
-			in = static_cast<T>(pvs_htons(in));
-		else if (sizeof(in) == 4)
-			in = static_cast<T>(pvs_htonl(in));
-		ppos += sizeof(T);
+		if constexpr (sizeof(T) == 2)
+			in = static_cast<T>(pvs_htons(static_cast<unsigned short>(in)));
+		else if constexpr (sizeof(T) == 4)
+			in = static_cast<T>(pvs_htonl(static_cast<unsigned int>(in)));
 		return true;
 	}
 	bool getString(std::string& in);
-	char* getChars(unsigned int n);
+	const char* getChars(unsigned int n);
 };

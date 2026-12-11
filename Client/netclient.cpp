@@ -1,5 +1,8 @@
 #include "netclient.h"
+#include "EnetTransport.h"
 #include "PVS_Client.h"
+#include "../PvsServer/Invite.h"
+#include "../PvsServer/TlsClientTransport.h"
 #include "common.h"
 #include <QTimer>
 
@@ -54,9 +57,20 @@ NetClient::~NetClient()
 
 bool NetClient::connectToHost(const QString& host)
 {
+	if (!dynamic_cast<EnetTransport*>(mClient->getTransport()))
+		mClient->setTransport(std::make_unique<EnetTransport>());
 	mTryConnectFlag = true;
 
 	return mClient->requestConnect(host.toUtf8().data());
+}
+
+bool NetClient::connectToRoom(const pvs::room::Invite& invite)
+{
+	if (!mClient->setTransport(std::make_unique<pvs::room::TlsClientTransport>(invite.pin)))
+		return false;
+	mTryConnectFlag = true;
+
+	return mClient->requestConnect(invite.host.toUtf8().constData(), invite.port);
 }
 
 void NetClient::disconnectFromHost()
@@ -121,7 +135,7 @@ uchar NetClient::getStatus(QString channel, QString peer) const
 
 	if (peerObject)
 		return mClient->channelManager.getStatus(std::string(chu8.data()), peerObject);
-	return ~0;
+	return 0xFF;
 }
 
 void NetClient::partChannel(QString channel) const

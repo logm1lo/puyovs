@@ -68,6 +68,13 @@ enum PuyoCharacter : unsigned char {
 
 constexpr int kNumCharacters = 24;
 
+// Characters index fixed-size tables (images, drop patterns, chain bonuses). Values from
+// Settings.json, replays or the network go through this first.
+constexpr PuyoCharacter sanitizeCharacter(long long value, PuyoCharacter fallback = ARLE)
+{
+	return value >= 0 && value < kNumCharacters ? static_cast<PuyoCharacter>(value) : fallback;
+}
+
 enum class RecordState : int {
 	NOT_RECORDING,
 	RECORDING,
@@ -172,7 +179,6 @@ void setBuffer(Sound& s, FeSound* sb);
 int sign(int i);
 double interpolate(std::string type, double startVal, double endVal, double t, double alpha = 1, double beta = 1);
 void splitString(std::string& in, char delimiter, StringList& v);
-void createFolder(std::string folderName);
 
 
 /* PUYOLIB DEBUGGING MODE

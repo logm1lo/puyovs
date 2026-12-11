@@ -1,4 +1,6 @@
 #include "playlist.h"
+#include "paths.h"
+#include "playlisturl.h"
 #include "common.h"
 #include <QApplication>
 #include <QDataStream>
@@ -7,62 +9,7 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QMimeData>
-#include <QNetworkReply>
-#include <QNetworkRequest>
-#include <QRegExp>
 #include <QTimer>
-
-QByteArray download(QString fn)
-{
-	QIODevice* file = UrlDispatcher::openUrl(UrlDispatcher::urlFromString(QString(), fn));
-
-	QByteArray data;
-	while (!file->atEnd()) {
-		char buffer[512] = { 0 };
-		file->read(buffer, 512);
-		data.append(buffer, 512);
-	}
-
-	delete file;
-
-	return data;
-}
-
-/******************************************************************************
- * UrlDispatcher implementation
- */
-
-QNetworkAccessManager* UrlDispatcher::manager = nullptr;
-
-QUrl UrlDispatcher::urlFromString(QString dir, QString path)
-{
-	QRegExp scheme("^[a-zA-Z0-9]{2,10}://");
-
-	if (dir.contains(scheme) || path.contains(scheme))
-		return QUrl(dir).resolved(QUrl::fromUserInput(path));
-
-	return QUrl::fromLocalFile(dir).resolved(QUrl::fromLocalFile(path));
-}
-
-QIODevice* UrlDispatcher::openUrl(QUrl url)
-{
-	if (!manager)
-		manager = new QNetworkAccessManager(qApp);
-
-	QNetworkRequest request;
-	request.setUrl(url);
-	request.setRawHeader("User-Agent", PUYOVS_USER_AGENT);
-	QIODevice* file = manager->get(request);
-
-	if (file->inherits("QNetworkReply")) {
-		QEventLoop loop;
-		QObject::connect(static_cast<QNetworkReply*>(file), &QNetworkReply::finished, &loop, &QEventLoop::quit);
-		QTimer::singleShot(10 * 1000, &loop, SLOT(quit())); // 10 sec timeout
-		loop.exec();
-	}
-
-	return file;
-}
 
 /******************************************************************************
  * CacheDB implementation
@@ -72,8 +19,9 @@ CacheDB* CacheDB::instance = nullptr;
 
 CacheDB::CacheDB()
 {
-	QFile cache("User/Music/cache.db");
-	cache.open(QIODevice::ReadOnly);
+	QFile cache(userPath("User/Music/cache.db"));
+	if (!cache.open(QIODevice::ReadOnly))
+		return; // no cache yet
 	QDataStream dataStream(&cache);
 
 	hashes.reserve(static_cast<int>(cache.size() / sizeof(unsigned)));
@@ -113,8 +61,9 @@ void CacheDB::removeHashCode(unsigned hash)
 
 void CacheDB::write()
 {
-	QFile cache("User/Music/cache.db");
-	cache.open(QIODevice::WriteOnly);
+	QFile cache(userPath("User/Music/cache.db"));
+	if (!cache.open(QIODevice::WriteOnly))
+		return;
 	QDataStream dataStream(&cache);
 
 	foreach (unsigned hash, hashes) {
@@ -137,20 +86,19 @@ Playlist::Playlist(QString fn)
 	if (!QFile(fn).exists())
 		return;
 
-	QByteArray data = download(fn);
+	QByteArray data = readPlaylistFile(fn);
 	QList<QByteArray> entries = data.split('\n');
 
 	QString wd = QFileInfo(fn).dir().absolutePath() + "/";
 
 	foreach (QByteArray entry, entries) {
-		QString fn = QString::fromUtf8(entry.data());
-		fn = fn.trimmed();
-		if (fn.size() < 3)
+		const QString entryName = QString::fromUtf8(entry.data()).trimmed();
+		if (entryName.size() < 3)
 			continue;
 
-		PlaylistEntry ple(wd, fn);
+		PlaylistEntry ple(wd, entryName);
 
-		if (mChildren.contains(ple))
+		if (!ple.isValid() || mChildren.contains(ple))
 			continue;
 
 		mChildren.append(ple);
@@ -232,7 +180,8 @@ void Playlist::write()
 		return;
 
 	QFile file(mFilename);
-	file.open(QIODevice::WriteOnly);
+	if (!file.open(QIODevice::WriteOnly))
+		return;
 
 	foreach (PlaylistEntry entry, mChildren)
 		file.write((entry.toString() + "\r\n").toUtf8());
@@ -297,12 +246,14 @@ PlaylistEntry::PlaylistEntry(QString dir, QString entry)
 		return;
 
 	QStringList parts = entry.split(",$");
-	url = UrlDispatcher::urlFromString(dir, parts.takeFirst());
+	url = playlistEntryUrl(dir, parts.takeFirst());
 
 	if (!parts.empty())
 		params = parts.takeFirst().split(',');
 
-	urlHash = qHash(toString());
+	// cache.db stores these hashes as 32-bit values (CacheDB above), so keep 32 bits of Qt 6's
+	// size_t qHash; a wider type would change the file format.
+	urlHash = static_cast<unsigned>(qHash(toString()));
 }
 
 bool PlaylistEntry::isValid() const

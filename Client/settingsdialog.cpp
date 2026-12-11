@@ -1,4 +1,5 @@
 #include "settingsdialog.h"
+#include "paths.h"
 #include "../Puyolib/AssetManager.h"
 #include "language.h"
 #include "playlist.h"
@@ -12,8 +13,8 @@
 
 SettingsDialog::SettingsDialog(LanguageManager* lm, ppvs::AssetManager* am, QWidget* parent)
 	: QDialog(parent)
-	, ui(new Ui::SettingsDialog)
 	, am_template(am)
+	, ui(new Ui::SettingsDialog)
 {
 	ui->setupUi(this);
 	connect(ui->SettingsButtonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -36,7 +37,7 @@ SettingsDialog::SettingsDialog(LanguageManager* lm, ppvs::AssetManager* am, QWid
 	oldLanguage = lm->currentLanguageIndex();
 	connect(languageManager, &LanguageManager::languagesModified, this, &SettingsDialog::languagesModified);
 	foreach (QComboBox* combobox, characterComboBoxList)
-		connect(combobox, QOverload<const QString&>::of(&QComboBox::currentIndexChanged),
+		connect(combobox, QOverload<int>::of(&QComboBox::currentIndexChanged),
 			this, &SettingsDialog::characterSlotIndexChanged);
 	translateDefaultCharacters();
 
@@ -61,9 +62,13 @@ void SettingsDialog::load()
 	ui->EnableMusicCheckBox->setChecked(settings.boolean("launcher", "enablemusic", true));
 	ui->EnableSoundCheckBox->setChecked(settings.boolean("launcher", "enablesound", true));
 	ui->AutosaveReplaysCheckBox->setChecked(settings.boolean("launcher", "savereplays", true));
-	ui->SaveLogsCheckBox->setChecked(settings.boolean("launcher", "savechat", true));
+	ui->SaveLogsCheckBox->setChecked(settings.boolean("launcher", "savechat", false));
 	ui->AutorejectCheckBox->setChecked(settings.boolean("launcher", "autoreject", true));
 	ui->AlertNameCheckBox->setChecked(settings.boolean("launcher", "alertname", true));
+	ui->CheckReleasesCheckBox->setChecked(settings.boolean("launcher", "checkreleases", true));
+#ifndef PUYOVS_RELEASE_CHECK
+	ui->CheckReleasesCheckBox->setVisible(false);
+#endif
 	ui->DefaultCharacterComboBox->setCurrentIndex(settings.integer("account", "defaultcharacter", 2));
 	ui->MusicVolumeHorizontalSlider->setSliderPosition(settings.integer("music", "musicvolume", 100));
 	ui->SoundVolumeHorizontalSlider->setSliderPosition(settings.integer("music", "soundvolume", 100));
@@ -132,6 +137,7 @@ void SettingsDialog::save()
 	settings.setBoolean("launcher", "savechat", ui->SaveLogsCheckBox->isChecked());
 	settings.setBoolean("launcher", "autoreject", ui->AutorejectCheckBox->isChecked());
 	settings.setBoolean("launcher", "alertname", ui->AlertNameCheckBox->isChecked());
+	settings.setBoolean("launcher", "checkreleases", ui->CheckReleasesCheckBox->isChecked());
 
 	settings.setInteger("account", "defaultcharacter", ui->DefaultCharacterComboBox->currentIndex());
 	settings.setInteger("music", "musicvolume", ui->MusicVolumeHorizontalSlider->sliderPosition());
@@ -271,7 +277,7 @@ void SettingsDialog::on_DefaultRulesCheckbox_clicked() const
 	updateEnabled(Rule(ui->BaseRulesComboBox->currentIndex()));
 }
 
-void SettingsDialog::characterSlotIndexChanged(const QString&) const
+void SettingsDialog::characterSlotIndexChanged(int) const
 {
 	QComboBox* comboBox = qobject_cast<QComboBox*>(sender());
 	QString senderName = comboBox->objectName();
@@ -307,10 +313,11 @@ void SettingsDialog::fetchFileLists()
 	// Puyo
 	ui->PuyoComboBox->addItems(convertToQStringList(am_template->listPuyoSkins()));
 
-	// Characters
+	// Characters: listed once for all 24 boxes. An empty entry means "automatic".
+	const QStringList characterSkins = convertToQStringList(am_template->listCharacterSkins());
 	foreach (QComboBox* combobox, characterComboBoxList) {
 		combobox->addItem("");
-		combobox->addItems(convertToQStringList(am_template->listCharacterSkins()));
+		combobox->addItems(characterSkins);
 	}
 
 	// Sound
@@ -371,7 +378,7 @@ void SettingsDialog::on_PlaylistComboBox_currentIndexChanged(int index) const
 
 void SettingsDialog::on_PlaylistAddButton_clicked()
 {
-	QStringList files = QFileDialog::getOpenFileNames(this, tr("Select Music Files"), QString(),
+	QStringList files = QFileDialog::getOpenFileNames(this, tr("Select Music Files"), userPath("User/Music"),
 		"Audio Files (*.ogg *.logg *.wav *.vag *.dsp *.stm *.adx *.xa);;"
 		"Ogg Vorbis (*.ogg *.logg);;"
 		"Microsoft WAV (*.wav);;"
@@ -402,10 +409,14 @@ void SettingsDialog::on_PlaylistRemoveButton_clicked() const
 
 void SettingsDialog::on_MusicVolumeHorizontalSlider_sliderMoved(int value)
 {
-	alib::open()->setMusicVolume(value / 100.0f);
+	// PVSApplication holds the device for the life of the program; open() here added a
+	// reference on every slider move that was never released.
+	if (alib::device)
+		alib::device->setMusicVolume(value / 100.0f);
 }
 
 void SettingsDialog::on_SoundVolumeHorizontalSlider_sliderMoved(int value)
 {
-	alib::open()->setSoundVolume(value / 100.0f);
+	if (alib::device)
+		alib::device->setSoundVolume(value / 100.0f);
 }

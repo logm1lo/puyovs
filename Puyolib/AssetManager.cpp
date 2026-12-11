@@ -47,7 +47,7 @@ void AssetManager::activate(ppvs::Frontend* fe, ppvs::DebugLog* debug)
 	}
 }
 
-bool AssetManager::loadBundle(AssetBundle* bundle, int priority)
+bool AssetManager::loadBundle(AssetBundle* bundle, [[maybe_unused]] int priority)
 {
 	bundle->init(m_front);
 	bundle->reload();
@@ -156,7 +156,8 @@ std::string AssetManager::getAnimationFolder(ppvs::PuyoCharacter character)
 		}
 	}
 	if (target.empty()) {
-		m_debug->log("Error loading animation script character " + std::to_string(static_cast<int>(character)), DebugMessageType::Error);
+		// Many character packs have no animations; the game then shows still images.
+		m_debug->log("No animation script for character " + std::to_string(static_cast<int>(character)) + ", using still images", DebugMessageType::Info);
 	}
 	return target;
 }

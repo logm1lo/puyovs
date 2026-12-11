@@ -25,11 +25,15 @@ PCMReader::~PCMReader()
 
 void PCMReader::read(float* buffer, int& bufferFrames)
 {
-	const int frameSize = (p->channels * sizeof(float));
+	const size_t frameSize = static_cast<size_t>(p->channels) * sizeof(float);
+	if (frameSize == 0 || bufferFrames <= 0) {
+		bufferFrames = 0;
+		return;
+	}
 
-	const int bytesRead = p->dataStream->read(buffer, bufferFrames * frameSize);
+	const int bytesRead = p->dataStream->read(buffer, static_cast<size_t>(bufferFrames) * frameSize);
 
-	bufferFrames = bytesRead / frameSize;
+	bufferFrames = bytesRead > 0 ? static_cast<int>(static_cast<size_t>(bytesRead) / frameSize) : 0;
 }
 
 void PCMReader::reset()

@@ -78,6 +78,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="CheckReleasesCheckBox">
+            <property name="text">
+             <string comment="CheckReleases">Tell me when a new version is released</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="SaveLogsCheckBox">
             <property name="text">
              <string comment="SaveChat">Save chat logs</string>

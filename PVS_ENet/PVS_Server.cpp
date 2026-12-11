@@ -1,4 +1,7 @@
 #include "PVS_Server.h"
+#include "PVS_Limits.h"
+
+#include <cstdio>
 
 #define ERROR_PACKET 1
 #define ERROR_OTHER 2
@@ -19,18 +22,21 @@ void PVS_Server::checkEvent()
 		case ENET_EVENT_TYPE_CONNECT:
 			connect(event);
 			break;
-		case ENET_EVENT_TYPE_RECEIVE:
-			if (receive(event) == 0)
+		case ENET_EVENT_TYPE_RECEIVE: {
+			// receive() acts on the packet, so call it once (it used to run up to three times).
+			const int result = receive(event);
+			if (result == 0)
 				onReceive();
-			else if (receive(event) == ERROR_PACKET) {
-				sprintf(currentErrorString, "Error at reading or writing packet.");
+			else if (result == ERROR_PACKET) {
+				std::snprintf(currentErrorString, sizeof currentErrorString, "Error at reading or writing packet.");
 				onError();
-			} else if (receive(event) == ERROR_OTHER) {
-				sprintf(currentErrorString, "Bad or strange request from peer.");
+			} else if (result == ERROR_OTHER) {
+				std::snprintf(currentErrorString, sizeof currentErrorString, "Bad or strange request from peer.");
 				onError();
 			}
 			enet_packet_destroy(event.packet);
 			break;
+		}
 		case ENET_EVENT_TYPE_DISCONNECT:
 			disconnect(event);
 			break;
@@ -42,7 +48,7 @@ void PVS_Server::checkEvent()
 
 bool PVS_Server::initNetwork()
 {
-	if (enet_initialize() != 0)
+	if (!pvs::initializeEnet())
 		return false;
 	atexit(enet_deinitialize);
 
@@ -61,20 +67,26 @@ bool PVS_Server::initNetwork()
 	);
 	if (!host)
 		return false;
+	pvs::applyHostLimits(host);
 
 	onInit();
 	return true;
 }
 
-void PVS_Server::sendPacket(int channelNum, char* pack, int len, ENetPeer* peer) const
+void PVS_Server::sendPacket(std::uint8_t channelNum, char* pack, int len, ENetPeer* peer) const
 {
-	/* Create a reliable packet of size 7 containing "packet\0" */
-	ENetPacket* packet = enet_packet_create(pack, len, ENET_PACKET_FLAG_RELIABLE);
+	// getPeerFromID() returns null for an unknown id.
+	if (!peer || len < 0)
+		return;
 
-	/* Send the packet to the peer over channel id 0. */
-	/* One could also broadcast the packet by         */
-	/* enet_host_broadcast (host, 0, packet);         */
-	enet_peer_send(peer, channelNum, packet);
+	ENetPacket* packet = enet_packet_create(pack, static_cast<size_t>(len), ENET_PACKET_FLAG_RELIABLE);
+	if (!packet)
+		return;
+	// On failure ENet leaves the packet to the caller.
+	if (enet_peer_send(peer, channelNum, packet) < 0) {
+		enet_packet_destroy(packet);
+		return;
+	}
 	enet_host_flush(host);
 }
 
@@ -111,9 +123,14 @@ void PVS_Server::disconnect(ENetEvent& event)
 	// Remove from channels
 	std::list<std::string>& cl = currentPVS_Peer->channels;
 	while (!cl.empty()) {
-		currentChannelName = *cl.begin();
-		channelManager.removePeer(*cl.begin(), currentPVS_Peer);
+		// Pass the copy: removePeer() erases this name from cl while comparing against it.
+		currentChannelName = cl.front();
+		channelManager.removePeer(currentChannelName, currentPVS_Peer);
 		removePeerFromChannelMessage(currentChannelName, currentPVS_Peer);
+		// removePeer() returns early for a channel that no longer exists; drop the name here so
+		// the loop always ends.
+		if (!cl.empty() && cl.front() == currentChannelName)
+			cl.pop_front();
 	}
 
 	// Delete PVS_Peer
@@ -128,7 +145,7 @@ int PVS_Server::receive(ENetEvent& event)
 {
 	// Process package
 	// Get first byte
-	packetReader pr(event.packet);
+	packetReader pr(event.packet->data, event.packet->dataLength);
 	unsigned char type = 0;
 	if (!pr.getValue(type))
 		return ERROR_PACKET;
@@ -697,7 +714,7 @@ PVS_Peer* PVS_Server::getPVS_PeerFromID(unsigned int id)
 {
 	ENetPeer* p = getPeerFromID(id);
 	if (p == nullptr) {
-		sprintf(currentErrorString, "Could not find peer %i", id);
+		std::snprintf(currentErrorString, sizeof currentErrorString, "Could not find peer %i", id);
 		onError();
 		return nullptr;
 	}

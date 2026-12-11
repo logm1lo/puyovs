@@ -1,0 +1,58 @@
+# CodeQL code scanning for the C and C++ code, built the same way as the Ubuntu CI job.
+
+name: CodeQL
+
+on:
+  push:
+    # ci/** too, so scratch branches get an analysis before anything reaches hardening/**.
+    branches: [master, "hardening/**", "ci/**"]
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (C/C++)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            g++ cmake ninja-build pkg-config \
+            libpulse-dev libasound2-dev libx11-dev libxext-dev libgl-dev qt6-base-dev libqt6opengl6-dev \
+            libvorbis-dev libogg-dev
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: c-cpp
+          build-mode: manual
+          queries: security-extended
+
+      # The build directory is outside the checkout, so CodeQL only reports on the repo's own
+      # files and not on the sources CMake writes for its compiler probes.
+      - name: Build
+        run: |
+          cmake --preset linux-release -B "$RUNNER_TEMP/build" -DPVS_BUNDLED_VORBIS=OFF
+          cmake --build "$RUNNER_TEMP/build"
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:c-cpp

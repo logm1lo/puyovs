@@ -5,7 +5,6 @@
 
 namespace alib {
 
-class Buffer;
 class BinaryStream;
 
 class VgmReader : public SampleReader, NonCopyable
@@ -13,7 +12,6 @@ class VgmReader : public SampleReader, NonCopyable
 	ALIB_DECLARE_PRIV;
 
 public:
-	VgmReader(Buffer& buffer);
 	VgmReader(BinaryStream* stream);
 	~VgmReader() override;
 

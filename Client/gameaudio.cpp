@@ -11,7 +11,11 @@ GameAudio::GameAudio(QObject* parent)
 
 GameAudio::~GameAudio()
 {
-	delete audioDevice;
+	// Cached streams stop through the device, so they go first. The device is shared with the
+	// music players (reference counted); deleting it here left alib::device dangling for them.
+	sampleCache.clear();
+	audioDevice = nullptr;
+	alib::close();
 }
 
 // false is okay

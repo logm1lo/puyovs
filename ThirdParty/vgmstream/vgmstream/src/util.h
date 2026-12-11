@@ -18,11 +18,12 @@ static inline int16_t get_16bitLE(uint8_t * p) {
 }
 
 static inline int32_t get_32bitBE(uint8_t * p) {
-    return (p[0]<<24) | (p[1]<<16) | (p[2]<<8) | (p[3]);
+    /* PuyoVS: shift in uint32_t; p[0]<<24 in int is undefined for bytes >= 0x80 */
+    return (int32_t)(((uint32_t)p[0]<<24) | ((uint32_t)p[1]<<16) | ((uint32_t)p[2]<<8) | (uint32_t)p[3]);
 }
 
 static inline int32_t get_32bitLE(uint8_t * p) {
-    return (p[0]) | (p[1]<<8) | (p[2]<<16) | (p[3]<<24);
+    return (int32_t)((uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24));
 }
 
 void put_16bitLE(uint8_t * buf, int16_t i);

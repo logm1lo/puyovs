@@ -2,10 +2,24 @@
 #include "Frontend.h"
 #include "global.h"
 #include <algorithm>
+#include <cmath>
 
 using namespace std;
 
 namespace ppvs {
+
+// float to int is undefined for NaN and out-of-range values. Animation scripts from packs drive
+// these setters (and bound sprites multiply their parent's values), so saturate instead.
+static int saturateToInt(const float v)
+{
+	if (std::isnan(v))
+		return 0;
+	if (v >= 2147483520.f) // largest float below 2^31
+		return 2147483520;
+	if (v <= -2147483648.f)
+		return -2147483647 - 1;
+	return static_cast<int>(v);
+}
 
 Sprite::Sprite()
 	: m_visible(true)
@@ -93,8 +107,8 @@ void Sprite::setCenter(int x, int y)
 
 void Sprite::setCenter(const PosVectorFloat pv)
 {
-	m_centerX = static_cast<int>(pv.x);
-	m_centerY = static_cast<int>(pv.y);
+	m_centerX = saturateToInt(pv.x);
+	m_centerY = saturateToInt(pv.y);
 }
 
 void Sprite::setCenterBottom()
@@ -155,20 +169,20 @@ void Sprite::setRotation(const float angle)
 
 void Sprite::setTransparency(const float t)
 {
-	m_colorAInternal = static_cast<int>(t * 255.f);
+	m_colorAInternal = saturateToInt(t * 255.f);
 }
 
 void Sprite::setColor(const float r, const float g, const float b)
 {
-	m_colorRInternal = std::max(static_cast<int>(r), 0);
-	m_colorGInternal = std::max(static_cast<int>(g), 0);
-	m_colorBInternal = std::max(static_cast<int>(b), 0);
+	m_colorRInternal = std::max(saturateToInt(r), 0);
+	m_colorGInternal = std::max(saturateToInt(g), 0);
+	m_colorBInternal = std::max(saturateToInt(b), 0);
 }
 
 void Sprite::setColor(const float r, const float g, const float b, const float a)
 {
 	setColor(r, g, b);
-	m_colorAInternal = std::max(static_cast<int>(a), 0);
+	m_colorAInternal = std::max(saturateToInt(a), 0);
 }
 
 void Sprite::setVisible(const bool visible)

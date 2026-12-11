@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<animations>
+	<init>
+		<sprite name="0bodyo"><image>body.png</image><rect x="0" y="0" width="64" height="999999999999964"/><center x="32" y="32"/><blend mode="add"/></sprite>
+		<sprite oame="arm" \\\\\\\\\\\\\\\\\before="body"><image>arm.png</image><bind parent="body" x="10" y="-4"/></sprite>
+		<sprite name="hand"><image>hand.png</image><bind parent="arm" x="5" y="0"/></sprite>
+		<path name="p"><node x="0" y="0"/><node x="10" y="20"/><node x="-5" y="40"/></path>
+		<sound name="s"><file>s.wav</file></sound>
+	</init>
+	<win>
+		<event start="0">
+			<playSound name="s"/>
+			<position name="body" x="3" y="4"/>
+			<rotation name="arm" dume="hand" duration="10" type="exponextial" startVal="1" endVal="2" alpha1=""/>
+			<transparency name="body" duration="5" type="cuberoot" startVal="0" endVal="1"/>
+		</event>
+		<event start="40"><loop t="10"/></event>
+	</win>
+</animations>

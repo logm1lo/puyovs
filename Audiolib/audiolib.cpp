@@ -8,18 +8,24 @@ using namespace tthread;
 namespace alib {
 
 Device* device = nullptr;
+static int deviceUsers = 0;
 
 Device* open()
 {
 	if (!device) {
 		device = new Device;
 	}
+	deviceUsers++;
 	return device;
 }
 
 void close()
 {
-	delete device;
+	// Both music players open and close the shared device; it used to be deleted twice.
+	if (deviceUsers > 0 && --deviceUsers == 0) {
+		delete device;
+		device = nullptr;
+	}
 }
 
 struct Device::Priv {
@@ -73,6 +79,14 @@ Device::~Device()
 	p->mixmutex.unlock();
 
 	delete p;
+}
+
+void Device::stop(Stream& stm)
+{
+	p->mixmutex.lock();
+	p->mixer.stop(stm);
+	stm.releaseReader();
+	p->mixmutex.unlock();
 }
 
 bool Device::play(const Stream& stm)

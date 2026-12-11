@@ -39,13 +39,13 @@ GameWidget::GameWidget(ppvs::Game* game, NetChannelProxy* proxy, QWidget* parent
 
 		mToggleChat = new QAction("Chat Window", this);
 		mToggleChat->setCheckable(true);
+		connect(mToggleChat, &QAction::toggled, this, &GameWidget::chatToggled);
 
 		addDockWidget(Qt::LeftDockWidgetArea, mChatDockWidget, Qt::Vertical);
 		connect(mChatDockWidget, &QDockWidget::visibilityChanged, this, &GameWidget::chatVisibilityChanged);
 	}
 	mFullScreen = new QAction("FullScreen", this);
 	mFullScreen->setCheckable(true);
-	connect(mToggleChat, &QAction::toggled, this, &GameWidget::chatToggled);
 	connect(mFullScreen, &QAction::toggled, this, &GameWidget::fullScreenToggled);
 
 	setContextMenuPolicy(Qt::CustomContextMenu);
@@ -197,10 +197,12 @@ bool GameWidget::event(QEvent* event)
 			playMusic();
 		break;
 	case QEvent::WindowDeactivate:
-		if (pvsApp->activeWindow() && pvsApp->activeWindow()->inherits("GameWidget") || pvsApp->activeWindow() == nullptr) {
+		if ((pvsApp->activeWindow() && pvsApp->activeWindow()->inherits("GameWidget")) || pvsApp->activeWindow() == nullptr) {
 			if (mGame)
 				mGame->setWindowFocus(false);
 		}
+		break;
+	default:
 		break;
 	}
 

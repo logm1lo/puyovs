@@ -1,7 +1,11 @@
 #include "stream.h"
+#include "audiolib.h"
 #include "resampler.h"
 #include "samplereader.h"
 #include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -11,13 +15,37 @@
 
 namespace alib {
 
+namespace {
+
+bool vgmstreamAllowed(const std::string& url)
+{
+	const size_t slash = url.find_last_of("/\\");
+	const size_t dot = url.rfind('.');
+	if (dot == std::string::npos || (slash != std::string::npos && dot < slash))
+		return false;
+	std::string ext = url.substr(dot + 1);
+	for (char& c : ext)
+		c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+	static const char* const allowed[] = { "wav", "vag", "dsp", "stm", "adx", "xa" };
+	for (const char* a : allowed) {
+		if (ext == a)
+			return true;
+	}
+	return false;
+}
+
+}
+
 struct Stream::Priv {
 	Priv() = default;
 	~Priv()
 	{
-		delete resampler;
 		delete reader;
 	}
+
+	static constexpr int kMinSampleRate = 1000;
+	static constexpr int kMaxSampleRate = 384000;
+	static constexpr int kMaxChannels = 16;
 
 	int inNumChannels = 2, inSampleRate = 44100;
 	int outNumChannels = 2, outSampleRate = 44100;
@@ -26,32 +54,38 @@ struct Stream::Priv {
 	bool music = false;
 	StreamObserver* observer = nullptr;
 	SampleReader* reader = nullptr;
-	Resampler* resampler = nullptr;
+	std::unique_ptr<Resampler> resampler;
 	Buffer resamplingBuffer {};
 
+	// Takes ownership of dataStream: a reader that gets created owns it (and deletes it), and
+	// if no reader takes it, it is deleted here.
 	void loadFromStream(BinaryStream* dataStream)
 	{
 		if (!dataStream || dataStream->error()) {
+			delete dataStream;
 			error = true;
 			return;
 		}
 
-		ALIB_VGM_DETECT(reader, dataStream, dataStream);
+		// vgmstream (2012 code, hundreds of formats) only sees the formats the music dialog offers.
+		// Everything else goes to the Ogg reader, which checks the content itself.
+		if (vgmstreamAllowed(dataStream->url())) {
+			ALIB_VGM_DETECT(reader, dataStream, dataStream);
+		}
 		ALIB_OGG_DETECT(reader, dataStream, dataStream);
 
-		if (!reader || reader->error()) {
+		if (!reader) {
+			delete dataStream;
+			error = true;
+		} else if (reader->error()) {
 			error = true;
 		}
 	}
 
 	void loadFromBuffer(Buffer& buffer)
 	{
-		const auto dataStream = new MemoryStream(buffer);
-		loadFromStream(dataStream);
-
-		if (error) {
-			delete dataStream;
-		}
+		// The stream used to be deleted here on error even when a reader owned it (double free).
+		loadFromStream(new MemoryStream(buffer));
 	}
 
 	bool setFormat(int numChannels, int sampleRate)
@@ -71,12 +105,19 @@ struct Stream::Priv {
 		inNumChannels = reader->numChannels();
 		inSampleRate = reader->sampleRate();
 
+		// Both come from the file header. A rate of 0x80000000 used to become INT_MIN and
+		// produce a negative buffer size in read().
+		if (inNumChannels < 1 || inNumChannels > kMaxChannels || inSampleRate < kMinSampleRate || inSampleRate > kMaxSampleRate) {
+			error = true;
+			return false;
+		}
+
 		needConversion = inNumChannels != outNumChannels || inSampleRate != outSampleRate;
 
-		delete resampler;
-
+		// A stream can be given a new format; the old resampler must not outlive it.
+		resampler.reset();
 		if (needConversion) {
-			resampler = new Resampler(inNumChannels, inSampleRate, outNumChannels, outSampleRate);
+			resampler = std::make_unique<Resampler>(inNumChannels, inSampleRate, outNumChannels, outSampleRate);
 		}
 
 		return true;
@@ -107,33 +148,30 @@ struct Stream::Priv {
 			// The sample rates are the same, but the number of channels differs;
 			// we need to upmix/downmix.
 			// TODO: this "works" but it's non-sense. Upmix/downmix needs actual logic.
-			const auto bufferIn = new float[length * inNumChannels];
-			reader->read(bufferIn, length);
+			std::vector<float> bufferIn(static_cast<size_t>(length) * static_cast<size_t>(inNumChannels));
+			reader->read(bufferIn.data(), length);
 
 			for (int i = 0; i < length; ++i) {
 				for (int j = 0; j < outNumChannels; ++j) {
-					buffer[i * outNumChannels + j] = bufferIn[i * inNumChannels + j % inNumChannels];
+					buffer[i * outNumChannels + j] = bufferIn[static_cast<size_t>(i) * inNumChannels + j % inNumChannels];
 				}
 			}
-
-			delete[] bufferIn;
 		} else {
-			int fullLengthIn = static_cast<long long>(length) * inSampleRate / outSampleRate;
+			// Rates and channel counts were range-checked in setFormat(), so this stays far
+			// below INT_MAX; sizes are computed in size_t anyway.
+			int fullLengthIn = static_cast<int>(static_cast<long long>(length) * inSampleRate / outSampleRate);
 			int neededLengthIn = fullLengthIn;
-			auto bufferIn = new float[fullLengthIn * inNumChannels];
-			memset(bufferIn, 0, sizeof(float) * fullLengthIn * inNumChannels);
-			memset(buffer, 0, sizeof(float) * length * outNumChannels);
+			std::vector<float> bufferIn(static_cast<size_t>(fullLengthIn) * static_cast<size_t>(inNumChannels), 0.0f);
+			memset(buffer, 0, sizeof(float) * static_cast<size_t>(length) * static_cast<size_t>(outNumChannels));
 
-			const int recalled = resamplingBuffer.read(bufferIn, neededLengthIn * inNumChannels * sizeof(float), 0) / (sizeof(float));
+			const int recalled = resamplingBuffer.read(bufferIn.data(), static_cast<size_t>(neededLengthIn) * static_cast<size_t>(inNumChannels) * sizeof(float), 0) / (sizeof(float));
 			neededLengthIn -= recalled / inNumChannels;
 			int lengthInRecv = neededLengthIn;
-			reader->read(bufferIn + recalled, lengthInRecv);
+			reader->read(bufferIn.data() + recalled, lengthInRecv);
 
-			resamplingBuffer.append(bufferIn + recalled, neededLengthIn * inNumChannels * sizeof(float));
-			resampler->resample(bufferIn, &fullLengthIn, buffer, &length);
-			resamplingBuffer.removeFront(fullLengthIn * inNumChannels * sizeof(float));
-
-			delete[] bufferIn;
+			resamplingBuffer.append(bufferIn.data() + recalled, static_cast<size_t>(neededLengthIn) * static_cast<size_t>(inNumChannels) * sizeof(float));
+			resampler->resample(bufferIn.data(), &fullLengthIn, buffer, &length);
+			resamplingBuffer.removeFront(static_cast<size_t>(fullLengthIn) * static_cast<size_t>(inNumChannels) * sizeof(float));
 		}
 	}
 
@@ -146,7 +184,11 @@ struct Stream::Priv {
 
 	void stop()
 	{
+		// Callers hold the device mixer lock (Device::stop), so the audio thread is not
+		// inside read() for this stream.
+		delete reader;
 		reader = nullptr;
+		resampler.reset();
 		error = true;
 		observer = nullptr;
 	}
@@ -217,20 +259,20 @@ Stream Stream::fromRaw(BinaryStream* dataStream, int channels, int freq)
 
 Buffer Stream::toRaw()
 {
-	const int frameSize = numChannels() * sizeof(float);
-	const auto buffer = static_cast<float*>(malloc(4096 * static_cast<size_t>(frameSize)));
+	constexpr int kChunkFrames = 4096;
+	const size_t channels = numChannels() > 0 ? static_cast<size_t>(numChannels()) : 0;
+	std::vector<float> buffer(kChunkFrames * channels);
 	Buffer finalBuffer;
 
-	while (!atEnd()) {
-		int frames = 4096;
-		read(buffer, frames);
+	while (channels > 0 && !atEnd()) {
+		int frames = kChunkFrames;
+		read(buffer.data(), frames);
 
 		if (frames > 0) {
-			finalBuffer.append(buffer, frames * frameSize);
+			finalBuffer.append(buffer.data(), static_cast<size_t>(frames) * channels * sizeof(float));
 		}
 	}
 
-	free(buffer);
 	return finalBuffer;
 }
 
@@ -250,6 +292,16 @@ void Stream::reset()
 }
 
 void Stream::stop()
+{
+	// Through the device, which takes the mixer lock and removes the stream from the mixer
+	// first. Clearing the reader here directly raced with the audio thread.
+	if (device)
+		device->stop(*this);
+	else
+		p->stop();
+}
+
+void Stream::releaseReader()
 {
 	p->stop();
 }

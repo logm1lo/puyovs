@@ -1,15 +1,16 @@
 #pragma once
 
 #include <QImage>
+#include <QObject>
 #include <QString>
 
 #include "../Puyolib/Frontend.h"
 
-class QGLWidget;
+class QOpenGLWidget;
 
 class FImageGL : public ppvs::FeImage, public QObject {
 public:
-	FImageGL(const QString& fn, QGLWidget* gl, QObject* parent);
+	FImageGL(const QString& fn, QOpenGLWidget* gl, QObject* parent);
 	~FImageGL() override;
 
 	int width() override;

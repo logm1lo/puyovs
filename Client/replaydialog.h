@@ -23,7 +23,7 @@ private slots:
 	void on_PlayPushButton_clicked() const;
 	void on_PlaySelectedPushButton_clicked() const;
 	void on_CloseButton_clicked();
-	void on_FileDialog_Finished(const QStringList& selected) const;
+	void fileDialogFinished(const QStringList& selected) const;
 
 private:
 	Ui::ReplayDialog* ui;

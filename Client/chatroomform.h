@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QPointer>
+
 #include "../Puyolib/GameSettings.h" // ppvs::RuleSetInfo
 #include "netclient.h"
 #include <QIcon>
@@ -34,7 +36,8 @@ struct ChallengeState {
 	QString challengedUser;
 	QStringList challengedList;
 	ppvs::RuleSetInfo rules;
-	GameWidget* game;
+	// QPointer: GameManager deletes the widget itself when the room turns out to be full.
+	QPointer<GameWidget> game;
 };
 
 class ChatroomForm : public QWidget {
@@ -66,7 +69,6 @@ public:
 	void updateChallengeDisplay();
 	bool isAutoRejectEnabled() const;
 	ppvs::RuleSetInfo createRules() const;
-	void reviewRulesDialog(ppvs::RuleSetInfo& rs);
 	void inviteToMatch();
 	void getInvitation(QString invite) const;
 	void setAutoreject() const;

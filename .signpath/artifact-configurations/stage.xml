@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "stage": the Windows stage folder, uploaded by the release
+     workflow as one artifact (a zip). Signs the two PuyoVS executables at its top level; every
+     other file must come back unchanged, which .github/ci/stage-manifest.ps1 checks. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="PuyoVS.exe">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="puyovs-server.exe">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

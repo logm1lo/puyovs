@@ -2,31 +2,29 @@
 #include "../PVS_ENet/PVS_Channel.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "AssetBundle.h"
+#include "AssetPath.h"
+#include "NetMessage.h"
+#include <memory>
+#include <vector>
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <zlib.h>
-
-#ifdef _WIN32
-#include <Windows.h>
-#endif
 
 namespace ppvs {
 
 using ppvs::DebugMessageType;
 
-void encode(const char* key, char* in, const int length)
-{
-	for (int i = 0; i < length; i++) {
-		in[i] = static_cast<char>(in[i] ^ key[i % strlen(key)]);
-	}
-}
-
 Game* activeGame = nullptr;
 
 Game::Game(GameSettings* gs, DebugLog* dbg)
-	: m_settings(gs)
-	, m_debug(dbg)
+	: m_debug(dbg)
+	, m_settings(gs)
 {
 	initGlobal();
 
@@ -383,9 +381,11 @@ void Game::setRules()
 		m_currentRuleSet = new EndlessRuleSet();
 	}
 	m_currentRuleSet->setGame(this);
-	m_currentRuleSet->m_marginTime = m_settings->ruleSetInfo.marginTime * 60;
+	// Rule values come from room descriptions, challenge messages and replays. Bound the two
+	// that are multiplied later (margin * 60 here, target * 3 and * 30 in scoring).
+	m_currentRuleSet->m_marginTime = std::clamp(m_settings->ruleSetInfo.marginTime, 0, 24 * 60 * 60) * 60;
 	if (m_settings->ruleSetInfo.targetPoint > 0)
-		m_currentRuleSet->m_targetPoint = m_settings->ruleSetInfo.targetPoint;
+		m_currentRuleSet->m_targetPoint = std::min(m_settings->ruleSetInfo.targetPoint, 1000000);
 	if (m_settings->ruleSetInfo.feverPower > 0)
 		m_currentRuleSet->m_feverPower = static_cast<float>(m_settings->ruleSetInfo.feverPower) / 100.0f;
 	if (m_settings->ruleSetInfo.puyoToClear > 0)
@@ -792,31 +792,19 @@ void Game::loop()
 	debugSprite.setImage(m_data->imgNextPuyoBackgroundL);
 
 	// Frame limiter variables
-	double t = 0.0;
 	const double dt = 1.0 / 60.0;
 	double accumulator = 0.0;
-	uint64_t startTime = timeGetTime();
-
-	// FPS counter
-	double second = 0;
-	int fps = 0;
-	int fpsCounter = 0;
+	// timeGetTime() wraps at 32 bits on Windows; the 32-bit difference stays right across the
+	// wrap. A stall longer than a quarter second is not caught up.
+	std::uint32_t startTime = static_cast<std::uint32_t>(timeGetTime());
 
 	// Main loop
 	while (m_runGame) {
 		// Frame limiter
-		const uint64_t endTime = timeGetTime();
-		const double deltaTime = static_cast<double>(endTime - startTime) / 1000.0; // Convert to second
+		const std::uint32_t endTime = static_cast<std::uint32_t>(timeGetTime());
+		const double deltaTime = std::min(static_cast<double>(endTime - startTime) / 1000.0, 0.25); // Convert to second
 		startTime = endTime;
 		accumulator += deltaTime;
-
-		// FPS counter (screen refresh rate)
-		second += deltaTime;
-		if (second > 1) {
-			fps = 0;
-			fpsCounter = 0;
-			second = 0;
-		}
 
 		// Main gameplay loop
 		while (accumulator >= dt) {
@@ -825,16 +813,10 @@ void Game::loop()
 
 			// End of loop
 			// Update framelimiter variables
-			t += dt;
 			accumulator -= dt;
-			// FPS
-			fpsCounter++;
 
 			// Draw frame in the last loop
 			if (accumulator < dt) {
-				// Screen refresh rate
-				fps++;
-
 				// Innner loop render
 				renderGame();
 
@@ -1022,7 +1004,7 @@ void Game::sendDescription() const
 			str += ruleString;
 
 			char other[1000];
-			sprintf(other, "|marginTime:%i|targetPoint:%i|requiredChain:%i|initialFeverCount:%i|feverPower:%i|puyoToClear:%i|quickDrop:%i|Nplayers:%i|colors:%i", rs->marginTime, rs->targetPoint, rs->requiredChain, rs->initialFeverCount, rs->feverPower, rs->puyoToClear, (int)rs->quickDrop, rs->numPlayers, rs->colors);
+			std::snprintf(other, sizeof other, "|marginTime:%i|targetPoint:%i|requiredChain:%i|initialFeverCount:%i|feverPower:%i|puyoToClear:%i|quickDrop:%i|Nplayers:%i|colors:%i", rs->marginTime, rs->targetPoint, rs->requiredChain, rs->initialFeverCount, rs->feverPower, rs->puyoToClear, (int)rs->quickDrop, rs->numPlayers, rs->colors);
 			str += other;
 			str += "|current:" + toString(countBoundPlayers());
 			if (rs->custom)
@@ -1048,6 +1030,9 @@ std::string Game::sendUpdate() const
 	// 6[rng seed]7[fever rng called]8[turns]9[colors]
 	// 10[margintimer]11[chain]12[currentFeverChainAmount]13[normal GQ]14[fever GQ]
 	// 15[predictedchain]16[allclear]
+	// Only 15 values are written, but the receiver (net::parseSpectate) reads them by the
+	// positions above, so it stores predictedChain as fever GQ and allClear as predictedChain.
+	// That mismatch is what every released client does; change both sides together or neither.
 	std::string str = "spectate|";
 	Player* pl = m_players[0];
 	str += toString(static_cast<int>(pl->m_currentPhase)) + "|";
@@ -1091,27 +1076,17 @@ void Game::saveReplay() const
 	localtime_r(&rawTime, &timeInfo);
 #endif
 
-	// Open file
-	std::ofstream outfile;
-	std::string replayfolder = "User/Replays/";
-
-	// Create userfolder
-	if (!m_settings->spectating) {
-		if (m_players.size() > 2) {
-			replayfolder += toString(m_players.size()) + "p/";
-		} else {
-			replayfolder += toString(m_players[1]->m_previousName) + "/";
-		}
-	} else {
-		replayfolder += "Spectator/";
-	}
-	createFolder(replayfolder);
-
-	// Create datefolder
+	// Folder: <replayFolder>/<opponent, Np or Spectator>/<date>/. Opponent names come from the
+	// network, so replayFolderFor() sanitizes them.
 	char dt[20];
 	strftime(dt, 20, "%Y-%m-%d", &timeInfo);
-	replayfolder += std::string(dt) + "/";
-	createFolder(replayfolder);
+	const std::string opponent = m_players.size() > 1 ? toString(m_players[1]->m_previousName) : std::string();
+	const std::string replayfolder = replayFolderFor(m_settings->replayFolder, m_settings->spectating, m_players.size(), opponent, dt);
+	std::error_code ec;
+	std::filesystem::create_directories(pathFromUtf8(replayfolder), ec);
+	if (ec) {
+		return;
+	}
 
 	// Rulesname
 	std::string rulesname = "TSU_";
@@ -1125,7 +1100,8 @@ void Game::saveReplay() const
 	if (m_players.size() > 2)
 		playersname = std::string("(") + toString(m_activeAtStart) + "p)_";
 	else if (m_players.size() == 2) {
-		playersname = toString(m_players[0]->m_previousName) + "_vs_" + toString(m_players[1]->m_previousName) + "_";
+		playersname = net::sanitizeFileComponent(toString(m_players[0]->m_previousName)) + "_vs_"
+			+ net::sanitizeFileComponent(toString(m_players[1]->m_previousName)) + "_";
 	}
 	char ft[20];
 	strftime(ft, 20, "(%H%M%S)_", &timeInfo);
@@ -1134,7 +1110,10 @@ void Game::saveReplay() const
 		scorename = m_winsString;
 	}
 	std::string filename = rulesname + ft + playersname + scorename;
-	outfile.open((replayfolder + filename + ".rvs").c_str(), std::ios_base::out | std::ios_base::binary | std::ios_base::trunc);
+	std::ofstream outfile(pathFromUtf8(replayfolder + filename + ".rvs"), std::ios_base::out | std::ios_base::binary | std::ios_base::trunc);
+	if (!outfile.is_open()) {
+		return;
+	}
 
 	// Construct header
 	ReplayHeader rh = {
@@ -1187,8 +1166,8 @@ void Game::saveReplay() const
 		};
 
 		// Copy name
-		std::string name = player->m_previousName.substr(0, 31);
-		strcpy(rph.name, name.c_str());
+		const std::string name = player->m_previousName.substr(0, sizeof(rph.name) - 1);
+		memcpy(rph.name, name.c_str(), name.size() + 1);
 
 		// Compress move vector
 		int movLength = static_cast<int>(player->m_controls.m_recordEvents.size() * sizeof(ControllerEvent));
@@ -1205,7 +1184,7 @@ void Game::saveReplay() const
 			if (z_result != Z_OK) {
 				// Stop
 				outfile.close();
-				remove((replayfolder + filename + ".rvs").c_str());
+				std::filesystem::remove(pathFromUtf8(replayfolder + filename + ".rvs"), ec);
 				return;
 			}
 			// Update size
@@ -1230,7 +1209,7 @@ void Game::saveReplay() const
 			if (z_result != Z_OK) {
 				// Stop
 				outfile.close();
-				remove((replayfolder + filename + ".rvs").c_str());
+				std::filesystem::remove(pathFromUtf8(replayfolder + filename + ".rvs"), ec);
 				return;
 			}
 			// Update size
@@ -1262,39 +1241,21 @@ void Game::loadReplay(const std::string& filename)
 	m_connected = false;
 	m_network = nullptr;
 
-	std::ifstream infile;
-	infile.open(filename.c_str(), std::ios_base::in | std::ios_base::binary);
-	if (!infile.is_open()) {
+	// Replay files are shared between players: the whole file is validated before any of it is
+	// applied (ReplayFile.cpp).
+	ReplayData replay;
+	if (!readReplayFile(filename, replay)) {
 		return;
 	}
+	const ReplayRuleSetHeader& rrh = replay.rules;
 
-	// Read header
-	ReplayHeader rh {};
-	infile.read(reinterpret_cast<char*>(&rh), sizeof(ReplayHeader));
-
-	// Check version
-	if (kReplayVersion < rh.versionNumber) {
-		return;
-	}
-
-	m_currentReplayVersion = rh.versionNumber;
+	m_currentReplayVersion = replay.header.versionNumber;
 
 	// Backwards compatibility for randomizer: version 3 introduces the pp2 randomizer
-	if (m_currentReplayVersion < 3) {
-		m_legacyRng = true;
-		m_legacyNuisanceDrop = true;
-	} else {
-		m_legacyRng = false;
-		m_legacyNuisanceDrop = false;
-	}
+	m_legacyRng = m_currentReplayVersion < 3;
+	m_legacyNuisanceDrop = m_currentReplayVersion < 3;
 
-	// Set
-	m_randomSeedNextList = rh.randomSeed;
-
-	// Read rules header
-	ReplayRuleSetHeader rrh {};
-	infile.seekg(sizeof(ReplayHeader), std::ios::beg);
-	infile.read(reinterpret_cast<char*>(&rrh), sizeof(ReplayRuleSetHeader));
+	m_randomSeedNextList = replay.header.randomSeed;
 
 	m_settings->ruleSetInfo.quickDrop = rrh.quickDrop;
 	m_settings->ruleSetInfo.ruleSetType = rrh.ruleSetType;
@@ -1323,75 +1284,20 @@ void Game::loadReplay(const std::string& filename)
 	if (rrh.numPlayers != static_cast<int>(m_players.size()))
 		return;
 
-	unsigned int sizePrevious = sizeof(ReplayHeader) + sizeof(ReplayRuleSetHeader);
-	for (const auto& player : m_players) {
-		// Read player header
-		ReplayPlayerHeader rph {};
-		infile.seekg(sizePrevious, std::ios::beg);
-		infile.read(reinterpret_cast<char*>(&rph), sizeof(ReplayPlayerHeader));
+	for (size_t i = 0; i < m_players.size(); ++i) {
+		Player* player = m_players[i];
+		ReplayPlayerData& data = replay.players[i];
+		const ReplayPlayerHeader& rph = data.header;
 
-		// Update player
 		player->bindPlayer(rph.name, rph.onlineId, true);
 		player->m_wins = rph.currentWins;
 		player->setPlayerType(rph.playerType);
 		player->setCharacter(rph.character);
-		player->m_active = rph.active;
-		player->m_colors = static_cast<unsigned char>(rph.colors);
-		player->m_controls.m_recordEvents.clear();
-		player->m_recordMessages.clear();
-
-		// Size of vectors
-		unsigned long movSize = rph.vectorSizeMovement;
-		unsigned long mesSize = rph.vectorSizeMessage;
-		const int movSizeComp = rph.vectorSizeCompressedMovement;
-		const int mesSizeComp = rph.vectorSizeCompressedMessage;
-
-		// Prepare vec
-		if (movSize > 0) {
-			player->m_controls.m_recordEvents.resize(movSize / sizeof(ControllerEvent));
-		}
-		if (mesSize > 0) {
-			player->m_recordMessages.resize(mesSize / sizeof(MessageEvent));
-		}
-
-		// Read compressed data
-		const auto movCompressed = new unsigned char[movSizeComp];
-		const auto mesCompressed = new unsigned char[mesSizeComp];
-		if (movSize > 0) {
-			infile.seekg(static_cast<std::ifstream::off_type>(sizePrevious + sizeof(ReplayPlayerHeader)), std::ios::beg);
-			infile.read(reinterpret_cast<char*>(movCompressed), movSizeComp);
-			encode("pvs2424", reinterpret_cast<char*>(movCompressed), movSizeComp);
-		}
-		if (mesSize > 0) {
-			infile.seekg(static_cast<std::ifstream::off_type>(sizePrevious + sizeof(ReplayPlayerHeader) + movSizeComp), std::ios::beg);
-			infile.read(reinterpret_cast<char*>(mesCompressed), mesSizeComp);
-			encode("pvs2424", reinterpret_cast<char*>(mesCompressed), mesSizeComp);
-		}
-
-		// Decompress into vectors
-		if (movSize > 0) {
-			uncompress(
-				reinterpret_cast<unsigned char*>(&player->m_controls.m_recordEvents[0]),
-				&movSize,
-				movCompressed, // Source buffer - the compressed data
-				movSizeComp); // Length of compressed data in bytes
-		}
-		if (mesSize > 0) {
-			uncompress(
-				reinterpret_cast<unsigned char*>(&player->m_recordMessages[0]),
-				&mesSize,
-				mesCompressed, // Source buffer - the compressed data
-				mesSizeComp); // Length of compressed data in bytes
-		}
-
-		// Delete temporary buffer
-		delete[] movCompressed;
-		delete[] mesCompressed;
-
-		// Update size
-		sizePrevious += sizeof(ReplayPlayerHeader) + movSizeComp + mesSizeComp;
+		player->m_active = rph.active != 0;
+		player->m_colors = rph.colors;
+		player->m_controls.m_recordEvents = std::move(data.events);
+		player->m_recordMessages = std::move(data.messages);
 	}
-	infile.close();
 }
 
 void Game::nextReplay()
@@ -1446,7 +1352,7 @@ void Game::previousReplay()
 
 void Game::rankedMatch()
 {
-	if (m_currentGameStatus != GameStatus::IDLE && m_currentGameStatus != GameStatus::WAITING || !m_settings->rankedMatch) {
+	if ((m_currentGameStatus != GameStatus::IDLE && m_currentGameStatus != GameStatus::WAITING) || !m_settings->rankedMatch) {
 		return;
 	}
 

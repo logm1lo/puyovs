@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PuyoVS
+GenericName=Puzzle game
+Comment=Falling-block puzzle game for one or more players, online or in a private room
+Exec=PuyoVS
+Icon=io.github.logm1lo.PuyoVS
+Terminal=false
+Categories=Game;BlocksGame;
+Keywords=puzzle;puyo;multiplayer;
+StartupWMClass=PuyoVS

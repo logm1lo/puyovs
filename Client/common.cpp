@@ -1,9 +1,12 @@
 #include "common.h"
+#include "paths.h"
 #include "../Puyolib/Game.h"
+#include "../Puyolib/NetMessage.h"
 #include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QKeyEvent>
 #include <QMessageBox>
+#include <QStandardPaths>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -49,13 +52,11 @@ QString getCryptographicHash(QString str)
 
 QString getDataLocation()
 {
-#if QT_VERSION >= 0x050000
-	// Qt5: QStandardPaths::StandardLocation
-	return QStandardPaths::writableLocation(QStandardPaths::DataLocation);
-#else
-	// Qt4
-	return QDesktopServices::storageLocation(QDesktopServices::DataLocation);
-#endif
+	// Set at startup (Client/paths.cpp): the per-user folder, which is Qt 5's DataLocation
+	// (~/.local/share/PuyoVS, %LOCALAPPDATA%\PuyoVS), or the portable folder.
+	if (!appPaths().data.isEmpty())
+		return appPaths().data;
+	return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 }
 
 void readRulesetString(QString str, ppvs::RuleSetInfo* rs)
@@ -99,7 +100,7 @@ void readRulesetString(QString str, ppvs::RuleSetInfo* rs)
 		else if (subitem[0] == "colors")
 			rs->colors = intVal;
 		else if (subitem[0] == "Nplayers")
-			rs->numPlayers = intVal;
+			rs->numPlayers = ppvs::net::clampInt(intVal, 1, ppvs::net::kMaxOnlinePlayers); // from the room description: untrusted
 		else if (subitem[0] == "default")
 			rs->custom = false;
 	}

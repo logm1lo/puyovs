@@ -12,6 +12,9 @@ long parse_marker(unsigned char * marker) {
 
     if (4 != sscanf((char*)marker+7,"%ld:%ld:%ld.%ld",&hh,&mm,&ss,&ms))
         return -1;
+    /* PuyoVS: bound the fields so the sum below cannot overflow */
+    if (hh < 0 || hh > 99 || mm < 0 || mm > 59 || ss < 0 || ss > 59 || ms < 0 || ms > 999)
+        return -1;
 
     return ((hh*60+mm)*60+ss)*1000+ms;
 }
@@ -28,19 +31,28 @@ void parse_adtl(off_t adtl_offset, off_t adtl_length, STREAMFILE  *streamFile,
         uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
         off_t chunk_size = read_32bitLE(current_chunk+4,streamFile);
 
-        if (current_chunk+8+chunk_size > adtl_offset+adtl_length) return;
+        /* PuyoVS: a negative size made the loop stop advancing. The end check is written so it
+         * cannot overflow where off_t is 32 bits (MSVC); the caller keeps adtl_offset+adtl_length
+         * inside the file. */
+        if (chunk_size < 0) return;
+        if (current_chunk > adtl_offset+adtl_length-8
+                || chunk_size > adtl_offset+adtl_length-8-current_chunk) return;
 
         switch(chunk_type) {
             case 0x6c61626c:    /* labl */
                 {
                     unsigned char *labelcontent;
-                    labelcontent = malloc(chunk_size-4);
+                    /* PuyoVS: parse_marker() compares 7 bytes and runs sscanf on the label, so
+                     * it must be at least that long and NUL-terminated. */
+                    if (chunk_size < 4 + 7 || chunk_size > 4096) break;
+                    labelcontent = malloc(chunk_size-4+1);
                     if (!labelcontent) return;
                     if (read_streamfile(labelcontent,current_chunk+0xc,
                                 chunk_size-4,streamFile)!=chunk_size-4) {
                         free(labelcontent);
                         return;
                     }
+                    labelcontent[chunk_size-4] = '\0';
 
                     switch (read_32bitLE(current_chunk+8,streamFile)) {
                         case 1:
@@ -169,6 +181,19 @@ int read_fmt(int big_endian,
             goto fail;
     }
 
+    /* PuyoVS: callers divide by channel_count and by the per-block payload. 0 channels divided
+     * by zero; block_size <= 4*channels (MS IMA) divided by zero while decoding. */
+    if (fmt->channel_count < 1 || fmt->channel_count > 8)
+        goto fail;
+    if (fmt->sample_rate < 1 || fmt->sample_rate > 384000)
+        goto fail;
+    if (fmt->coding_type == coding_MS_IMA &&
+        (fmt->block_size <= 4u * (uint32_t)fmt->channel_count || fmt->block_size > 0x10000))
+        goto fail;
+    if (fmt->coding_type == coding_MSADPCM &&
+        (fmt->block_size <= 7u * (uint32_t)fmt->channel_count || fmt->block_size > 0x10000))
+        goto fail;
+
     return 0;
 
 fail:
@@ -229,7 +254,8 @@ VGMSTREAM * init_vgmstream_riff(STREAMFILE *streamFile) {
     file_size = get_streamfile_size(streamFile);
 
     /* check for tructated RIFF */
-    if (file_size < riff_size+8) goto fail;
+    /* PuyoVS: riff_size+8 wrapped for sizes from 0xFFFFFFF8, so compare without adding */
+    if (file_size < 8 || (uint64_t)riff_size > (uint64_t)(file_size-8)) goto fail;
 
     /* read through chunks to verify format and find metadata */
     {
@@ -239,7 +265,10 @@ VGMSTREAM * init_vgmstream_riff(STREAMFILE *streamFile) {
             uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
             off_t chunk_size = read_32bitLE(current_chunk+4,streamFile);
 
-            if (current_chunk+8+chunk_size > file_size) goto fail;
+            /* PuyoVS: 0xFFFFFFF8 (-8) made "current_chunk += 8+chunk_size" add 0 forever, and
+             * current_chunk+8+chunk_size could overflow where off_t is 32 bits (MSVC) */
+            if (chunk_size < 0) goto fail;
+            if (current_chunk > file_size-8 || chunk_size > file_size-8-current_chunk) goto fail;
 
             switch(chunk_type) {
                 case 0x666d7420:    /* "fmt " */
@@ -349,6 +378,8 @@ VGMSTREAM * init_vgmstream_riff(STREAMFILE *streamFile) {
         if (-1 == fact_sample_count) goto fail;
         sample_count = fact_sample_count;
     }
+
+    if (sample_count < 0) goto fail; /* PuyoVS */
 
     /* build the VGMSTREAM */
 
@@ -523,7 +554,8 @@ VGMSTREAM * init_vgmstream_rifx(STREAMFILE *streamFile) {
     file_size = get_streamfile_size(streamFile);
 
     /* check for tructated RIFF */
-    if (file_size < riff_size+8) goto fail;
+    /* PuyoVS: riff_size+8 wrapped for sizes from 0xFFFFFFF8, so compare without adding */
+    if (file_size < 8 || (uint64_t)riff_size > (uint64_t)(file_size-8)) goto fail;
 
     /* read through chunks to verify format and find metadata */
     {
@@ -533,7 +565,9 @@ VGMSTREAM * init_vgmstream_rifx(STREAMFILE *streamFile) {
             uint32_t chunk_type = read_32bitBE(current_chunk,streamFile);
             off_t chunk_size = read_32bitBE(current_chunk+4,streamFile);
 
-            if (current_chunk+8+chunk_size > file_size) goto fail;
+            /* PuyoVS: see init_vgmstream_riff */
+            if (chunk_size < 0) goto fail;
+            if (current_chunk > file_size-8 || chunk_size > file_size-8-current_chunk) goto fail;
 
             switch(chunk_type) {
                 case 0x666d7420:    /* "fmt " */
@@ -613,6 +647,8 @@ VGMSTREAM * init_vgmstream_rifx(STREAMFILE *streamFile) {
         default:
             goto fail;
     }
+
+    if (sample_count < 0) goto fail; /* PuyoVS */
 
     /* build the VGMSTREAM */
 
@@ -811,6 +847,8 @@ VGMSTREAM * init_vgmstream_xnbm(STREAMFILE *streamFile) {
         default:
             goto fail;
     }
+
+    if (sample_count < 0) goto fail; /* PuyoVS */
 
     /* build the VGMSTREAM */
 

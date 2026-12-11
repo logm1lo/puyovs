@@ -1,11 +1,13 @@
+#include "formatmessage.h"
+#include "paths.h"
 #include "gamemanager.h"
 #include "../PVS_ENet/PVS_Client.h"
 #include "../Puyolib/Game.h"
+#include "../Puyolib/NetMessage.h"
 #include "chatwindow.h"
 #include "common.h"
 #include "gameaudio.h"
 #include "gamewidgetgl.h"
-#include "main.h"
 #include "mainwindow.h"
 #include "netclient.h"
 #include "settings.h"
@@ -175,7 +177,7 @@ GameWidget* GameManager::createGame(ppvs::GameSettings* gs, const QString& roomN
 	}
 
 	// Set default character
-	gs->defaultPuyoCharacter = ppvs::PuyoCharacter(settings.integer("account", "defaultcharacter", 2));
+	gs->defaultPuyoCharacter = ppvs::sanitizeCharacter(settings.integer("account", "defaultcharacter", 2));
 
 	// Load controls
 	gs->controls["1a"] = settings.string("controlsp1", "a", "x").toStdString();
@@ -202,8 +204,10 @@ GameWidget* GameManager::createGame(ppvs::GameSettings* gs, const QString& roomN
 		game->m_network = network->client();
 		game->m_forceStatusText = spectating;
 
-		if (settings.boolean("launcher", "savereplays", true))
+		if (settings.boolean("launcher", "savereplays", true)) {
 			gs->recording = ppvs::RecordState::RECORDING;
+			gs->replayFolder = userPath("User/Replays/").toStdString();
+		}
 
 		proxy = new NetChannelProxy(roomName, network);
 	} else {
@@ -328,7 +332,7 @@ void GameManager::channelJoined(QString channel, NetPeerList peers) const
 				if (game->m_players[j]->m_onlineName.compare("") == 0) {
 					playernum = j + 1;
 					game->m_players[j]->bindPlayer(peer.username.toStdString(), peer.id, true);
-					widget->chatWindow()->statusMessage(QString::asprintf(tr("%s was set to player %i", "Messages:SetPlayer").toUtf8().data(), peer.username.toUtf8().data(), playernum));
+					widget->chatWindow()->statusMessage(formatMessage(tr("%s was set to player %i", "Messages:SetPlayer"), { peer.username, QString::number(playernum) }));
 					break;
 				}
 			}
@@ -383,8 +387,7 @@ void GameManager::peerPartedChannel(QString channel, QString peer) const
 
 	// Player left
 	if (network->getStatus(channel, peer) == 1) {
-		QString langStr = tr("Player %s left.", "Messages:PlayerLeave");
-		widget->chatWindow()->statusMessage(QString::asprintf(langStr.toUtf8().data(), peer.toUtf8().data()));
+		widget->chatWindow()->statusMessage(formatMessage(tr("Player %s left.", "Messages:PlayerLeave"), { peer }));
 
 		// Find the player
 		for (unsigned i = 0; i < game->m_players.size(); i++) {
@@ -398,8 +401,7 @@ void GameManager::peerPartedChannel(QString channel, QString peer) const
 	}
 	// Spectator or pending player left
 	else {
-		QString langStr = tr("%s left.", "Launcher:PlayerLeave");
-		widget->chatWindow()->statusMessage(QString::asprintf(langStr.toUtf8().data(), peer.toUtf8().data()));
+		widget->chatWindow()->statusMessage(formatMessage(tr("%s left.", "Launcher:PlayerLeave"), { peer }));
 	}
 	// Remove from chatwindow
 	widget->chatWindow()->removeUser(peer);
@@ -431,17 +433,22 @@ void GameManager::channelMessageReceived(QString channel, uchar subchannel, QStr
 		if (playernum < 0)
 			return;
 
+		int c = 0;
 		if (items.at(0) == "select") {
-			int c = items.at(1).toInt();
+			if (items.size() < 2 || !ppvs::net::parseCharacter(items.at(1).toStdString(), c))
+				return;
 			game->m_charSelectMenu->setCharacter(playernum, c, false);
 			game->m_players[playernum]->setCharacter(static_cast<ppvs::PuyoCharacter>(c), true);
 			game->m_players[playernum]->m_pickingCharacter = true;
 		} else if (items.at(0) == "choice") {
-			int c = items.at(1).toInt();
+			if (items.size() < 2 || !ppvs::net::parseCharacter(items.at(1).toStdString(), c))
+				return;
 			game->m_charSelectMenu->setCharacter(playernum, c, true);
 			game->m_players[playernum]->setCharacter(static_cast<ppvs::PuyoCharacter>(c), true);
 			game->m_players[playernum]->m_pickingCharacter = false;
 		} else if (items.at(0) == "rematch") {
+			if (items.size() < 3)
+				return;
 			if (game->m_settings->spectating == false && game->m_currentGameStatus == GameStatus::WAITING)
 				game->m_currentGameStatus = GameStatus::IDLE;
 			else if (game->m_settings->spectating == true)
@@ -502,13 +509,16 @@ void GameManager::peerChannelMessageReceived(QString channel, uchar subchannel, 
 		return;
 
 	// Character select
+	int c = 0;
 	if (items.at(0) == "choice") {
-		int c = items.at(1).toInt();
+		if (items.size() < 2 || !ppvs::net::parseCharacter(items.at(1).toStdString(), c))
+			return;
 		game->m_charSelectMenu->setCharacter(playernum, c, true);
 		game->m_players[playernum]->setCharacter(static_cast<ppvs::PuyoCharacter>(c), true);
 	} else if (items.at(0) == "update") {
 		// Update character choice
-		int c = items.at(1).toInt();
+		if (items.size() < 5 || !ppvs::net::parseCharacter(items.at(1).toStdString(), c))
+			return;
 		game->m_charSelectMenu->setCharacter(playernum, c, true);
 		game->m_players[playernum]->setCharacter(static_cast<ppvs::PuyoCharacter>(c), true);
 
@@ -552,7 +562,7 @@ void GameManager::peerStatusReceived(QString channel, QString peer, uchar status
 		if (status == 1) {
 			// Set player 1 to human
 			if (game->m_players.size() > 0) {
-				ppvs::PuyoCharacter chara = ppvs::PuyoCharacter(pvsApp->settings().integer("account", "defaultcharacter", 2));
+				ppvs::PuyoCharacter chara = ppvs::sanitizeCharacter(pvsApp->settings().integer("account", "defaultcharacter", 2));
 				pln = 1;
 
 				game->m_players[0]->setPlayerType(ppvs::HUMAN);
@@ -576,8 +586,7 @@ void GameManager::peerStatusReceived(QString channel, QString peer, uchar status
 		bool found = false;
 		if (status == 2) {
 			// Spectator joined
-			QString langStr = tr("%s joined as spectator.", "Messages:JoinSpectator");
-			widget->chatWindow()->statusMessage(QString::asprintf(langStr.toUtf8().data(), peer.toUtf8().data()));
+			widget->chatWindow()->statusMessage(formatMessage(tr("%s joined as spectator.", "Messages:JoinSpectator"), { peer }));
 		} else {
 			int first = 1;
 			if (game->m_settings->spectating)
@@ -589,8 +598,7 @@ void GameManager::peerStatusReceived(QString channel, QString peer, uchar status
 					found = true;
 					game->m_players[i]->bindPlayer(peer.toStdString(), network->id(channel, peer), false);
 
-					QString langStr = tr("%s was set to player %i", "Messages:SetPlayer");
-					widget->chatWindow()->statusMessage(QString::asprintf(langStr.toUtf8().data(), peer.toUtf8().data(), pln));
+					widget->chatWindow()->statusMessage(formatMessage(tr("%s was set to player %i", "Messages:SetPlayer"), { peer, QString::number(pln) }));
 					break;
 				}
 			}
@@ -656,7 +664,6 @@ void GameManager::rankedMatchmessageReceived(QString message)
 		QString opponent = tokens[2];
 		QString rating = tokens[3];
 		QString ratingDev = tokens[4];
-		int ratingDevInt = ratingDev.toInt();
 		QString wins = tokens[5];
 		QString losses = tokens[6];
 		QString maxwins = tokens[7];
@@ -695,7 +702,6 @@ void GameManager::rankedMatchmessageReceived(QString message)
 	} else if (tokens.count() == 3 && tokens.front() == "result") {
 		QString rating = tokens[1];
 		QString ratingDev = tokens[2];
-		int ratingDevInt = ratingDev.toInt();
 		g->chatWindow()->statusMessage(tr("Your new rating:  %1", "Messages:ResultsElo").arg(rating).arg(0));
 	}
 }

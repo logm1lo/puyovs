@@ -55,9 +55,6 @@ public:
 	virtual bool error() = 0;
 	virtual long size();
 
-	virtual char* readAll(int* len);
-	virtual Buffer readAll();
-
 	virtual std::string url() const;
 
 	static BinaryStream* openUrl(const char* url, const char* mode = "rb");
@@ -82,9 +79,6 @@ public:
 	void rewind();
 	bool error();
 	long size();
-
-	char* readAll(int* len);
-	Buffer readAll();
 
 	std::string url() const;
 };

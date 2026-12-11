@@ -1,11 +1,13 @@
 #include "PVS_Client.h"
-#include <enet/enet.h>
+#include "EnetTransport.h"
+
 #include <string.h>
+
+// Upper bound for the peer list in a channel join reply (the server allows 1000 clients).
+constexpr int N_MAXPEERSPERCHANNEL = 1000;
 
 PVS_Client::PVS_Client()
 {
-	host = nullptr;
-	serverPeer = nullptr;
 	networkInitialized = false;
 	nameSet = false;
 	idSet = false;
@@ -20,15 +22,14 @@ PVS_Client::PVS_Client()
 	disconnectRequested = false;
 
 	channelManager.useReferences = false;
-	address = new ENetAddress;
 }
 
 PVS_Client::~PVS_Client()
 {
-	if (networkInitialized)
-		enet_deinitialize();
-
-	delete address;
+	// The transport must not call back into a client that is going away.
+	if (transport)
+		transport->setSink(nullptr);
+	transport.reset();
 }
 
 // Returns username of client
@@ -51,39 +52,39 @@ unsigned int PVS_Client::getID() const
 
 bool PVS_Client::initNetwork()
 {
-	if (enet_initialize() != 0) {
-		return false;
-	}
+	if (!transport)
+		return setTransport(std::make_unique<EnetTransport>());
+	networkInitialized = transport->init();
+	return networkInitialized;
+}
 
-	address->port = 2424;
-	host = enet_host_create(nullptr, // Create a client host
-		1, N_CHANNELS, // Allow only 1 outgoing connection
-		0, // Use 57600 / 8 for 56K modem with 56 Kbps downstream bandwidth
-		0); // Use 14400 / 8 for 56K modem with 14 Kbps upstream bandwidth
-
-	if (!host) {
+bool PVS_Client::setTransport(std::unique_ptr<ClientTransport> newTransport)
+{
+	if (connected)
+		requestDisconnect();
+	if (transport)
+		transport->setSink(nullptr);
+	transport = std::move(newTransport);
+	networkInitialized = false;
+	if (!transport)
 		return false;
-	}
-	networkInitialized = true;
-	return true;
+	transport->setSink(this);
+	networkInitialized = transport->init();
+	return networkInitialized;
 }
 
 // Connect to server
-bool PVS_Client::requestConnect(const char* serverAddress)
+bool PVS_Client::requestConnect(const char* serverAddress, std::uint16_t port)
 {
-	enet_address_set_host(address, serverAddress);
-	serverPeer = enet_host_connect(host, address, N_CHANNELS, 0);
-	serverPeer->data = nullptr; // Use this as mark that connection is not yet acknowledged
-	if (!serverPeer) {
+	if (!networkInitialized || !serverAddress)
 		return false;
-	}
-	return true;
+	return transport->open(serverAddress, port != 0 ? port : transport->defaultPort());
 }
 
 // Returns PVS_Peer representing client
 PVS_Peer* PVS_Client::getPVS_Peer() const
 {
-	return static_cast<PVS_Peer*>(serverPeer->data);
+	return self.get();
 }
 
 // Request name change
@@ -99,43 +100,26 @@ void PVS_Client::requestName(const char* name)
 		return;
 
 	// Length of name is max 512 bytes (including null terminator)
-	char namecopy[512];
-	strcpy(namecopy, name);
-	namecopy[511] = 0;
+	std::string namecopy = name ? std::string(name).substr(0, 511) : std::string();
 	packetWriter pw(sizeof(unsigned char) + sizeof(unsigned int) + 512);
 	pw.writeValue(static_cast<unsigned char>(PT_NAME));
 	pw.writeValue(getID());
 	pw.writeString(namecopy);
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 	nameRequested = true;
 }
 
-// Waits up to 3 seconds to disconnect
+// Closes the connection; the ENet transport waits up to 3 seconds for the server.
 void PVS_Client::requestDisconnect()
 {
 	if (!networkInitialized || !connected)
 		return;
 
 	disconnectRequested = true;
-
-	enet_peer_disconnect(serverPeer, 0);
-	ENetEvent event;
-	while (enet_host_service(host, &event, 3000) > 0) {
-		switch (event.type) {
-		case ENET_EVENT_TYPE_RECEIVE:
-			enet_packet_destroy(event.packet);
-			break;
-		case ENET_EVENT_TYPE_DISCONNECT:
-			disconnect();
-			return;
-		default:
-			enet_packet_destroy(event.packet);
-			break;
-		}
-	}
-	// Force disconnect
-	disconnect();
-	enet_peer_reset(serverPeer);
+	transport->close();
+	// A transport that reported nothing still leaves the client disconnected.
+	if (connected)
+		disconnect();
 }
 
 // Ask for channellist
@@ -144,7 +128,7 @@ void PVS_Client::requestChannelList() const
 	packetWriter pw(sizeof(unsigned char) + sizeof(unsigned int));
 	pw.writeValue(static_cast<unsigned char>(PT_CHANNELLIST));
 	pw.writeValue(getID());
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }
 
 // Change a channel description
@@ -160,46 +144,26 @@ void PVS_Client::requestChannelDescription(const char* channelname, const char* 
 	pw.writeValue(static_cast<unsigned char>(PT_CHANGEDESCRIPTION));
 	pw.writeString(channelname);
 	pw.writeString(description);
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }
 
-void PVS_Client::sendPacket(int channelNum, char* pack, int len, ENetPeer* peer) const
+void PVS_Client::sendPacket(const char* pack, int len) const
 {
-	if (!networkInitialized || !connected)
+	if (!networkInitialized || !connected || !pack || len < 0)
 		return;
-
-	ENetPacket* packet = enet_packet_create(pack, len, ENET_PACKET_FLAG_RELIABLE);
-	enet_peer_send(peer, channelNum, packet);
-	enet_host_flush(host);
+	transport->send(reinterpret_cast<const unsigned char*>(pack), static_cast<size_t>(len));
 }
 
 void PVS_Client::checkEvent()
 {
-	ENetEvent event;
-	while (enet_host_service(host, &event, 0) > 0) {
-		switch (event.type) {
-		case ENET_EVENT_TYPE_CONNECT:
-			connect(event);
-			break;
-		case ENET_EVENT_TYPE_RECEIVE:
-			receive(event);
-			// Done with packet
-			enet_packet_destroy(event.packet);
-			break;
-		case ENET_EVENT_TYPE_DISCONNECT:
-			disconnect();
-			break;
-		default:
-			break;
-		}
-	}
+	if (networkInitialized)
+		transport->poll();
 }
 
 // Connected to server
-void PVS_Client::connect(ENetEvent& event)
+void PVS_Client::connect()
 {
-	serverPeer = event.peer;
-	serverPeer->data = new PVS_Peer;
+	self = std::make_unique<PVS_Peer>();
 	idSet = false;
 	connected = true;
 	// Wait for id
@@ -214,24 +178,26 @@ void PVS_Client::disconnect()
 	onDisconnect();
 	// Leave all channels
 	while (!channelManager.globalChannelList.empty()) {
+		const size_t before = channelManager.globalChannelList.size();
 		leaveChannel(channelManager.globalChannelList.back()->name.c_str(), false);
-		break;
+		if (channelManager.globalChannelList.size() >= before)
+			break; // leaveChannel could not remove it; avoid looping forever
 	}
-	// Clean server peer
-	delete getPVS_Peer();
+	self.reset();
 }
-void PVS_Client::receive(ENetEvent& event)
+void PVS_Client::receive(const unsigned char* data, std::size_t size)
 {
 	// Get first byte
-	packetReader pr(event.packet);
+	packetReader pr(data, size);
 	unsigned char type = 0;
 	if (!pr.getValue(type))
 		return;
 	// Process package
 	switch (type) {
 	case PT_CONNECT: {
-		// Get id from server: call onConnect
-		if (!pr.getValue(getPVS_Peer()->id))
+		// Get id from server: call onConnect. After a disconnect the peer data is gone, so a
+		// late or repeated PT_CONNECT has nowhere to go.
+		if (!self || !pr.getValue(self->id))
 			return;
 		idSet = true;
 		onConnect();
@@ -288,13 +254,12 @@ void PVS_Client::receive(ENetEvent& event)
 		if (channelManager.channelExists(currentChannelName)) {
 			// Find peer
 			if ((currentPVS_Peer = channelManager.getPeerInChannel(currentChannelName, id))) {
-				if (currentPVS_Peer == nullptr)
-					return;
 				currentPVS_PeerName = currentPVS_Peer->name;
 				onMessageChannelPeer();
 			} else
 				currentPVS_PeerName = "could not find peer";
 		}
+		break;
 	}
 	case PT_RAWMESCHANNEL: {
 		// Get string from channel
@@ -311,8 +276,10 @@ void PVS_Client::receive(ENetEvent& event)
 		if (length == 0)
 			return;
 		// After this comes the char array
-
-		currentPacket = event.packet;
+		const char* raw = pr.getChars(length);
+		if (raw == nullptr)
+			return;
+		currentRaw.assign(raw, length);
 
 		// Check if connected to channel in the first place
 		if (channelManager.channelExists(currentChannelName)) {
@@ -342,8 +309,10 @@ void PVS_Client::receive(ENetEvent& event)
 		if (length == 0)
 			return;
 		// After this comes the char array
-
-		currentPacket = event.packet;
+		const char* raw = pr.getChars(length);
+		if (raw == nullptr)
+			return;
+		currentRaw.assign(raw, length);
 
 		// Check if connected to channel in the first place
 		if (channelManager.channelExists(currentChannelName)) {
@@ -355,6 +324,7 @@ void PVS_Client::receive(ENetEvent& event)
 				currentPVS_PeerName = "could not find peer";
 			}
 		}
+		break;
 	}
 
 	case PT_NAME: {
@@ -364,8 +334,10 @@ void PVS_Client::receive(ENetEvent& event)
 			return;
 
 		if (ok) {
-			pr.getString(getPVS_Peer()->name);
-			pr.getString(getPVS_Peer()->oldName);
+			if (!self)
+				return;
+			if (!pr.getString(self->name) || !pr.getString(self->oldName))
+				return;
 			onNameSet();
 		} else {
 			onNameDenied();
@@ -392,17 +364,20 @@ void PVS_Client::receive(ENetEvent& event)
 			}
 			int Npeers = 0;
 			pr.getValue(Npeers);
+			// The loop also stops as soon as the packet runs out of data.
+			if (Npeers > N_MAXPEERSPERCHANNEL)
+				Npeers = N_MAXPEERSPERCHANNEL;
 			for (int i = 0; i < Npeers; i++) {
 				// Client creates peers in channel
-				unsigned char status;
-				PVS_Peer* p = new PVS_Peer();
+				unsigned char status = 0;
+				std::unique_ptr<PVS_Peer> p = std::make_unique<PVS_Peer>();
 				if (!pr.getValue(p->id))
 					break;
 				if (!pr.getString(p->name))
 					break;
 				if (!pr.getValue(status))
 					break;
-				channelManager.addPeer(currentChannelName, p, status);
+				channelManager.addPeer(currentChannelName, p.release(), status);
 			}
 			onChannelJoined();
 		} else {
@@ -432,6 +407,8 @@ void PVS_Client::receive(ENetEvent& event)
 				onPeerJoinedChannel();
 			} else {
 				currentPVS_Peer = channelManager.getPeerInChannel(currentChannelName, currentPVS_PeerName);
+				if (currentPVS_Peer == nullptr)
+					break;
 				onPeerLeftChannel();
 				channelManager.removePeer(currentChannelName, currentPVS_Peer);
 			}
@@ -486,6 +463,7 @@ void PVS_Client::receive(ENetEvent& event)
 		if (!pr.getString(currentChannelDescription))
 			return;
 		onChannelDescription();
+		break;
 	}
 	case PT_CHANGESTATUS: { // Status got changed
 		unsigned int id = 0;
@@ -538,7 +516,7 @@ void PVS_Client::createChannel(const char* name, const char* description, bool l
 	lock ? pw.writeValue(static_cast<char>(1)) : pw.writeValue(static_cast<char>(0));
 	autodestroy ? pw.writeValue(static_cast<char>(1)) : pw.writeValue(static_cast<char>(0));
 
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }
 
 // Request to join channel
@@ -560,7 +538,7 @@ void PVS_Client::joinChannel(const char* name, unsigned char status) const
 	pw.writeValue(getID());
 	pw.writeString(name);
 	pw.writeValue(status);
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }
 
 // Leave channel
@@ -585,13 +563,13 @@ void PVS_Client::leaveChannel(const char* name, bool send)
 	pw.writeValue(static_cast<unsigned char>(PT_REQUESTLEAVECHANNEL));
 	pw.writeValue(getID());
 	pw.writeString(name);
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }
 
 // Send string to server
 void PVS_Client::sendToServer(unsigned char subchannel, const std::string& message) const
 {
-	sendToServer(subChannel, message.c_str());
+	sendToServer(subchannel, message.c_str());
 }
 
 // Send string to server
@@ -602,7 +580,7 @@ void PVS_Client::sendToServer(unsigned char subchannel, const char* message) con
 	pw.writeValue(getID());
 	pw.writeValue(subchannel);
 	pw.writeString(message);
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }
 
 // Send string to channel
@@ -620,7 +598,7 @@ void PVS_Client::sendToChannel(unsigned char subchannel, const char* message, co
 	pw.writeValue(subchannel);
 	pw.writeString(channelname);
 	pw.writeString(message);
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }
 
 // Send string to peer in channel
@@ -639,7 +617,7 @@ void PVS_Client::sendToPeer(unsigned char subchannel, const char* message, const
 	pw.writeValue(id);
 	pw.writeString(channelname);
 	pw.writeString(message);
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }
 
 void PVS_Client::changeStatus(const std::string& channelname, unsigned char status) const
@@ -654,5 +632,5 @@ void PVS_Client::changeStatus(const char* channelname, unsigned char status) con
 	pw.writeValue(getID());
 	pw.writeString(channelname);
 	pw.writeValue(status);
-	sendPacket(0, pw.getArray(), pw.getLength(), serverPeer);
+	sendPacket(pw.getArray(), pw.getLength());
 }

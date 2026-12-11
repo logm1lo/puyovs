@@ -8,6 +8,7 @@
 #include "RuleSet/RuleSet.h"
 #include <iostream>
 #include <map>
+#include <memory>
 #include <string>
 
 namespace ppvs {
@@ -344,7 +345,10 @@ public:
 	void reload(Frontend* fe) override;
 
 private:
-	TokenFnTranslator* m_translator {};
+	std::string locate(const std::string& fn) const;
+	std::string locateAnimationFolder(const std::string& dir, const std::string& scriptName) const;
+
+	std::unique_ptr<TokenFnTranslator> m_translator;
 	GameAssetSettings* m_settings {};
 };
 

@@ -58,11 +58,8 @@ struct SoftwareMixer::Priv {
 		if (c > 0)
 			channels = c;
 
-		// Truncate the overbuffers, if any exist, since they are now invalid.
-		for (auto& e : streams) {
-			// Something was probably meant to be done here...
-			// but what?!
-		}
+		// The original code had an empty loop over the streams here, meant to truncate their
+		// overbuffers after a format change. It never did anything; nothing is done here.
 
 		frameSize = sampleSize * channels;
 		maxFrames = scratchBufferLen / frameSize;
@@ -73,14 +70,16 @@ struct SoftwareMixer::Priv {
 	void read(float* buffer, const int& bufferFrames)
 	{
 		const int bufferSamples = bufferFrames * channels;
-		const int scratchBufferSamples = (bufferFrames)*channels;
+		// The scratch buffer holds scratchBufferLen floats. If the audio device ever asks for
+		// more than that, mix what fits and leave the rest silent instead of overflowing.
+		const int scratchBufferSamples = std::min(bufferFrames, scratchBufferLen / channels) * channels;
 		int bufPtr = 0;
 
-		memset(buffer, 0, bufferFrames * frameSize);
+		memset(buffer, 0, static_cast<size_t>(bufferFrames) * static_cast<size_t>(frameSize));
 
 		for (auto& e : streams) {
 			bufPtr = 0;
-			memset(scratchBuffer, 0, scratchBufferSamples * sampleSize);
+			memset(scratchBuffer, 0, static_cast<size_t>(scratchBufferSamples) * static_cast<size_t>(sampleSize));
 
 			int requestFrames = (scratchBufferSamples - bufPtr) / channels;
 
@@ -108,6 +107,17 @@ struct SoftwareMixer::Priv {
 			} else {
 				++it;
 			}
+		}
+	}
+
+	void stop(const Stream& stream)
+	{
+		auto it = streams.begin();
+		while (it != streams.end()) {
+			if ((*it).stm == stream)
+				it = streams.erase(it);
+			else
+				++it;
 		}
 	}
 
@@ -169,6 +179,11 @@ void SoftwareMixer::read(float* buffer, int& length)
 bool SoftwareMixer::play(Stream stream)
 {
 	return p->play(stream);
+}
+
+void SoftwareMixer::stop(const Stream& stream)
+{
+	p->stop(stream);
 }
 
 int SoftwareMixer::sampleRate() const

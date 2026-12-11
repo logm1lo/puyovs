@@ -3,6 +3,7 @@
 #include "../Puyolib/AssetManager.h" //ppvs::AssetManager
 #include "../Puyolib/DebugLog.h" // ppvs::DebugLog
 #include "../Puyolib/GameSettings.h" // ppvs::RuleSetInfo
+#include "gamewidget.h" // complete type for the updateControls slot (moc)
 #include "netclient.h"
 #include <QBasicTimer>
 #include <QList>
@@ -10,7 +11,6 @@
 #include <string>
 
 class GameAudio;
-class GameWidget;
 class NetClient;
 class Settings;
 

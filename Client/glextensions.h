@@ -1,10 +1,10 @@
 #pragma once
 
-#include <QtOpenGL>
+#include <qopengl.h>
 
-class QGLContext;
+class QOpenGLContext;
 struct GLExtensions;
-void loadExtensions(const QGLContext* gl, GLExtensions* ext);
+void loadExtensions(QOpenGLContext* gl, GLExtensions* ext);
 
 typedef GLuint (*glCreateProgramPtr)(void);
 typedef void (*glDeleteProgramPtr)(GLuint program);

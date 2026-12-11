@@ -1,0 +1,7 @@
+# LeakSanitizer suppressions for the test suite. Keep each entry narrow and say why.
+#
+# SDL's audio init starts D-Bus. Without a session bus (CI containers) the connection fails,
+# SDL unloads libdbus with dlclose, and the allocations libdbus keeps in its own globals lose
+# their last reference. SDL deliberately never calls dbus_shutdown() (SDL bug 3950), so this
+# is not something our code can release. Only stacks through SDL's D-Bus init match.
+leak:SDL_DBus_Init_Spinlocked

@@ -1,4 +1,5 @@
 #include "buffer.h"
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -7,11 +8,57 @@
 #ifdef _WIN32
 #include <process.h>
 #define getpid _getpid
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <share.h>
+#include <string>
+#include <windows.h>
 #else
 #include <unistd.h>
 #endif
 
 namespace alib {
+
+namespace {
+
+#ifdef _WIN32
+// UTF-8 to UTF-16. Invalid UTF-8 gives an empty string, which no file matches.
+std::wstring widen(const char* utf8)
+{
+	const int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, nullptr, 0);
+	if (n <= 0)
+		return {};
+	std::wstring out(static_cast<size_t>(n), L'\0');
+	if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, out.data(), n) != n)
+		return {};
+	out.resize(static_cast<size_t>(n) - 1); // drop the terminator MultiByteToWideChar counted
+	return out;
+}
+#endif
+
+// File names reach Audiolib as UTF-8 (QString::toUtf8() in the client). On Windows, fopen reads
+// them in the process code page. PuyoVS.exe sets that to UTF-8 in its manifest, which Windows
+// honours from 10 1903 on; other programs that link Audiolib (tests, vs2) and older Windows
+// builds use the ANSI code page, where names outside it don't open. The wide-character API
+// works in all of them.
+FILE* openUtf8(const char* fn, const char* mode)
+{
+#ifdef _WIN32
+	const std::wstring wfn = widen(fn);
+	const std::wstring wmode = widen(mode);
+	if (wfn.empty() || wmode.empty())
+		return nullptr;
+	return _wfsopen(wfn.c_str(), wmode.c_str(), _SH_DENYNO);
+#else
+	return std::fopen(fn, mode);
+#endif
+}
+
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // Buffer
@@ -196,39 +243,6 @@ long BinaryStream::size()
 	return size;
 }
 
-char* BinaryStream::readAll(int* len)
-{
-	if (error()) {
-		*len = 0;
-		return nullptr;
-	}
-
-	int bufferlen = 1024, bufferread;
-	char *buffer = static_cast<char*>(malloc(bufferlen)), *bufferptr = buffer;
-
-	do {
-		bufferread = read(bufferptr, 1024);
-
-		bufferptr += bufferread;
-		buffer = static_cast<char*>(realloc(buffer, bufferlen += bufferread));
-	} while (!eof() && bufferread > 0);
-
-	*len = bufferread;
-	return static_cast<char*>(realloc(buffer, bufferread));
-}
-
-Buffer BinaryStream::readAll()
-{
-	if (error() || !hasEof())
-		return {};
-
-	int len;
-
-	char* data = readAll(&len);
-
-	return { data, static_cast<size_t>(len) };
-}
-
 std::string BinaryStream::url() const
 {
 	std::ostringstream ss;
@@ -258,7 +272,7 @@ struct FileStream::Priv {
 FileStream::FileStream(const char* fn, const char* mode)
 	: p(new FileStream::Priv)
 {
-	p->file = ::fopen(fn, mode);
+	p->file = openUtf8(fn, mode);
 	p->fn = fn;
 
 	if (!p->file) {
@@ -333,22 +347,6 @@ long FileStream::size()
 	const long size = ftell(p->file);
 	fseek(p->file, pos, SEEK_SET);
 	return size;
-}
-
-char* FileStream::readAll(int* len)
-{
-	fseek(p->file, 0, SEEK_END);
-	const long size = ftell(p->file);
-	fseek(p->file, 0, SEEK_SET);
-	const auto data = static_cast<char*>(malloc(size));
-	*len = size;
-	fread(data, 1, size, p->file);
-	return data;
-}
-
-Buffer FileStream::readAll()
-{
-	return BinaryStream::readAll();
 }
 
 std::string FileStream::url() const

@@ -1,15 +1,30 @@
 #include <QCloseEvent>
 #include <QCryptographicHash>
+#include <QDir>
+#include <QFileDialog>
+#include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
+#include <QProgressDialog>
+#include <QPushButton>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTreeWidgetItem>
 
+#include "credentialstore.h"
+#include "formatmessage.h"
+#include "importdata.h"
+#include "rulesdialog.h"
 #include "mainwindow.h"
+#include "paths.h"
+#include "richtext.h"
 #include "ui_mainwindow.h"
 
+#include "../PvsServer/Invite.h"
+#include "../PvsServer/RoomHostThread.h"
+#include "hostroomdialog.h"
+#include "../Puyolib/AssetPath.h"
 #include "../Puyolib/GameSettings.h"
 #include "admindialog.h"
 #include "chatroomform.h"
@@ -20,7 +35,6 @@
 #include "gamewidget.h"
 #include "glmanager.h"
 #include "language.h"
-#include "main.h"
 #include "offlinedialog.h"
 #include "passworddialog.h"
 #include "pvsapplication.h"
@@ -30,6 +44,9 @@
 #include "settingsdialog.h"
 #include "startupdialog.h"
 #include "telemetrydialog.h"
+#include "releasecheck.h"
+#include <QDesktopServices>
+#include <QRegularExpression>
 
 constexpr static Qt::ItemDataRole kRulesRole = static_cast<Qt::ItemDataRole>(Qt::UserRole + 1);
 constexpr static Qt::ItemDataRole kScoreRole = static_cast<Qt::ItemDataRole>(Qt::UserRole + 2);
@@ -49,6 +66,9 @@ MainWindow::MainWindow(QWidget* parent)
 	// UI
 	languageManager->setLanguageFromFilename(settings.string("launcher", "language", ""));
 	ui->setupUi(this);
+	// Text that other players or the server control is never rendered as rich text.
+	ui->ChatroomDescriptionLabel->setTextFormat(Qt::PlainText);
+	ui->FriendlyMatchScore->setTextFormat(Qt::PlainText);
 	QPixmap titlePixmap;
 	if (titlePixmap.load("Data/Lobby/title2x.png")) {
 		titlePixmap.setDevicePixelRatio(2.0);
@@ -69,13 +89,8 @@ MainWindow::MainWindow(QWidget* parent)
 	ui->AdminToolButton->hide();
 	userLevel = 0;
 
-	// Hack: use sub-classing to do this 'right.'
-	// Set fixed tabs.
-	class F : public QTabWidget {
-	public:
-		QTabBar* tabBar() const { return QTabWidget::tabBar(); }
-	};
-	QTabBar* tabBar = static_cast<F*>(ui->tabWidget)->tabBar();
+	// The first two tabs cannot be closed.
+	QTabBar* tabBar = ui->tabWidget->tabBar();
 	tabBar->setTabButton(0, QTabBar::RightSide, nullptr);
 	tabBar->setTabButton(1, QTabBar::RightSide, nullptr);
 
@@ -109,10 +124,31 @@ MainWindow::MainWindow(QWidget* parent)
 	ui->UsernameLineEdit->setText(settings.string("account", "name", ""));
 	ui->ServerComboBox->addItem(settings.string("account", "server", PUYOVS_DEFAULT_SERVER));
 	ui->ServerComboBox->lineEdit()->setText(settings.string("account", "server", PUYOVS_DEFAULT_SERVER));
-	if (!settings.string("account", "password", "").isEmpty())
+	credentials = std::make_unique<CredentialStore>(settings);
+	credentials->migrate();
+	passHash = credentials->load(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text());
+	if (!passHash.isEmpty()) {
 		ui->PasswordLineEdit->setText("*********");
+		passPlaceholder = true;
+	}
 	ui->AutoLoginCheckbox->setChecked(settings.boolean("launcher", "autologin", false));
 	passEdited = false;
+
+	// Host room: next to Connect on the login page.
+	roomHost = std::make_unique<pvs::room::RoomHostThread>();
+	hostRoomButton = new QPushButton(ui->ConnectGroupBox);
+	ui->ConnectButtonHorizontalLayout->insertWidget(1, hostRoomButton);
+	connect(hostRoomButton, &QPushButton::clicked, this, &MainWindow::showHostRoom);
+	updateHostRoomButton();
+
+	// Legacy servers get the login in the clear; say so under the server box.
+	legacyLoginNote = new QLabel(ui->ConnectGroupBox);
+	legacyLoginNote->setTextFormat(Qt::PlainText);
+	legacyLoginNote->setWordWrap(true);
+	legacyLoginNote->setText(tr("Unencrypted login. Use a password you use nowhere else.", "Messages:LegacyLogin"));
+	ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->indexOf(ui->ServerComboBox) + 1, legacyLoginNote);
+	connect(ui->ServerComboBox, &QComboBox::currentTextChanged, this, &MainWindow::updateLegacyLoginNote);
+	updateLegacyLoginNote();
 	mGameSettings = nullptr;
 	showSettingsDlg = false;
 	showSearchDlg = false;
@@ -123,6 +159,7 @@ MainWindow::MainWindow(QWidget* parent)
 
 	// Update server list
 	updateServerList();
+	startReleaseCheck();
 
 	assetManagerTemplate = new ppvs::AssetManager(nullptr, nullptr);
 	initAssetManagerTemplate();
@@ -144,6 +181,9 @@ MainWindow::~MainWindow()
 	delete gameManager;
 	delete assetManagerTemplate;
 	delete netMan;
+	credentials.reset();
+	// The room's connections close before the game's client goes.
+	roomHost.reset();
 
 	GlobalGLDeInit();
 
@@ -155,20 +195,19 @@ MainWindow::~MainWindow()
 void MainWindow::exec()
 {
 	show();
-	if (ui->AutoLoginCheckbox->isChecked() && ui->UsernameLineEdit->text().count())
+	if (ui->AutoLoginCheckbox->isChecked() && !ui->UsernameLineEdit->text().isEmpty())
 		connectToServer();
 	gameManager->exec();
 }
 
 void MainWindow::connectToServer()
 {
-	Settings& settings = pvsApp->settings();
 	QString reqUsername = ui->UsernameLineEdit->text();
-	if (reqUsername.count() < 3 || reqUsername.count() > 255) {
+	if (reqUsername.size() < 3 || reqUsername.size() > 255) {
 		showError(tr("Invalid username.", "Messages:ErrorName"));
 		return;
 	}
-	for (int i = 0; i < reqUsername.count(); ++i) {
+	for (int i = 0; i < reqUsername.size(); ++i) {
 		ushort unichar = reqUsername.at(i).unicode();
 		if (unichar <= 32 || unichar > 122 || unichar == '|') {
 			showError(tr("Invalid username.", "Messages:ErrorName"));
@@ -176,23 +215,47 @@ void MainWindow::connectToServer()
 		}
 	}
 
-	if (settings.string("account", "password", "").isEmpty() || passEdited) {
-		// Check password length
-		QString password = ui->PasswordLineEdit->text();
-		if (password.count() < 3) {
-			showError(tr("Password too short.", "Messages:ErrorPassword"));
-			return;
-		}
-		QString passhash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
-		settings.setString("account", "password", passhash);
-	}
-
-	if (ui->ServerComboBox->currentText().isEmpty()) {
+	const QString server = ui->ServerComboBox->currentText().trimmed();
+	if (server.isEmpty()) {
 		showError("Enter server address");
 		return;
 	}
+	// A room invite (pvs://...#pin) connects over TLS to the pinned certificate; anything else is
+	// a legacy server. The login is saved under the whole invite, so a room with another
+	// certificate never gets a saved password.
+	std::optional<pvs::room::Invite> invite;
+	if (pvs::room::looksLikeInvite(server)) {
+		invite = pvs::room::parseInvite(server);
+		if (!invite) {
+			showError(tr("This is not a valid room invite.", "Messages:ErrorInvite"));
+			return;
+		}
+	}
 
-	if (client->connectToHost(ui->ServerComboBox->currentText())) {
+	// A saved login is only used for the server and user it was saved for.
+	if (!passEdited)
+		passHash = credentials->load(server, reqUsername);
+	if (passHash.isEmpty() && passPlaceholder) {
+		// Nothing is saved for this server and user, and the box holds no real password.
+		clearPasswordPlaceholder();
+		showError(tr("Enter your password for this server.", "Messages:ErrorPasswordNeeded"));
+		return;
+	}
+
+	if (passHash.isEmpty() || passEdited) {
+		// Check password length
+		QString password = ui->PasswordLineEdit->text();
+		if (password.size() < 3) {
+			showError(tr("Password too short.", "Messages:ErrorPassword"));
+			return;
+		}
+		// The legacy protocol wants an unsalted MD5; it cannot be changed without a new server.
+		passHash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
+		if (!joiningOwnRoom)
+			credentials->save(server, reqUsername, passHash);
+	}
+
+	if (invite ? client->connectToRoom(*invite) : client->connectToHost(server)) {
 		ui->ConnectButton->setEnabled(false);
 		ui->AutoLoginCheckbox->setEnabled(false);
 	} else {
@@ -211,6 +274,12 @@ bool MainWindow::isLoggedIn() const
 void MainWindow::closeEvent(QCloseEvent* e)
 {
 	Settings& settings = pvsApp->settings();
+	if (roomHost->isRunning() && !client->isConnected()) {
+		if (QMessageBox(QMessageBox::Question, windowTitle(), tr("Your room is still running. Exit and close it?", "Messages:ExitRoom"), QMessageBox::Yes | QMessageBox::No, this).exec() != QMessageBox::Yes) {
+			e->ignore();
+			return;
+		}
+	}
 	if (client->isConnected()) {
 		if (QMessageBox(QMessageBox::Question, windowTitle(), tr("Are you sure you want to exit?", "Messages:Exit"), QMessageBox::Yes | QMessageBox::No, this).exec() == QMessageBox::Yes)
 			client->disconnectFromHost();
@@ -223,9 +292,9 @@ void MainWindow::closeEvent(QCloseEvent* e)
 	settings.setString("account", "name", ui->UsernameLineEdit->text());
 	settings.setString("account", "server", ui->ServerComboBox->currentText());
 	QString password = ui->PasswordLineEdit->text();
-	if (settings.string("account", "password", "").isEmpty() && !password.isEmpty()) {
-		QString passhash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
-		settings.setString("account", "password", passhash);
+	if (passHash.isEmpty() && !password.isEmpty() && !passPlaceholder) {
+		passHash = QString(QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex());
+		credentials->save(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text(), passHash);
 	}
 	settings.setBoolean("launcher", "autologin", ui->AutoLoginCheckbox->isChecked());
 	settings.save();
@@ -233,6 +302,7 @@ void MainWindow::closeEvent(QCloseEvent* e)
 	// Destroy tabs to force destructor
 	while (ui->tabWidget->count() > 0)
 		delete ui->tabWidget->widget(ui->tabWidget->count() - 1);
+	roomHost->stop();
 
 	close();
 }
@@ -254,10 +324,15 @@ void MainWindow::addMatchRoom(NetChannel channel)
 	item->setData(0, Qt::DisplayRole, channel.name);
 	item->setData(0, kRulesRole, channel.description);
 
+	// Room descriptions are written by whoever created the room: treat them as untrusted.
 	QStringList items = channel.description.split('|');
+	if (items.count() > 64)
+		items = items.mid(0, 64);
 
 	for (int i = 0; i < items.count(); i++) {
 		QStringList subitem = items.at(i).split(':');
+		if (subitem.count() < 2)
+			continue;
 
 		if (subitem[0] == "type") {
 			if (subitem[1] != "friendly")
@@ -290,9 +365,9 @@ void MainWindow::addMatchRoom(NetChannel channel)
 
 	// Reselected
 	if (!rememberSelectedFriendly.isNull()) {
-		QList<QTreeWidgetItem*> items = ui->FriendlyMatchesTreeWidget->findItems(rememberSelectedFriendly.name, Qt::MatchCaseSensitive, 0);
-		if (!items.empty()) {
-			QTreeWidgetItem* olditem = items.at(0);
+		QList<QTreeWidgetItem*> matches = ui->FriendlyMatchesTreeWidget->findItems(rememberSelectedFriendly.name, Qt::MatchCaseSensitive, 0);
+		if (!matches.empty()) {
+			QTreeWidgetItem* olditem = matches.at(0);
 			// Select that one
 			ui->FriendlyMatchesTreeWidget->setCurrentItem(olditem);
 		}
@@ -413,8 +488,7 @@ NetChannel MainWindow::selectedRankedFeverMatch() const
 
 void MainWindow::logIn() const
 {
-	QString password = pvsApp->settings().string("account", "password", "");
-	client->sendMessageToServer(SUBCHANNEL_SERVERREQ_LOGIN, ui->UsernameLineEdit->text() + "|" + password);
+	client->sendMessageToServer(SUBCHANNEL_SERVERREQ_LOGIN, ui->UsernameLineEdit->text() + "|" + passHash);
 }
 
 void MainWindow::logOut() const
@@ -463,7 +537,7 @@ void MainWindow::showSettings()
 {
 	if (!showSettingsDlg) {
 		SettingsDialog* settingsDlg = new SettingsDialog(languageManager, assetManagerTemplate);
-		connect(settingsDlg, &QDialog::finished, this, &MainWindow::on_SettingsDialog_Finished);
+		connect(settingsDlg, &QDialog::finished, this, &MainWindow::settingsDialogFinished);
 		settingsDlg->show();
 		showSettingsDlg = true;
 	}
@@ -480,7 +554,74 @@ void MainWindow::showTelemetryPrompt() const
 	delete telemetryDialog;
 }
 
-void MainWindow::on_StartupDialog_Finished(int result) const
+void MainWindow::offerOldDataImport()
+{
+	Settings& settings = pvsApp->settings();
+	if (appPaths().portable || settings.boolean("launcher", "importasked", false) || !hasNoUserContent(appPaths().data))
+		return;
+
+	QString suggestion;
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+	// Where the 2014 Linux release was commonly unpacked.
+	const QString old = QDir::homePath() + "/.local/share/puyovs";
+	if (looksLikeOldInstall(old))
+		suggestion = old;
+#endif
+
+	// Asked once, whatever the answer.
+	settings.setBoolean("launcher", "importasked", true);
+	settings.save();
+
+	QMessageBox box(QMessageBox::Question, windowTitle(),
+		suggestion.isEmpty()
+			? tr("Copy your characters, music, backgrounds and replays from an older Puyo VS folder?", "Messages:ImportAsk")
+			: tr("Copy your characters, music, backgrounds and replays from the older Puyo VS folder %1?", "Messages:ImportAskFolder").arg(suggestion),
+		QMessageBox::NoButton, this);
+	box.setTextFormat(Qt::PlainText);
+	QPushButton* copyButton = suggestion.isEmpty() ? nullptr : box.addButton(tr("Copy", "Messages:ImportCopy"), QMessageBox::AcceptRole);
+	QPushButton* chooseButton = box.addButton(tr("Choose folder...", "Messages:ImportChoose"), QMessageBox::ActionRole);
+	box.addButton(tr("Skip", "Messages:ImportSkip"), QMessageBox::RejectRole);
+	box.exec();
+
+	QString source;
+	if (copyButton && box.clickedButton() == copyButton) {
+		source = suggestion;
+	} else if (box.clickedButton() == chooseButton) {
+		source = QFileDialog::getExistingDirectory(this, tr("Older Puyo VS folder", "Messages:ImportFolderTitle"), QDir::homePath());
+		if (source.isEmpty())
+			return;
+		if (!looksLikeOldInstall(source)) {
+			QMessageBox error(QMessageBox::Warning, windowTitle(), tr("That folder has no User folder from Puyo VS.", "Messages:ImportNotOld"), QMessageBox::Ok, this);
+			error.setTextFormat(Qt::PlainText);
+			error.exec();
+			return;
+		}
+	} else {
+		return;
+	}
+
+	QProgressDialog progress(tr("Copying...", "Messages:ImportProgress"), tr("Cancel"), 0, 0, this);
+	progress.setWindowModality(Qt::WindowModal);
+	progress.setMinimumDuration(500);
+	const ImportResult result = importUserContent(source, appPaths().data, ImportLimits(), [&progress](qint64 copied) {
+		progress.setLabelText(tr("Copying... %1 files", "Messages:ImportProgressCount").arg(copied));
+		QCoreApplication::processEvents();
+		return !progress.wasCanceled();
+	});
+	progress.close();
+
+	QString summary = tr("Copied %1 files.", "Messages:ImportDone").arg(result.copied);
+	if (result.limitReached)
+		summary += " " + tr("Stopped at the size limit; copy the rest by hand.", "Messages:ImportLimit");
+	if (result.failed)
+		summary += " " + tr("Some files could not be copied.", "Messages:ImportFailed");
+	QMessageBox done(QMessageBox::Information, windowTitle(), summary, QMessageBox::Ok, this);
+	done.setTextFormat(Qt::PlainText);
+	done.exec();
+	refreshAssetManagerTemplate();
+}
+
+void MainWindow::startupDialogFinished(int result) const
 {
 	if (result == 1)
 		client->createChannel(client->chatRoomPrefix() + "Main", "PuyoVS main lobby.", false, true);
@@ -490,7 +631,7 @@ void MainWindow::on_StartupDialog_Finished(int result) const
 		startRankedMatch(false);
 }
 
-void MainWindow::on_SettingsDialog_Finished(int result)
+void MainWindow::settingsDialogFinished(int result)
 {
 	if (result == QDialog::Accepted) {
 		// Update chatroomforms
@@ -504,7 +645,7 @@ void MainWindow::on_SettingsDialog_Finished(int result)
 	showSettingsDlg = false;
 }
 
-void MainWindow::on_SearchDialog_Finished(int result)
+void MainWindow::searchDialogFinished(int /*result*/)
 {
 	showSearchDlg = false;
 }
@@ -537,7 +678,6 @@ void MainWindow::networkError(QString e)
 
 void MainWindow::loginResponse(uchar subchannel, QString message)
 {
-	Settings& settings = pvsApp->settings();
 	if (subchannel == SUBCHANNEL_SERVERREQ_LOGIN) {
 		// Successful login
 		if (message == "ok:0") {
@@ -551,12 +691,15 @@ void MainWindow::loginResponse(uchar subchannel, QString message)
 			else
 				userLevel = 2;
 		} else if (message == "passfail") {
+			// Do not keep a hash the server refused.
+			credentials->forget(ui->ServerComboBox->currentText().trimmed(), ui->UsernameLineEdit->text());
+			passHash.clear();
+			clearPasswordPlaceholder();
 			QMessageBox(QMessageBox::Critical, windowTitle(), tr("Password incorrect.", "Messages:ErrorIncorrectPassword"), QMessageBox::Ok, this).exec();
 			logOut();
 		} else if (message == "namefail") {
 			if (QMessageBox(QMessageBox::Question, windowTitle(), tr("Account not found. Register this account?", "Messages:Register"), QMessageBox::Yes | QMessageBox::No, this).exec() == QMessageBox::Yes) {
-				QString password = settings.string("account", "password", "");
-				client->sendMessageToServer(SUBCHANNEL_SERVERREQ_REGISTER, ui->UsernameLineEdit->text() + "|" + password);
+				client->sendMessageToServer(SUBCHANNEL_SERVERREQ_REGISTER, ui->UsernameLineEdit->text() + "|" + passHash);
 			} else {
 				logOut();
 			}
@@ -577,8 +720,7 @@ void MainWindow::loginResponse(uchar subchannel, QString message)
 	{
 		if (message == "ok") {
 			if (QMessageBox(QMessageBox::NoIcon, windowTitle(), tr("Registration success!", "Messages:Registered"), QMessageBox::Ok, this).exec() == QMessageBox::Ok) {
-				QString password = settings.string("account", "password", "");
-				client->sendMessageToServer(SUBCHANNEL_SERVERREQ_LOGIN, ui->UsernameLineEdit->text() + "|" + password);
+				client->sendMessageToServer(SUBCHANNEL_SERVERREQ_LOGIN, ui->UsernameLineEdit->text() + "|" + passHash);
 			}
 		} else if (message == "countfail") {
 			QMessageBox(QMessageBox::Question, windowTitle(), tr("Too many accounts.", "Messages:RegistrationTooMany"), QMessageBox::Ok, this).exec();
@@ -650,7 +792,8 @@ void MainWindow::channelCreated(NetChannel channel)
 		if (ui->ChatroomListWidget->findItems(channel.friendlyName(), Qt::MatchExactly).count() == 0) {
 			QListWidgetItem* item = new QListWidgetItem(channel.friendlyName());
 			ui->ChatroomListWidget->addItem(item);
-			item->setData(Qt::ToolTipRole, channel.description);
+			item->setData(Qt::UserRole, channel.description);
+			item->setData(Qt::ToolTipRole, plainTextToolTip(channel.description));
 		}
 		updateJoinButton();
 	}
@@ -680,8 +823,11 @@ void MainWindow::channelDescriptionReceived(NetChannel channel)
 		addMatchRoom(channel);
 	} else if (channel.isChatRoom()) {
 		QList<QListWidgetItem*> list = ui->ChatroomListWidget->findItems(channel.friendlyName(), Qt::MatchExactly);
+		if (list.isEmpty())
+			return;
 
-		list.at(0)->setData(Qt::ToolTipRole, channel.description);
+		list.at(0)->setData(Qt::UserRole, channel.description);
+		list.at(0)->setData(Qt::ToolTipRole, plainTextToolTip(channel.description));
 	} else if (channel.isRankedTsuRoom()) {
 		removeRankedTsuMatchRoom(channel);
 	} else if (channel.isRankedFeverRoom()) {
@@ -703,7 +849,10 @@ void MainWindow::channelListReceived(NetChannelList chanList)
 
 void MainWindow::kickMessageReceived(QString message)
 {
-	QMessageBox(QMessageBox::Critical, windowTitle(), message, QMessageBox::Ok, this).exec();
+	// Server-supplied text: never render it as rich text.
+	QMessageBox box(QMessageBox::Critical, windowTitle(), message, QMessageBox::Ok, this);
+	box.setTextFormat(Qt::PlainText);
+	box.exec();
 }
 
 void MainWindow::motdMessageReceived(QString message)
@@ -711,13 +860,15 @@ void MainWindow::motdMessageReceived(QString message)
 	motd = message;
 
 	StartupDialog* dlg = new StartupDialog(motd, this);
-	connect(dlg, &QDialog::finished, this, &MainWindow::on_StartupDialog_Finished);
+	connect(dlg, &QDialog::finished, this, &MainWindow::startupDialogFinished);
 	dlg->show();
 }
 
 void MainWindow::playerCountMessageReceived(QString message) const
 {
 	QStringList strings = message.split("|");
+	if (strings.count() < 3)
+		return;
 	ui->RankedTsuGroupBox->setTitle(tr("Ranked Matches: Tsu", "TitleRankedTsu") + " (" + strings[1] + ")");
 	ui->RankedFeverGroupBox->setTitle(tr("Ranked Matches: Fever", "TitleRankedFever") + " (" + strings[2] + ")");
 }
@@ -727,6 +878,50 @@ void MainWindow::updateRankedCount() const
 	if (client->isConnected()) {
 		client->sendMessageToServer(SUBCHANNEL_SERVERREQ_INFO, QString("getrankedcount|%1").arg(PVSVERSION));
 	}
+}
+
+void MainWindow::showHostRoom()
+{
+	if (!hostRoomDlg) {
+		hostRoomDlg = new HostRoomDialog(*roomHost, this);
+		connect(hostRoomDlg, &HostRoomDialog::joinRequested, this, &MainWindow::joinOwnRoom);
+		connect(hostRoomDlg, &HostRoomDialog::roomStateChanged, this, &MainWindow::updateHostRoomButton);
+	}
+	hostRoomDlg->show();
+	hostRoomDlg->raise();
+	hostRoomDlg->activateWindow();
+}
+
+void MainWindow::updateHostRoomButton() const
+{
+	hostRoomButton->setText(roomHost->isRunning() ? tr("Room running", "ButtonRoomRunning") : tr("Host room", "ButtonHostRoom"));
+}
+
+void MainWindow::updateLegacyLoginNote() const
+{
+	legacyLoginNote->setVisible(!pvs::room::looksLikeInvite(ui->ServerComboBox->currentText().trimmed()));
+}
+
+void MainWindow::joinOwnRoom(const QString& invite, const QString& password)
+{
+	if (client->isConnected()) {
+		showError(tr("Log out first to join your room.", "Messages:ErrorJoinOwnRoom"));
+		return;
+	}
+	ui->ServerComboBox->lineEdit()->setText(invite);
+	ui->PasswordLineEdit->setText(password);
+	passHash.clear();
+	passEdited = true;
+	passPlaceholder = false;
+	if (hostRoomDlg)
+		hostRoomDlg->hide();
+	if (ui->UsernameLineEdit->text().isEmpty()) {
+		ui->UsernameLineEdit->setFocus();
+		return;
+	}
+	joiningOwnRoom = true;
+	connectToServer();
+	joiningOwnRoom = false;
 }
 
 void MainWindow::on_ConnectButton_clicked()
@@ -746,13 +941,13 @@ void MainWindow::on_SettingsToolButton_clicked()
 
 void MainWindow::on_ChatroomListWidget_itemClicked(QListWidgetItem* item) const
 {
-	ui->ChatroomDescriptionLabel->setText(item->data(Qt::ToolTipRole).value<QString>());
+	ui->ChatroomDescriptionLabel->setText(item->data(Qt::UserRole).value<QString>());
 }
 
 void MainWindow::on_CreateChatroomButton_clicked()
 {
 	CreateChatroomDialog* createChatDlg = new CreateChatroomDialog(this);
-	connect(createChatDlg, &CreateChatroomDialog::createChatroom, this, &MainWindow::on_CreateChatroomDialog_Finished);
+	connect(createChatDlg, &CreateChatroomDialog::createChatroom, this, &MainWindow::createChatroomDialogFinished);
 	createChatDlg->show();
 }
 
@@ -760,7 +955,10 @@ void MainWindow::on_CreateChatroomButton_clicked()
 
 void MainWindow::showError(QString message)
 {
-	QMessageBox(QMessageBox::Critical, windowTitle(), message, QMessageBox::Ok, this).exec();
+	// Server-supplied text: never render it as rich text.
+	QMessageBox box(QMessageBox::Critical, windowTitle(), message, QMessageBox::Ok, this);
+	box.setTextFormat(Qt::PlainText);
+	box.exec();
 }
 
 void MainWindow::startRankedMatch(bool tsu) const
@@ -820,6 +1018,7 @@ void MainWindow::spectateRankedMatch(bool tsu) const
 }
 
 #include "../Puyolib/Game.h"
+#include "../Puyolib/AssetPath.h"
 #include "../Puyolib/GameSettings.h"
 
 void MainWindow::on_OfflineToolButton_clicked()
@@ -830,7 +1029,7 @@ void MainWindow::on_OfflineToolButton_clicked()
 	}
 	mGameSettings = new ppvs::GameSettings();
 	OfflineDialog* dlg = new OfflineDialog(mGameSettings);
-	connect(dlg, &QDialog::finished, this, &MainWindow::on_OfflineDialog_Finished);
+	connect(dlg, &QDialog::finished, this, &MainWindow::offlineDialogFinished);
 	dlg->show();
 }
 
@@ -937,7 +1136,7 @@ void MainWindow::on_ReviewRulesFriendlyButton_clicked()
 
 	ppvs::RuleSetInfo rs;
 	readRulesetString(chan.description, &rs);
-	reviewRulesDialog(rs);
+	showRulesDialog(this, rs);
 }
 
 void MainWindow::on_FriendlyMatchesTreeWidget_itemSelectionChanged() const
@@ -964,20 +1163,21 @@ void MainWindow::on_ReplaysToolButton_clicked()
 	dlg->activateWindow();
 }
 
-void MainWindow::reviewRulesDialog(ppvs::RuleSetInfo& rs)
+void MainWindow::startReleaseCheck()
 {
-	QString ruleStr;
-	ruleStr = QString::asprintf(tr("Margin Time: %i\nTarget Point: %i\nRequired Chain: %i\n"
-								   "Initial Fever Count: %i\nFever Power: %i\nPuyo To Clear: %i\n"
-								   "Quick Drop: %i\nNumber of players: %i\nChoose colors: %i",
-									"Messages:ReviewRules")
-									.toUtf8()
-									.data(),
-		rs.marginTime, rs.targetPoint, rs.requiredChain, rs.initialFeverCount, rs.feverPower, rs.puyoToClear, rs.quickDrop, rs.numPlayers, rs.colors);
-	QMessageBox* msgBox = new QMessageBox;
-	msgBox->setText(ruleStr);
-	msgBox->setWindowTitle("Rules");
-	msgBox->show();
+	if (!pvsApp->settings().boolean("launcher", "checkreleases", true))
+		return;
+
+	auto* check = new ReleaseCheck(this);
+	connect(check, &ReleaseCheck::newReleaseAvailable, this, [this](const QString& tag, const QUrl& url) {
+		QMessageBox box(QMessageBox::Information, windowTitle(),
+			tr("A newer version of Puyo VS (%1) is available.\nOpen the download page?").arg(tag),
+			QMessageBox::Open | QMessageBox::Close, this);
+		box.setTextFormat(Qt::PlainText);
+		if (box.exec() == QMessageBox::Open)
+			QDesktopServices::openUrl(url); // checked to be https://github.com/<repo>/releases/...
+	});
+	check->start();
 }
 
 void MainWindow::updateServerList()
@@ -987,6 +1187,8 @@ void MainWindow::updateServerList()
 	QNetworkRequest request;
 	request.setUrl(QUrl("https://puyovs.com/files/servers.txt"));
 	request.setRawHeader("User-Agent", PUYOVS_USER_AGENT);
+	request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+	request.setTransferTimeout(10000);
 	serverListReply = netMan->get(request);
 	connect(serverListReply, &QNetworkReply::finished, this, &MainWindow::getServerList);
 }
@@ -1000,25 +1202,33 @@ ppvs::AssetBundle* MainWindow::generateFolderBundle(const QString& base_path)
 	assetSettings->background = settings.string("custom", "background", "Forest").toUtf8().data();
 	assetSettings->puyo = settings.string("custom", "puyo", "Default").toUtf8().data();
 	assetSettings->sfx = settings.string("custom", "sound", "Default").toUtf8().data();
-	QStringList characters(settings.charMap());
-	for (int i = 0; i < characters.count(); i++) {
+	auto* bundle = new ppvs::FolderAssetBundle(nullptr, assetSettings);
+
+	// A character the player has not picked a folder for (every one on a fresh profile) gets
+	// the installed folder that matches its name, such as "[PP20] Amitie". The bundle keeps
+	// assetSettings, so filling it in now is seen by the bundle.
+	const QStringList characters(settings.charMap());
+	const std::list<std::string> listed = bundle->listCharacterSkins();
+	const std::vector<std::string> installed(listed.begin(), listed.end());
+	for (int i = 0; i < ppvs::kNumCharacters; i++) {
 		auto ch = ppvs::PuyoCharacter(i);
-		assetSettings->characterSetup[ch] = characters.at(i).toStdString();
+		const std::string chosen = i < characters.count() ? characters.at(i).toStdString() : std::string();
+		assetSettings->characterSetup[ch] = chosen.empty() ? ppvs::defaultCharacterFolder(ch, installed) : chosen;
 	}
 
-	return new ppvs::FolderAssetBundle(nullptr, assetSettings);
+	return bundle;
 }
 
 ppvs::AssetBundle* MainWindow::generateDefaultBundle()
 {
 	Settings& settings = pvsApp->settings();
 	auto* assetSettings = new ppvs::GameAssetSettings();
-	assetSettings->baseAssetDir = std::string(defaultAssetPath) + "/";
+	assetSettings->baseAssetDir = appPaths().assets.toStdString() + "/";
 	assetSettings->background = "Forest";
 	assetSettings->puyo = "Default";
 	assetSettings->sfx = "Default";
 	QStringList characters(settings.charMap());
-	for (int i = 0; i < characters.count(); i++) {
+	for (int i = 0; i < characters.count() && i < ppvs::kNumCharacters; i++) {
 		auto ch = ppvs::PuyoCharacter(i);
 		assetSettings->characterSetup[ch] = "";
 	}
@@ -1027,9 +1237,18 @@ ppvs::AssetBundle* MainWindow::generateDefaultBundle()
 
 void MainWindow::initAssetManagerTemplate()
 {
-	// TODO: solve the "/./" in file paths problems
-	assetManagerTemplate->loadBundle(generateFolderBundle("")); // Standard
-	assetManagerTemplate->loadBundle(generateDefaultBundle()); // Emergency in case of a broken installation
+	// Each load tries the bundles in order: the user's own content in the data folder, then the
+	// shipped game data with the same choices, then the shipped defaults (Forest, Default) in case
+	// a chosen folder is gone. In portable mode the data and asset folders are the same.
+	const QString dataDir = QDir(appPaths().data).canonicalPath();
+	const QString assetDir = QDir(appPaths().assets).canonicalPath();
+	assetManagerTemplate->loadBundle(generateFolderBundle(appPaths().data + "/"));
+	if (!assetDir.isEmpty() && assetDir != dataDir) {
+		assetManagerTemplate->loadBundle(generateFolderBundle(appPaths().assets + "/"));
+	}
+	if (!assetDir.isEmpty()) {
+		assetManagerTemplate->loadBundle(generateDefaultBundle());
+	}
 	assetManagerTemplate->init(); // Allow others interact with the object
 }
 
@@ -1046,11 +1265,19 @@ int MainWindow::refreshAssetManagerTemplate()
 
 void MainWindow::on_PasswordLineEdit_textEdited(const QString& arg1)
 {
-	Settings& settings = pvsApp->settings();
-	if (!settings.string("account", "password", "").isEmpty()) {
-		settings.setString("account", "password", "");
-	}
+	Q_UNUSED(arg1)
+	passHash.clear();
 	passEdited = true;
+	passPlaceholder = false;
+}
+
+void MainWindow::clearPasswordPlaceholder()
+{
+	if (!passPlaceholder)
+		return;
+	passPlaceholder = false;
+	ui->PasswordLineEdit->clear();
+	ui->PasswordLineEdit->setFocus();
 }
 
 void MainWindow::on_AdminToolButton_clicked() const
@@ -1091,7 +1318,7 @@ void MainWindow::on_RankedFeverSpectateButton_clicked() const
 	spectateRankedMatch(false);
 }
 
-void MainWindow::on_OfflineDialog_Finished(int result)
+void MainWindow::offlineDialogFinished(int result)
 {
 	if (!mGameSettings)
 		return;
@@ -1115,29 +1342,35 @@ void MainWindow::on_OfflineDialog_Finished(int result)
 	}
 }
 
-void MainWindow::on_CreateChatroomDialog_Finished(CreateChatroomDialog* createChatDlg) const
+void MainWindow::createChatroomDialogFinished(CreateChatroomDialog* createChatDlg) const
 {
 	client->createChannel(client->chatRoomPrefix() + createChatDlg->name(), createChatDlg->description(), false, true);
 }
 
 void MainWindow::getServerList() const
 {
-	QByteArray replyArray = serverListReply->readAll();
-	QString replyString = QString(replyArray);
+	QNetworkReply* reply = serverListReply;
+	if (!reply)
+		return;
+	reply->deleteLater();
+	if (reply->error() != QNetworkReply::NoError)
+		return;
 
-	// Parse
-	QStringList servers = replyString.split(
-		QRegExp("\n|\r\n|\r"),
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-		Qt::SkipEmptyParts
-#else
-		QString::SkipEmptyParts
-#endif
-	);
+	// Small plain-text list of host names, one per line. Anything else is ignored.
+	const QByteArray replyArray = reply->read(16 * 1024);
+	const QStringList lines = QString::fromUtf8(replyArray).split(QRegularExpression(QStringLiteral("\r\n|\n|\r")));
+	static const QRegularExpression hostPattern(QStringLiteral("^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$"));
 
-	foreach (QString server, servers) {
-		// Add to combo box
+	int added = 0;
+	for (const QString& line : lines) {
+		const QString server = line.trimmed();
+		if (server.isEmpty() || !hostPattern.match(server).hasMatch())
+			continue;
+		if (ui->ServerComboBox->findText(server, Qt::MatchFixedString) >= 0)
+			continue;
 		ui->ServerComboBox->addItem(server);
+		if (++added >= 32)
+			break;
 	}
 }
 
@@ -1145,7 +1378,7 @@ void MainWindow::on_ActionSearch_triggered()
 {
 	if (!showSearchDlg) {
 		searchDlg = new SearchDialog(this, client);
-		connect(searchDlg, &QDialog::finished, this, &MainWindow::on_SearchDialog_Finished);
+		connect(searchDlg, &QDialog::finished, this, &MainWindow::searchDialogFinished);
 		searchDlg->show();
 		showSearchDlg = true;
 	}

@@ -1,7 +1,10 @@
 #include "Animation.h"
+#include "AssetPath.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <iostream>
 #include <utility>
 
 namespace ppvs {
@@ -19,154 +22,138 @@ Animation::~Animation()
 	clearSounds();
 }
 
-void Animation::init(GameData* g, PosVectorFloat offsetPos, float scale, std::string folder, const std::string& scriptName, int maxTime)
+namespace {
+
+// Bind chains deeper than this are cut off when drawing (cycles are already refused at load).
+constexpr int kMaxBindDepth = 32;
+constexpr std::size_t kMaxPathNodes = 1024;
+
+// Results of the easing functions go into float-to-int conversions in Sprite; keep them finite
+// and in a range where those conversions are defined.
+double clampCurve(double v, double fallback)
+{
+	if (!std::isfinite(v))
+		return fallback;
+	return std::clamp(v, -1.0e6, 1.0e6);
+}
+
+}
+
+void Animation::reset(GameData* g, PosVectorFloat offsetPos, float scale, std::string folder, int maxTime)
 {
 	m_gameData = g;
 	clearSprites();
+	clearSounds();
 	m_paths.clear();
+	m_script = ScriptElement {};
 	m_sourceFolder = std::move(folder);
 	m_offset = offsetPos;
 	m_globalScale = scale;
 	m_duration = maxTime;
-	m_error = false;
+	m_error = true;
+}
 
-	if (bool loadOk = m_doc.LoadFile(m_sourceFolder + scriptName); !loadOk) {
-		m_error = true;
-		std::cout << m_sourceFolder + scriptName + " could not be loaded\n"
-				  << std::endl;
+void Animation::init(GameData* g, PosVectorFloat offsetPos, float scale, std::string folder, const std::string& scriptName, int maxTime)
+{
+	reset(g, offsetPos, scale, std::move(folder), maxTime);
+
+	// No animation folder: fail instead of loading a script from the working directory.
+	if (m_sourceFolder.empty())
+		return;
+
+	std::string error;
+	if (!loadAnimationScript(m_sourceFolder + scriptName, m_script, &error)) {
+		std::cout << m_sourceFolder + scriptName + " could not be loaded: " + error << std::endl;
 		return;
 	}
+	setup();
+}
 
-	// Initialize sprites etc.
-	TiXmlHandle docHandle(&m_doc);
+void Animation::initFromData(GameData* g, PosVectorFloat offsetPos, float scale, std::string folder, const char* data, std::size_t size, int maxTime)
+{
+	reset(g, offsetPos, scale, std::move(folder), maxTime);
+	if (!parseAnimationScript(data, size, m_script))
+		return;
+	setup();
+}
 
-	// Find init
-	if (TiXmlElement* init = docHandle.FirstChild("animations").FirstChild("init").ToElement()) {
-		// Traverse through init's inner elements
-		TiXmlNode* initChild = nullptr;
-		while ((initChild = init->IterateChildren(initChild)) != nullptr) {
-			if (initChild->ValueStr() == "sprite") {
-				// Get sprite name
-				std::string spriteName;
-				if (initChild->ToElement()->Attribute("name")) {
-					spriteName = initChild->ToElement()->Attribute("name");
-				} else {
-					// Cannot find sprite name
-					continue; // Must have a name!
-				}
+void Animation::setup()
+{
+	if (m_script.name != "animations")
+		return;
+	const ScriptElement* init = m_script.firstChild("init");
+	if (!init)
+		return;
+	m_error = false;
 
-				// Check if before something else
-				std::string before;
-				if (initChild->ToElement()->Attribute("before")) {
-					before = initChild->ToElement()->Attribute("before");
-				}
+	for (const ScriptElement& item : init->children) {
+		const std::string* name = item.attribute("name");
+		if (!name || name->empty())
+			continue; // Must have a name!
 
-				// Traverse through sprite's elements
-				TiXmlNode* spriteChild = nullptr;
-				while ((spriteChild = initChild->IterateChildren(spriteChild)) != nullptr) {
-					// Get image name
-					if (spriteChild->ValueStr() == "image") {
-						std::string imageName = spriteChild->ToElement()->GetText();
-						// Now we can add the sprite
-						newSprite(spriteName, imageName, before);
-					}
-
-					// Get sub-rectangle
-					if (spriteChild->ValueStr() == "rect") {
-						// Find x, y, width and height attributes.
-						int x, y, width, height;
-						if (spriteChild->ToElement()->Attribute("x", &x) && spriteChild->ToElement()->Attribute("y", &y) && spriteChild->ToElement()->Attribute("width", &width) && spriteChild->ToElement()->Attribute("height", &height)) {
-							setRect(
-								spriteName,
-								static_cast<float>(x),
-								static_cast<float>(y),
-								static_cast<float>(width),
-								static_cast<float>(height));
-						}
-					}
-
-					// Get center
-					if (spriteChild->ValueStr() == "center") {
-						// Find x, y, width and height attributes.
-						int x, y;
-						if (spriteChild->ToElement()->Attribute("x", &x) && spriteChild->ToElement()->Attribute("y", &y)) {
-							setCenter(spriteName, static_cast<float>(x), static_cast<float>(y));
-						}
-					}
-
-					// Bound sprite
-					if (spriteChild->ValueStr() == "bind") {
-						// Find x, y, width and height attributes.
-						int x, y;
-						if (spriteChild->ToElement()->Attribute("parent") && spriteChild->ToElement()->Attribute("x", &x) && spriteChild->ToElement()->Attribute("y", &y)) {
-							std::string parent = spriteChild->ToElement()->Attribute("parent");
-
-							// Set parent and add self to parent as child
-							m_sprites[spriteName].parent = parent;
-							addChild(
-								parent,
-								spriteName,
-								static_cast<float>(x),
-								static_cast<float>(y));
-						}
-					}
-
-					if (spriteChild->ValueStr() == "blend") {
-						if (spriteChild->ToElement()->Attribute("mode")) {
-							std::string mode = spriteChild->ToElement()->Attribute("mode");
-							setBlendMode(spriteName, mode);
-						}
-					}
-				}
-			} else if (initChild->ValueStr() == "path") {
-				std::string pathname;
-
-				// Get path name
-				if (initChild->ToElement()->Attribute("name")) {
-					pathname = initChild->ToElement()->Attribute("name");
-				} else {
-					// Cannot find name
-					continue; // Must have a name!
-				}
-
-				// Traverse through path's elements
-				TiXmlNode* pathChild = nullptr;
-				while ((pathChild = initChild->IterateChildren(pathChild)) != nullptr) {
-					// Add nodes
-					if (pathChild->ValueStr() == "node") {
-						int x, y;
-						if (pathChild->ToElement()->Attribute("x", &x) && pathChild->ToElement()->Attribute("y", &y)) {
-							// Add node
-							PosVectorFloat pv(static_cast<float>(x), static_cast<float>(y));
-							m_paths[pathname].push_back(pv);
-						}
-					}
-				}
-			} else if (initChild->ValueStr() == "sound") {
-				std::string spriteName;
-				// Get sprite name
-				if (initChild->ToElement()->Attribute("name")) {
-					spriteName = initChild->ToElement()->Attribute("name");
-				} else {
-					// Cannot find sprite name
-					continue; // Must have a name!
-				}
-
-				// Traverse through sprite's elements
-				TiXmlNode* spriteChild = nullptr;
-				while ((spriteChild = initChild->IterateChildren(spriteChild)) != nullptr) {
-					// Get file name
-					if (spriteChild->ValueStr() == "file") {
-						std::string imageName = spriteChild->ToElement()->GetText();
-						// Now we can add the sprite
-						newSound(spriteName, imageName);
-					}
-				}
+		if (item.name == "sprite") {
+			loadSprite(item, *name);
+		} else if (item.name == "path") {
+			Nodes& nodes = m_paths[*name];
+			for (const ScriptElement& node : item.children) {
+				int x, y;
+				if (node.name == "node" && node.intAttribute("x", x) && node.intAttribute("y", y) && nodes.size() < kMaxPathNodes)
+					nodes.emplace_back(static_cast<float>(x), static_cast<float>(y));
+			}
+		} else if (item.name == "sound") {
+			for (const ScriptElement& file : item.children) {
+				if (file.name == "file")
+					newSound(*name, file.text);
 			}
 		}
-	} else {
-		m_error = true;
 	}
+}
+
+void Animation::loadSprite(const ScriptElement& element, const std::string& name)
+{
+	const std::string* before = element.attribute("before");
+
+	for (const ScriptElement& child : element.children) {
+		if (child.name == "image") {
+			newSprite(name, child.text, before ? *before : std::string());
+		} else if (child.name == "rect") {
+			int x, y, width, height;
+			if (child.intAttribute("x", x) && child.intAttribute("y", y) && child.intAttribute("width", width) && child.intAttribute("height", height))
+				setRect(name, static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height));
+		} else if (child.name == "center") {
+			int x, y;
+			if (child.intAttribute("x", x) && child.intAttribute("y", y))
+				setCenter(name, static_cast<float>(x), static_cast<float>(y));
+		} else if (child.name == "blend") {
+			if (const std::string* mode = child.attribute("mode"))
+				setBlendMode(name, *mode);
+		}
+	}
+
+	// Binds are applied after the whole <sprite>, so <bind> may come before <image>.
+	for (const ScriptElement& child : element.children) {
+		int x, y;
+		const std::string* parent = child.attribute("parent");
+		if (child.name == "bind" && parent && child.intAttribute("x", x) && child.intAttribute("y", y))
+			bindSprite(name, *parent, static_cast<float>(x), static_cast<float>(y));
+	}
+}
+
+void Animation::bindSprite(const std::string& child, const std::string& parent, float x, float y)
+{
+	// Both sprites must exist, the parent defined earlier; a sprite binds once; no cycles.
+	if (child == parent || !spriteExists(child) || !spriteExists(parent))
+		return;
+	if (!m_sprites[child].parent.empty())
+		return;
+	std::string up = parent;
+	for (std::size_t steps = 0; !up.empty(); ++steps) {
+		if (up == child || steps > m_sprites.size())
+			return;
+		up = m_sprites[up].parent;
+	}
+	m_sprites[child].parent = parent;
+	addChild(parent, child, x, y);
 }
 
 void Animation::playAnimation()
@@ -182,201 +169,16 @@ void Animation::playAnimation()
 			return;
 		}
 
-		TiXmlHandle docHandle(&m_doc);
-		// Find animation element
-		if (TiXmlElement* anim = docHandle.FirstChild("animations").FirstChild(m_animationName.c_str()).ToElement()) {
-			// Traverse through keyframes
-			TiXmlNode* animChild = nullptr;
-			while ((animChild = anim->IterateChildren(animChild)) != nullptr) {
-				if (animChild->ValueStr() == "event") {
-					// Get start time
-					int startTime;
-					if (animChild->ToElement()->Attribute("start", &startTime)) {
-						// Check if keyframe is started
-						if (startTime > m_t)
-							continue;
-					} else {
-						// Erroneous keyframe element: start time must be defined
-						continue;
-					}
-
-					// Traverse through keyframes' elements
-					TiXmlNode* keyFrameChild = nullptr;
-					while ((keyFrameChild = animChild->IterateChildren(keyFrameChild)) != nullptr) {
-						// Play sound
-						if (startTime == m_t) {
-							if (keyFrameChild->ValueStr() == "playSound") {
-								if (keyFrameChild->ToElement()->Attribute("name")) {
-									std::string soundName = keyFrameChild->ToElement()->Attribute("name");
-									playSound(soundName);
-								}
-							}
-						}
-
-						// Set loop point
-						if (keyFrameChild->ValueStr() == "loop") {
-							int time = m_t;
-							if (keyFrameChild->ToElement()->Attribute("t", &time))
-								m_t = time;
-						}
-						// Get sprite name
-						std::string spriteName;
-						if (keyFrameChild->ToElement()->Attribute("name")) {
-							spriteName = keyFrameChild->ToElement()->Attribute("name");
-						} else {
-							// All animation functions must point to a sprite name!
-							continue;
-						}
-
-						// Instantly change sprite property
-						// Set sub-rectangle
-						if (keyFrameChild->ValueStr() == "rect") {
-							// Find x, y, width and height attributes.
-							int x, y, width, height;
-							if (keyFrameChild->ToElement()->Attribute("x", &x) && keyFrameChild->ToElement()->Attribute("y", &y) && keyFrameChild->ToElement()->Attribute("width", &width) && keyFrameChild->ToElement()->Attribute("height", &height)) {
-								setRect(
-									spriteName,
-									static_cast<float>(x),
-									static_cast<float>(y),
-									static_cast<float>(width),
-									static_cast<float>(height));
-							}
-						}
-
-						// Set center
-						if (keyFrameChild->ValueStr() == "center") {
-							// Find x and y attributes.
-							int x, y;
-							if (keyFrameChild->ToElement()->Attribute("x", &x) && keyFrameChild->ToElement()->Attribute("y", &y))
-								setCenter(
-									spriteName,
-									static_cast<float>(x),
-									static_cast<float>(y));
-						}
-
-						// Set position
-						if (keyFrameChild->ValueStr() == "position") {
-							int x, y;
-							if (keyFrameChild->ToElement()->Attribute("x", &x) && keyFrameChild->ToElement()->Attribute("y", &y)) {
-								setPosition(
-									spriteName,
-									static_cast<float>(x),
-									static_cast<float>(y));
-							}
-						}
-						if (keyFrameChild->ValueStr() == "blend") {
-							if (keyFrameChild->ToElement()->Attribute("mode")) {
-								std::string mode = keyFrameChild->ToElement()->Attribute("mode");
-								setBlendMode(spriteName, mode);
-							}
-						}
-
-						// Is the animation ready to be played?
-						int keyFrameDuration;
-						if (keyFrameChild->ToElement()->Attribute("duration", &keyFrameDuration)) {
-							if (m_t > startTime + keyFrameDuration) {
-								// The duration has passed
-								continue;
-							}
-						} else {
-							// Duration of a function must be defined!
-							continue;
-						}
-
-						// Get type
-						std::string type;
-						if (keyFrameChild->ToElement()->Attribute("type")) {
-							type = keyFrameChild->ToElement()->Attribute("type");
-						} else {
-							// Default type
-							type = "none";
-						}
-
-						// Animation
-						// Transform scale
-						if (keyFrameChild->ValueStr() == "scaleX") {
-							double startVal, endVal, alpha, beta;
-							if (!keyFrameChild->ToElement()->Attribute("alpha", &alpha)) {
-								alpha = 0;
-							}
-							if (!keyFrameChild->ToElement()->Attribute("beta", &beta)) {
-								beta = 0;
-							}
-							if (keyFrameChild->ToElement()->Attribute("startVal", &startVal) && keyFrameChild->ToElement()->Attribute("endVal", &endVal)) {
-								setScaleX(spriteName, static_cast<float>(getLocalTimer(type, startVal, endVal, (m_t - startTime) * 1.0 / keyFrameDuration, alpha, beta)));
-							}
-						}
-						if (keyFrameChild->ValueStr() == "scaleY") {
-							double startVal, endVal, alpha, beta;
-							if (!keyFrameChild->ToElement()->Attribute("alpha", &alpha)) {
-								alpha = 0;
-							}
-							if (!keyFrameChild->ToElement()->Attribute("beta", &beta)) {
-								beta = 0;
-							}
-							if (keyFrameChild->ToElement()->Attribute("startVal", &startVal) && keyFrameChild->ToElement()->Attribute("endVal", &endVal)) {
-								setScaleY(spriteName, static_cast<float>(getLocalTimer(type, startVal, endVal, (m_t - startTime) * 1.0 / keyFrameDuration, alpha, beta)));
-							}
-						}
-
-						// Set transparency
-						if (keyFrameChild->ValueStr() == "transparency") {
-							double startVal, endVal, alpha, beta;
-							if (!keyFrameChild->ToElement()->Attribute("alpha", &alpha)) {
-								alpha = 0;
-							}
-							if (!keyFrameChild->ToElement()->Attribute("beta", &beta)) {
-								beta = 0;
-							}
-							if (keyFrameChild->ToElement()->Attribute("startVal", &startVal) && keyFrameChild->ToElement()->Attribute("endVal", &endVal)) {
-								setTransparency(spriteName, static_cast<float>(getLocalTimer(type, startVal, endVal, (m_t - startTime) * 1.0 / keyFrameDuration, alpha, beta)));
-							}
-						}
-
-						if (keyFrameChild->ValueStr() == "rotation") {
-							double startVal, endVal, alpha, beta;
-							if (!keyFrameChild->ToElement()->Attribute("alpha", &alpha)) {
-								alpha = 0;
-							}
-							if (!keyFrameChild->ToElement()->Attribute("beta", &beta)) {
-								beta = 0;
-							}
-							if (keyFrameChild->ToElement()->Attribute("startVal", &startVal) && keyFrameChild->ToElement()->Attribute("endVal", &endVal)) {
-								setAngle(spriteName, static_cast<float>(getLocalTimer(type, startVal, endVal, (m_t - startTime) * 1.0 / keyFrameDuration, alpha, beta)));
-							}
-						}
-
-						if (keyFrameChild->ValueStr() == "move") {
-							double startVal, endVal, alpha, beta;
-							if (!keyFrameChild->ToElement()->Attribute("alpha", &alpha)) {
-								alpha = 0;
-							}
-							if (!keyFrameChild->ToElement()->Attribute("beta", &beta)) {
-								beta = 0;
-							}
-							if (keyFrameChild->ToElement()->Attribute("startVal", &startVal) && keyFrameChild->ToElement()->Attribute("endVal", &endVal) && keyFrameChild->ToElement()->Attribute("path")) {
-								std::string pathName = keyFrameChild->ToElement()->Attribute("path");
-								move(spriteName, pathName, static_cast<float>(getLocalTimer(type, startVal, endVal, (m_t - startTime) * 1.0 / keyFrameDuration, alpha, beta)));
-							}
-						}
-
-						// Color
-						if (keyFrameChild->ValueStr() == "color") {
-							double startVal, endVal, alpha, beta;
-							if (!keyFrameChild->ToElement()->Attribute("alpha", &alpha)) {
-								alpha = 0;
-							}
-							if (!keyFrameChild->ToElement()->Attribute("beta", &beta)) {
-								beta = 0;
-							}
-							if (keyFrameChild->ToElement()->Attribute("startVal", &startVal) && keyFrameChild->ToElement()->Attribute("endVal", &endVal) && keyFrameChild->ToElement()->Attribute("rgb")) {
-								// Split into two
-								std::string rgb = keyFrameChild->ToElement()->Attribute("rgb");
-								setColor(spriteName, rgb, static_cast<float>(getLocalTimer(type, startVal, endVal, (m_t - startTime) * 1.0 / keyFrameDuration, alpha, beta)));
-							}
-						}
-					}
-				}
+		if (const ScriptElement* anim = m_script.firstChild(m_animationName.c_str())) {
+			for (const ScriptElement& event : anim->children) {
+				if (event.name != "event")
+					continue;
+				// Start time must be defined, and reached
+				int startTime;
+				if (!event.intAttribute("start", startTime) || startTime > m_t)
+					continue;
+				for (const ScriptElement& keyFrame : event.children)
+					runKeyFrame(keyFrame, startTime);
 			}
 			m_t++;
 		}
@@ -388,6 +190,87 @@ void Animation::playAnimation()
 			sprite.second.transparency = 0;
 		}
 		m_t = 1000;
+	}
+}
+
+void Animation::runKeyFrame(const ScriptElement& keyFrame, const int startTime)
+{
+	const std::string& kind = keyFrame.name;
+
+	// Play sound
+	if (startTime == m_t && kind == "playSound") {
+		if (const std::string* soundName = keyFrame.attribute("name"))
+			playSound(*soundName);
+	}
+
+	// Set loop point
+	if (kind == "loop") {
+		int time = m_t;
+		if (keyFrame.intAttribute("t", time))
+			m_t = std::clamp(time, 0, std::max(m_duration, 0));
+	}
+
+	// All animation functions must point to a sprite name!
+	const std::string* namePtr = keyFrame.attribute("name");
+	if (!namePtr)
+		return;
+	const std::string& spriteName = *namePtr;
+
+	// Instantly change sprite property
+	if (kind == "rect") {
+		int x, y, width, height;
+		if (keyFrame.intAttribute("x", x) && keyFrame.intAttribute("y", y) && keyFrame.intAttribute("width", width) && keyFrame.intAttribute("height", height))
+			setRect(spriteName, static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height));
+	}
+	if (kind == "center") {
+		int x, y;
+		if (keyFrame.intAttribute("x", x) && keyFrame.intAttribute("y", y))
+			setCenter(spriteName, static_cast<float>(x), static_cast<float>(y));
+	}
+	if (kind == "position") {
+		int x, y;
+		if (keyFrame.intAttribute("x", x) && keyFrame.intAttribute("y", y))
+			setPosition(spriteName, static_cast<float>(x), static_cast<float>(y));
+	}
+	if (kind == "blend") {
+		if (const std::string* mode = keyFrame.attribute("mode"))
+			setBlendMode(spriteName, *mode);
+	}
+
+	// Duration of a function must be defined, and not over yet
+	int duration;
+	if (!keyFrame.intAttribute("duration", duration))
+		return;
+	if (static_cast<long long>(m_t) > static_cast<long long>(startTime) + duration)
+		return;
+
+	std::string type = "none";
+	if (const std::string* t = keyFrame.attribute("type"))
+		type = *t;
+
+	double startVal, endVal, alpha = 0, beta = 0;
+	if (!keyFrame.doubleAttribute("startVal", startVal) || !keyFrame.doubleAttribute("endVal", endVal))
+		return;
+	keyFrame.doubleAttribute("alpha", alpha);
+	keyFrame.doubleAttribute("beta", beta);
+	const double progress = duration > 0 ? (static_cast<double>(m_t) - startTime) / duration : 1.0;
+	const auto value = static_cast<float>(getLocalTimer(type, startVal, endVal, progress, alpha, beta));
+
+	// Animation
+	if (kind == "scaleX") {
+		setScaleX(spriteName, value);
+	} else if (kind == "scaleY") {
+		setScaleY(spriteName, value);
+	} else if (kind == "transparency") {
+		setTransparency(spriteName, value);
+	} else if (kind == "rotation") {
+		setAngle(spriteName, value);
+	} else if (kind == "move") {
+		if (const std::string* path = keyFrame.attribute("path"))
+			move(spriteName, *path, value);
+	} else if (kind == "color") {
+		if (const std::string* rgb = keyFrame.attribute("rgb"))
+			setColor(spriteName, *rgb, value);
 	}
 }
 
@@ -403,39 +286,58 @@ void Animation::draw()
 // Define new sprite
 void Animation::newSprite(const std::string& name, const std::string& image, const std::string& before)
 {
-	m_sprites[name].sprite = new Sprite();
-	m_sprites[name].sprite->setImage(m_gameData->front->loadImage(m_sourceFolder + image));
-	m_gameData->front->loadImage(m_sourceFolder + image)->setFilter(FilterType::LinearFilter);
-	m_sprites[name].angle = 0;
-	m_sprites[name].transparency = 0;
-	m_sprites[name].position.x = 0;
-	m_sprites[name].position.y = 0;
-	m_sprites[name].pathPos.x = 0;
-	m_sprites[name].pathPos.y = 0;
-	m_sprites[name].scale.x = 1;
-	m_sprites[name].scale.y = 1;
-	m_sprites[name].childOffset.x = 0;
-	m_sprites[name].childOffset.y = 0;
-	m_sprites[name].parent = "";
+	if (!m_gameData || !m_gameData->front)
+		return;
 
-	if (before.empty()) {
-		// Add sprite at the end
-		m_drawSprites.push_back(&m_sprites[name]);
-	} else {
-		// Find other sprite and insert at that position
-		m_drawSprites.insert(std::find(m_drawSprites.begin(), m_drawSprites.end(), &m_sprites[before]), &m_sprites[name]);
+	// Image names must stay inside the pack folder.
+	std::string path;
+	if (!resolveAssetPath(m_sourceFolder, image, path)) {
+		std::cout << "Animation: refused image name in " << m_sourceFolder << std::endl;
+		return;
 	}
+	FeImage* img = m_gameData->front->loadImage(path);
+	if (img)
+		img->setFilter(FilterType::LinearFilter);
+
+	AnimationSprite& entry = m_sprites[name];
+	if (entry.sprite) {
+		// A second <image> for the same sprite replaces the picture only.
+		entry.sprite->setImage(img);
+		return;
+	}
+	entry.sprite = std::make_unique<Sprite>();
+	entry.sprite->setImage(img);
+	entry.angle = 0;
+	entry.transparency = 0;
+	entry.position = PosVectorFloat(0, 0);
+	entry.pathPos = PosVectorFloat(0, 0);
+	entry.scale = PosVectorFloat(1, 1);
+	entry.childOffset = PosVectorFloat(0, 0);
+	entry.parent.clear();
+
+	auto at = m_drawSprites.end();
+	if (!before.empty() && before != name && spriteExists(before))
+		at = std::find(m_drawSprites.begin(), m_drawSprites.end(), &m_sprites[before]);
+	m_drawSprites.insert(at, &entry);
 }
 
 void Animation::newSound(const std::string& name, const std::string& buffer)
 {
-	m_sounds[name] = new Sound;
-	setBuffer(*m_sounds[name], m_gameData->front->loadSound(m_sourceFolder + buffer));
+	if (!m_gameData || !m_gameData->front)
+		return;
+	std::string path;
+	if (!resolveAssetPath(m_sourceFolder, buffer, path)) {
+		std::cout << "Animation: refused sound name in " << m_sourceFolder << std::endl;
+		return;
+	}
+	setBuffer(m_sounds[name], m_gameData->front->loadSound(path));
 }
 
-// Add child to parent
+// Add child to parent. Both must exist.
 void Animation::addChild(const std::string& parent, const std::string& child, const float x, const float y)
 {
+	if (!spriteExists(parent) || !spriteExists(child))
+		return;
 	m_sprites[parent].children.push_back(child);
 	m_sprites[child].transparency = 1; // Child's transparency is 1 by default
 	m_sprites[child].childOffset.x = x;
@@ -520,20 +422,50 @@ void Animation::setVisible(const std::string& name, const bool x)
 	m_sprites[name].sprite->setVisible(x);
 }
 
+static int hexDigit(char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c >= 'a' && c <= 'f')
+		return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F')
+		return c - 'A' + 10;
+	return -1;
+}
+
+bool parseColorPair(const std::string& text, unsigned int (&out)[6])
+{
+	// The rgb attribute comes from character packs. sscanf("#%2x...") also took one-digit
+	// groups, spaces, signs and 0x prefixes; the format only ever meant two hex digits each.
+	if (text.size() != 14 || text[0] != '#' || text[7] != '#')
+		return false;
+	for (int i = 0; i < 6; ++i) {
+		const size_t at = static_cast<size_t>(1 + i * 2 + (i >= 3 ? 1 : 0));
+		const int hi = hexDigit(text[at]);
+		const int lo = hexDigit(text[at + 1]);
+		if (hi < 0 || lo < 0)
+			return false;
+		out[i] = static_cast<unsigned int>(hi * 16 + lo);
+	}
+	return true;
+}
+
 void Animation::setColor(const std::string& name, const std::string& color, float x)
 {
 	if (!spriteExists(name))
 		return;
 
 	// Get rgb values from string
-	int r1, g1, b1, r2, g2, b2;
-	sscanf(color.c_str(), "#%2x%2x%2x#%2x%2x%2x", &r1, &g1, &b1, &r2, &g2, &b2);
+	unsigned int c[6];
+	if (!parseColorPair(color, c))
+		return;
+	const unsigned int r1 = c[0], g1 = c[1], b1 = c[2], r2 = c[3], g2 = c[4], b2 = c[5];
 
 	// Set color
 	m_sprites[name].sprite->setColor(
-		static_cast<float>(r1) + x * static_cast<float>(r2 - r1),
-		static_cast<float>(g1) + x * static_cast<float>(g2 - g1),
-		static_cast<float>(b1) + x * static_cast<float>(b2 - b1));
+		static_cast<float>(r1) + x * (static_cast<float>(r2) - static_cast<float>(r1)),
+		static_cast<float>(g1) + x * (static_cast<float>(g2) - static_cast<float>(g1)),
+		static_cast<float>(b1) + x * (static_cast<float>(b2) - static_cast<float>(b1)));
 }
 
 // Set position according to path
@@ -544,7 +476,8 @@ void Animation::move(const std::string& name, const std::string& path, float x)
 		return;
 	}
 
-	if (m_paths[path].empty()) {
+	const auto pathIt = m_paths.find(path);
+	if (pathIt == m_paths.end() || pathIt->second.empty()) {
 		return;
 	}
 
@@ -560,7 +493,9 @@ void Animation::move(const std::string& name, const std::string& path, float x)
 		return; // Danger of dividing by 0
 
 	// x must be between 0 and 1
-	if (x >= 0 && x < 1) {
+	if (!std::isfinite(x)) {
+		return;
+	} else if (x >= 0 && x < 1) {
 		const PosVectorFloat pv = getPosition(path, x * totalDist);
 		m_sprites[name].pathPos.x = pv.x;
 		m_sprites[name].pathPos.y = pv.y;
@@ -579,30 +514,27 @@ void Animation::move(const std::string& name, const std::string& path, float x)
 
 void Animation::playSound(const std::string& name)
 {
-	if (m_gameData && m_gameData->playSounds)
-		m_sounds[name]->play(m_gameData);
+	// Unknown names (no <sound> with that name in <init>) are ignored.
+	const auto it = m_sounds.find(name);
+	if (it != m_sounds.end() && m_gameData && m_gameData->playSounds)
+		it->second.play(m_gameData);
 }
 
+// A sprite exists once its <image> has been loaded.
 bool Animation::spriteExists(const std::string& name)
 {
-	return m_sprites.find(name) == m_sprites.end() ? false : true;
+	const auto it = m_sprites.find(name);
+	return it != m_sprites.end() && it->second.sprite;
 }
 
 void Animation::clearSprites()
 {
-	for (const auto& sprite : m_sprites) {
-		delete sprite.second.sprite;
-	}
-	m_sprites.clear();
 	m_drawSprites.clear();
+	m_sprites.clear();
 }
 
 void Animation::clearSounds()
 {
-	for (const auto& it : m_sounds) {
-		delete it.second;
-	}
-	// Clear sounds map
 	m_sounds.clear();
 }
 
@@ -610,8 +542,8 @@ void Animation::clearSounds()
 void Animation::updateSprites()
 {
 	for (auto& [name, sprite] : m_sprites) {
-		// Do not update if it's a child
-		if (!sprite.parent.empty()) {
+		// Do not update if it's a child, or if it never got an image
+		if (!sprite.parent.empty() || !sprite.sprite) {
 			continue;
 		}
 
@@ -622,15 +554,19 @@ void Animation::updateSprites()
 		sprite.sprite->setScaleY(sprite.scale.y * m_globalScale);
 		sprite.sprite->setRotation(sprite.angle);
 		sprite.sprite->setTransparency(sprite.transparency);
-		updateChildren(name);
+		updateChildren(name, 0);
 	}
 }
 
-void Animation::updateChildren(const std::string& parent)
+void Animation::updateChildren(const std::string& parent, const int depth)
 {
+	if (depth > kMaxBindDepth || !spriteExists(parent))
+		return;
 	AnimationSprite& parentSprite = m_sprites[parent];
 	for (size_t i = 0; i < parentSprite.children.size(); i++) {
-		std::string& child = parentSprite.children[i];
+		const std::string& child = parentSprite.children[i];
+		if (!spriteExists(child))
+			continue;
 		const AnimationSprite& childSprite = m_sprites[child];
 
 		// Scale
@@ -663,7 +599,7 @@ void Animation::updateChildren(const std::string& parent)
 			m_offset.y + (py + r * sin((pr + a) * kPiF / -180)) * m_globalScale);
 
 		// Update children
-		updateChildren(child);
+		updateChildren(child, depth + 1);
 	}
 }
 
@@ -706,12 +642,13 @@ double Animation::getLocalTimer(const std::string& type, const double startVal, 
 		out = startVal + endVal * sin(alpha * t * 2 * kPiD); // s=offset, e=amplitude, alpha=wave number
 	else if (type == "cos")
 		out = startVal + endVal * cos(alpha * t * 2 * kPiD); // s=offset, e=amplitude, alpha=wave number
-	return out;
+	// exponential/elastic divide by exp(alpha) - 1, which is 0 for alpha = 0.
+	return clampCurve(out, clampCurve(startVal, 0));
 }
 
 float Animation::getTotalDistance(const std::string& path)
 {
-	if (m_paths[path].size() <= 1) {
+	if (m_paths.count(path) == 0 || m_paths[path].size() <= 1) {
 		return 0;
 	}
 	float distance = 0;

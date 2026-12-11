@@ -1,5 +1,5 @@
-cmake_minimum_required(VERSION 3.13)
-project(puyovs)
+cmake_minimum_required(VERSION 3.21)
+project(puyovs VERSION 32.1.0)
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/CMakeModules/" ${CMAKE_MODULE_PATH})
 
@@ -19,26 +19,36 @@ endif()
 
 # Path setup.
 if(WIN32)
-  if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "C:\\PuyoVS" CACHE PATH "default install path" FORCE)
+  # Per user, no admin rights: only that user can change the files. C:\PuyoVS, the old default,
+  # let every signed-in user replace PuyoVS.exe or its DLLs. The game finds its data next to the
+  # executable at runtime, so the prefix is not compiled in on Windows.
+  if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND DEFINED ENV{LOCALAPPDATA})
+    file(TO_CMAKE_PATH "$ENV{LOCALAPPDATA}/Programs/PuyoVS" _pvs_default_prefix)
+    set(CMAKE_INSTALL_PREFIX "${_pvs_default_prefix}" CACHE PATH "default install path" FORCE)
   endif()
-  set(bindir  ${CMAKE_INSTALL_PREFIX} CACHE PATH "bindir")
-  set(datadir ${CMAKE_INSTALL_PREFIX} CACHE PATH "datadir")
+endif()
+# Relative to the install prefix, so `cmake --install --prefix <dir>` (the release packaging)
+# can put the game somewhere else than the prefix it was configured with.
+if(WIN32)
+  set(bindir  "."            CACHE STRING "Executables, relative to the install prefix")
+  set(datadir "."            CACHE STRING "Game data, relative to the install prefix")
 else()
-  set(bindir  ${CMAKE_INSTALL_PREFIX}/bin          CACHE PATH "bindir")
-  set(datadir ${CMAKE_INSTALL_PREFIX}/share/puyovs CACHE PATH "datadir")
+  set(bindir  "bin"          CACHE STRING "Executables, relative to the install prefix")
+  set(datadir "share/puyovs" CACHE STRING "Game data, relative to the install prefix")
 endif()
 
 add_definitions("-DPREFIX=\"${CMAKE_INSTALL_PREFIX}\"")
 
 # Options
-option(ENABLE_UPDATER "Enables the Puyo VS auto-updater" OFF)
+option(PVS_RELEASE_CHECK "Show a notice when a newer release of this fork is on GitHub (never downloads anything)" ON)
+set(PVS_RELEASE_REPO "logm1lo/puyovs" CACHE STRING "GitHub owner/repo used by the release check")
 option(ENABLE_ASAN "Enables AddressSanitizer" OFF)
+include(Hardening)
 
-if(ENABLE_UPDATER)
-  message(STATUS "Enabling Puyo VS auto-updater")
-  add_definitions(-DPUYOVS_UPDATER_ENABLED=1)
+if(PVS_RELEASE_CHECK)
+  add_definitions(-DPUYOVS_RELEASE_CHECK=1 "-DPUYOVS_RELEASE_REPO=\"${PVS_RELEASE_REPO}\"")
 endif()
+add_definitions("-DPUYOVS_VERSION_STR=\"${PROJECT_VERSION}\"")
 
 if(ENABLE_ASAN)
   message(STATUS "Enabling ASAN")
@@ -71,6 +81,17 @@ endif()
 
 set(OPT_DEF_LIBC ON)
 
+# Fuzz builds: coverage instrumentation (and UBSan) for every library the harnesses link, not just
+# the harness files. Without this libFuzzer gets no feedback from the parsers it is testing.
+# Under ClusterFuzzLite (PVS_FUZZ_ENGINE set, see fuzz/CMakeLists.txt) CFLAGS and CXXFLAGS already
+# carry the sanitizer and coverage flags for the run, so nothing is added here.
+option(PVS_FUZZ "Build libFuzzer targets in fuzz/" OFF)
+set(PVS_FUZZ_ENGINE "" CACHE STRING "Fuzzing engine link flags from the environment (empty: libFuzzer + ASan + UBSan)")
+if(PVS_FUZZ AND NOT PVS_FUZZ_ENGINE)
+  add_compile_options(-fsanitize=fuzzer-no-link,undefined -fno-sanitize-recover=undefined)
+  add_link_options(-fsanitize=undefined)
+endif()
+
 include(ThirdParty/zlib-ng/config.cmake)
 include(ThirdParty/glm/config.cmake)
 include(ThirdParty/jsoncpp/config.cmake)
@@ -79,6 +100,7 @@ include(ThirdParty/sdl/config.cmake)
 include(ThirdParty/sdl-ttf/config.cmake)
 include(ThirdParty/vgmstream/config.cmake)
 include(ThirdParty/enet/config.cmake)
+include(ThirdParty/vorbis/config.cmake)
 
 # Add sub-projects.
 add_subdirectory(Audiolib)
@@ -89,6 +111,33 @@ add_subdirectory(Inputlib)
 add_subdirectory(Inputtest)
 add_subdirectory(Puyolib)
 add_subdirectory(PVS_ENet)
+add_subdirectory(PvsServer)
+add_subdirectory(Server)
+
+# Tests
+option(PVS_BUILD_TESTS "Build the regression tests" ON)
+if(PVS_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(Tests)
+endif()
+
+# Fuzzing (clang only)
+if(PVS_FUZZ)
+  add_subdirectory(fuzz)
+endif()
+
+# Hardening for our own targets only (ThirdParty keeps its flags).
+foreach(t PuyoVS puyovs-server PvsServerCli Puyolib Inputlib Audiolib PVS_ENet PvsServer
+          test_netmessage test_packet test_releasecheck test_formatmessage test_credentialstore test_playlisturl test_vorbis_comments test_richtext test_enet_limits test_audio_stream test_json_files test_animation test_replay test_gameaudio test_rulesdialog test_chatlogpath
+          test_paths test_importdata test_imageload test_pvs_client test_room_server test_frame test_tls_backend test_host_identity test_net_policy test_tls_host test_invite test_tls_client test_tls_room test_room_thread test_server_options)
+  if(TARGET ${t})
+    pvs_harden(${t})
+    if(WIN32)
+      # windows.h otherwise defines min and max as macros, which breaks std::min/std::max.
+      target_compile_definitions(${t} PRIVATE NOMINMAX)
+    endif()
+  endif()
+endforeach()
 
 # CPack support.
 set(CPACK_SET_DESTDIR                 ON)

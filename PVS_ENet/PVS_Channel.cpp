@@ -33,6 +33,19 @@ PVS_ChannelManager::PVS_ChannelManager()
 	useReferences = true;
 }
 
+PVS_ChannelManager::~PVS_ChannelManager()
+{
+	while (!globalChannelList.empty()) {
+		const std::size_t before = globalChannelList.size();
+		destroyChannel(globalChannelList.back()->name);
+		if (globalChannelList.size() >= before) {
+			// Two channels with one name: drop the last one directly.
+			delete globalChannelList.back();
+			globalChannelList.pop_back();
+		}
+	}
+}
+
 // Returns channel based on name
 PVS_Channel* PVS_ChannelManager::getChannel(const std::string& channelName) const
 {

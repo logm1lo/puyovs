@@ -1,4 +1,5 @@
-find_package(Qt5 COMPONENTS Widgets OpenGL Network REQUIRED)
+find_package(Qt6 6.4 COMPONENTS Widgets OpenGL OpenGLWidgets Network REQUIRED)
+find_package(OpenGL REQUIRED)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -18,6 +19,8 @@ add_executable(PuyoVS WIN32
     gamewidgetgl.cpp
     offlinedialog.cpp
     common.cpp
+    paths.cpp
+    importdata.cpp
     gamewidget.cpp
     gamemanager.cpp
     inputwidget.cpp
@@ -25,6 +28,7 @@ add_executable(PuyoVS WIN32
     chatwindow.cpp
     mixerwindow.cpp
     glextensions.cpp
+    imageload.cpp
     fshadergl.cpp
     glmanager.cpp
     fimagegl.cpp
@@ -37,14 +41,20 @@ add_executable(PuyoVS WIN32
     startupdialog.cpp
     telemetrydialog.cpp
     playlist.cpp
+    playlisturl.cpp
     musicplayer.cpp
     pvsapplication.cpp
-    updatedialog.cpp
-    updaterldb.cpp
-    updaterudb.cpp
+    credentialstore.cpp
+    formatmessage.cpp
+    rulesdialog.cpp
+    jsonsafe.cpp
+    releasecheck.cpp
+    richtext.cpp
+    chatlogpath.cpp
     chatroomtextedit.cpp
     searchdialog.cpp
     passworddialog.cpp
+    hostroomdialog.cpp
 
     mainwindow.h
     chatroomform.h
@@ -66,6 +76,7 @@ add_executable(PuyoVS WIN32
     chatwindow.h
     mixerwindow.h
     glextensions.h
+    imageload.h
     fshadergl.h
     glmanager.h
     fimagegl.h
@@ -77,14 +88,21 @@ add_executable(PuyoVS WIN32
     admindialog.h
     startupdialog.h
     playlist.h
+    playlisturl.h
     musicplayer.h
     pvsapplication.h
-    updatedialog.h
-    updaterldb.h
-    updaterudb.h
+    credentialstore.h
+    formatmessage.h
+    rulesdialog.h
+    jsonsafe.h
+    releasecheck.h
+    richtext.h
+    chatlogpath.h
+    version.h
     chatroomtextedit.h
     searchdialog.h
     passworddialog.h
+    hostroomdialog.h
     telemetrydialog.h
 
     mainwindow.ui
@@ -99,7 +117,6 @@ add_executable(PuyoVS WIN32
     replaydialog.ui
     admindialog.ui
     startupdialog.ui
-    updatedialog.ui
     searchdialog.ui
     passworddialog.ui
     telemetrydialog.ui
@@ -112,12 +129,12 @@ source_group("UI Files" REGULAR_EXPRESSION "\\.ui$")
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT PuyoVS)
 
 if(WIN32)
-    target_sources(PuyoVS PRIVATE client.rc)
+    # PuyoVS.manifest sets the UTF-8 code page (Windows 10 1903 and later), so the game's narrow
+    # file names (fopen, std::string paths) work in user folders with non-ASCII letters.
+    target_sources(PuyoVS PRIVATE client.rc PuyoVS.manifest)
 elseif(APPLE)
     target_sources(PuyoVS PRIVATE PuyoVS.icns)
     set_source_files_properties(PuyoVS.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-else()
-    target_link_libraries(PuyoVS GL)
 endif()
 
 set_target_properties(PuyoVS PROPERTIES
@@ -127,16 +144,31 @@ set_target_properties(PuyoVS PROPERTIES
 
 target_link_libraries(PuyoVS
     PVS_ENet
+    PvsServer
 	JsonCpp::JsonCpp
     Puyolib::Puyolib
 	Audiolib::Audiolib
 	Inputlib::Inputlib
     $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     ZLIB::ZLIB
-    Qt5::Widgets
-    Qt5::OpenGL
-    Qt5::Network
+    Qt6::Widgets
+    Qt6::OpenGLWidgets
+    Qt6::Network
+    OpenGL::GL
 )
+
+# Login hash in the OS keychain (Windows Credential Manager, Secret Service, KWallet).
+option(PVS_USE_KEYCHAIN "Store the login in the system keychain with QtKeychain" ON)
+if(PVS_USE_KEYCHAIN)
+    find_package(Qt6Keychain CONFIG QUIET)
+    if(Qt6Keychain_FOUND)
+        target_link_libraries(PuyoVS Qt6Keychain::Qt6Keychain)
+        target_compile_definitions(PuyoVS PRIVATE PVS_HAVE_KEYCHAIN=1 "QTKEYCHAIN_HEADER=<qt6keychain/keychain.h>")
+        message(STATUS "Login is stored in the system keychain (QtKeychain ${Qt6Keychain_VERSION})")
+    else()
+        message(WARNING "QtKeychain for Qt 6 not found: the login hash stays in Settings.json. Install qtkeychain (Qt 6) or set PVS_USE_KEYCHAIN=OFF.")
+    endif()
+endif()
 
 # Try to work around UIC issue on Linux.
 target_include_directories(PuyoVS PRIVATE .)
@@ -144,4 +176,20 @@ target_include_directories(PuyoVS PRIVATE .)
 target_compile_features(PuyoVS PUBLIC cxx_std_17)
 
 install(TARGETS PuyoVS DESTINATION ${bindir})
-install(DIRECTORY ../Assets/ DESTINATION ${datadir})
+# Not puyovs.conf: next to the executable (the Windows layout) it switches on portable mode, which
+# would put settings, replays and logs in the install folder. Portable users add it themselves.
+install(DIRECTORY ../Assets/ DESTINATION ${datadir} PATTERN puyovs.conf EXCLUDE)
+
+# Desktop integration on Linux and the BSDs: menu entry, AppStream metadata, icons.
+if(UNIX AND NOT APPLE)
+    include(GNUInstallDirs)
+    set(_pvs_appid io.github.logm1lo.PuyoVS)
+    set(_pvs_pkg ${CMAKE_SOURCE_DIR}/packaging/linux)
+    install(FILES ${_pvs_pkg}/${_pvs_appid}.desktop DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
+    install(FILES ${_pvs_pkg}/${_pvs_appid}.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)
+    foreach(_size 48 64 128 256)
+        install(FILES ${_pvs_pkg}/icon-${_size}.png
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/${_size}x${_size}/apps
+            RENAME ${_pvs_appid}.png)
+    endforeach()
+endif()

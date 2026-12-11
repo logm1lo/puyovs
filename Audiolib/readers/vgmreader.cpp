@@ -8,7 +8,9 @@ extern "C" {
 #include <streamfile.h>
 }
 #include <cstring>
+#include <string>
 #include <cmath>
+#include <vector>
 
 namespace alib {
 
@@ -22,6 +24,8 @@ static void alib_streamfile_get_realname(STREAMFILE* sf,char *buffer,size_t leng
 static STREAMFILE *alib_streamfile_open(STREAMFILE* sf, const char * const filename, size_t buffersize);
 static void alib_streamfile_close(STREAMFILE* sf);
 static void alib_streamfile_reset(STREAMFILE* sf);
+static void free_alib_streamfile(ALibStreamFile* sf, bool deleteStream);
+static size_t alib_dir_length(const char* path);
 
 struct VgmReader::Priv
 {
@@ -32,8 +36,12 @@ struct VgmReader::Priv
 
 	Priv(BinaryStream* stream)
 	{
+		if (!stream)
+			return;
 		stream->rewind();
 		stmfile = new_alib_streamfile(stream);
+		if (!stmfile)
+			return;
 		vgmstream = init_vgmstream_from_STREAMFILE(reinterpret_cast<STREAMFILE*>(stmfile));
 
 		if (!vgmstream)
@@ -55,14 +63,13 @@ struct VgmReader::Priv
 
 	~Priv()
 	{
+		// A VgmReader that recognised the file owns the stream, like the other readers. One that
+		// did not leaves it to the caller, which hands it to the next reader (Ogg).
+		const bool ownsStream = vgmstream != nullptr;
 		close_vgmstream(vgmstream);
+		free_alib_streamfile(stmfile, ownsStream);
 	}
 };
-
-VgmReader::VgmReader(Buffer& buffer)
-	: p(new Priv(new MemoryStream(buffer)))
-{
-}
 
 VgmReader::VgmReader(BinaryStream* stream)
 	: p(new Priv(stream))
@@ -82,16 +89,19 @@ void VgmReader::read(float* buffer, int& bufferFrames)
 		finalLength = std::min(p->length - p->position, bufferFrames);
 	}
 
-	// Rendering, -> 32-bit float
-	auto sbuffer = static_cast<short*>(malloc(bufferFrames * p->channels * sizeof(short)));
-	render_vgmstream(sbuffer, finalLength, p->vgmstream);
+	if (finalLength < 0)
+		finalLength = 0;
 
-	for (int i = 0; i < finalLength * p->channels; ++i)
+	// Rendering, -> 32-bit float. finalLength is at most bufferFrames.
+	const size_t samples = static_cast<size_t>(finalLength) * static_cast<size_t>(p->channels);
+	std::vector<short> sbuffer(samples);
+	if (finalLength > 0)
+		render_vgmstream(sbuffer.data(), finalLength, p->vgmstream);
+
+	for (size_t i = 0; i < samples; ++i)
 	{
 		buffer[i] = static_cast<float>(sbuffer[i]) / 32768.f;
 	}
-
-	free(sbuffer);
 
 	// Done.
 	p->position += finalLength;
@@ -156,12 +166,42 @@ struct ALibStreamFile
 #include <cmath>
 
 using namespace std;
-#else
-#include <libgen.h>
 #endif
+
+// Copies a whole name into a fixed buffer. vgmstream keeps names in 260-byte buffers. A cut name
+// would also give the companion-file check below a cut folder to compare against, so names that
+// do not fit are refused instead.
+static bool alib_copy_name(char* dst, size_t size, const std::string& src)
+{
+	if (size == 0)
+		return false;
+	if (src.size() >= size || src.find('\0') != std::string::npos)
+	{
+		dst[0] = '\0';
+		return false;
+	}
+	memcpy(dst, src.data(), src.size());
+	dst[src.size()] = '\0';
+	return true;
+}
+
+// Copies as much of src as fits into a buffer vgmstream gave us, always terminated.
+static void alib_copy_truncated(char* dst, size_t size, const char* src)
+{
+	if (size == 0)
+		return;
+	const size_t n = strnlen(src, size - 1);
+	memcpy(dst, src, n);
+	dst[n] = '\0';
+}
 
 static ALibStreamFile* new_alib_streamfile(BinaryStream* alibStream)
 {
+	if (!alibStream)
+	{
+		return nullptr;
+	}
+
 	auto streamfile = static_cast<ALibStreamFile*>(malloc(sizeof(ALibStreamFile)));
 
 	if (!streamfile)
@@ -182,20 +222,15 @@ static ALibStreamFile* new_alib_streamfile(BinaryStream* alibStream)
 	streamfile->alibStream = alibStream;
 	streamfile->offset = 0;
 
-	strncpy(streamfile->name, alibStream->url().c_str(), sizeof(streamfile->name));
-	streamfile->name[sizeof(streamfile->name) - 1] = '\0';
-
-#ifdef _WIN32
-	char fn_part[_MAX_FNAME] = { 0 };
-	char ext_part[_MAX_EXT] = { 0 };
-
-	_splitpath(alibStream->url().c_str(), nullptr, nullptr, fn_part, ext_part);
-	strncpy(streamfile->realname, fn_part, min(_MAX_FNAME, 260));
-	strncat(streamfile->realname, ext_part, 260 - strlen(streamfile->realname));
-#else
-	strncpy(streamfile->realname, basename(streamfile->name), sizeof(streamfile->realname));
-#endif
-	streamfile->realname[sizeof(streamfile->realname) - 1] = '\0';
+	if (!alib_copy_name(streamfile->name, sizeof(streamfile->name), alibStream->url()))
+	{
+		// The caller still owns alibStream.
+		free(streamfile);
+		return nullptr;
+	}
+	// The real name is the file name without its folder (same separators as alib_dir_length).
+	const char* base = streamfile->name + alib_dir_length(streamfile->name);
+	alib_copy_truncated(streamfile->realname, sizeof(streamfile->realname), base);
 
 	return streamfile;
 }
@@ -231,23 +266,68 @@ static off_t alib_streamfile_get_offset(STREAMFILE* sf)
 static void alib_streamfile_get_name(STREAMFILE* sf, char* buffer, size_t length)
 {
 	auto streamfile = reinterpret_cast<ALibStreamFile*>(sf);
-	strncpy(buffer, streamfile->name, length);
-	buffer[length - 1] = '\0';
+	alib_copy_truncated(buffer, length, streamfile->name);
 }
 
 static void alib_streamfile_get_realname(STREAMFILE* sf, char* buffer, size_t length)
 {
 	auto streamfile = reinterpret_cast<ALibStreamFile*>(sf);
-	strncpy(buffer, streamfile->realname, length);
-	buffer[length - 1] = '\0';
+	alib_copy_truncated(buffer, length, streamfile->realname);
 }
 
-static STREAMFILE* alib_streamfile_open(STREAMFILE*/* streamfile */, const char* const filename, size_t /* buffersize */)
+// Length of the directory part of a path, including the last separator (0 if none).
+static size_t alib_dir_length(const char* path)
+{
+	size_t dir = 0;
+	for (size_t i = 0; path[i]; ++i)
+	{
+		if (path[i] == '/' || path[i] == '\\')
+		{
+			dir = i + 1;
+		}
+	}
+	return dir;
+}
+
+static STREAMFILE* alib_streamfile_open(STREAMFILE* sf, const char* const filename, size_t /* buffersize */)
 {
 	if (!filename || !filename[0])
 		return nullptr;
 
-	return &new_alib_streamfile(BinaryStream::openUrl(filename))->sf;
+	// vgmstream opens companion files (the other channel of a stereo pair, .mus playlists).
+	// Some formats take those names from file contents, so only allow files in the same folder
+	// as the file being played.
+	if (sf)
+	{
+		const char* original = reinterpret_cast<ALibStreamFile*>(sf)->name;
+		const size_t dir = alib_dir_length(original);
+		if (alib_dir_length(filename) != dir || strncmp(filename, original, dir) != 0
+			|| strcmp(filename + dir, "..") == 0 || strcmp(filename + dir, ".") == 0)
+		{
+			return nullptr;
+		}
+	}
+
+	// A missing companion file is normal: return NULL instead of dereferencing it.
+	BinaryStream* stream = BinaryStream::openUrl(filename);
+	if (!stream)
+		return nullptr;
+	ALibStreamFile* streamfile = new_alib_streamfile(stream);
+	if (!streamfile)
+	{
+		delete stream;
+		return nullptr;
+	}
+	return &streamfile->sf;
+}
+
+static void free_alib_streamfile(ALibStreamFile* sf, const bool deleteStream)
+{
+	if (!sf)
+		return;
+	if (deleteStream)
+		delete sf->alibStream;
+	free(sf);
 }
 
 static void alib_streamfile_close(STREAMFILE* sf)

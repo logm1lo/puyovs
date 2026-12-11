@@ -1,6 +1,8 @@
 #include "fshadergl.h"
 #include "glmanager.h"
 
+#include <QMessageBox>
+
 FShaderGL::FShaderGL(const char* source, GLExtensions& ext, QObject* parent)
 	: QObject(parent)
 	, ext(ext)
@@ -27,7 +29,7 @@ bool FShaderGL::setSource(const char* src)
 
 bool FShaderGL::setParameter(const char* param, double value)
 {
-	bool result;
+	bool result = true;
 	if (program) {
 		GLint currentProgram = 0;
 		glGetIntegerv(GL_CURRENT_PROGRAM, &currentProgram);
@@ -47,7 +49,7 @@ bool FShaderGL::setParameter(const char* param, double value)
 
 bool FShaderGL::setParameter(const char* param, double x, double y, double z, double w)
 {
-	bool result;
+	bool result = true;
 	if (program) {
 		GLint currentProgram = 0;
 		glGetIntegerv(GL_CURRENT_PROGRAM, &currentProgram);

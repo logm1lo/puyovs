@@ -7,6 +7,7 @@
 #include "GameSettings.h"
 #include "Menu.h"
 #include "Player.h"
+#include "ReplayFile.h"
 #include "RuleSet/RuleSet.h"
 #include "Sprite.h"
 #include "global.h"
@@ -30,21 +31,9 @@ enum class ReplayState {
 	REWIND,
 };
 
-constexpr int kReplayVersion = 3;
-
 struct PVS_Client;
 
 namespace ppvs {
-
-struct ReplayHeader {
-	char mw[4]; // = {'R','P','V','S'}
-	short versionNumber;
-	char date[11]; // = "YYYY:MM:DD"
-	char time[9]; // = "HH:MM:SS"
-	int duration; // (number of frames)
-	char numberOfActivePlayers;
-	unsigned int randomSeed;
-};
 
 struct NetworkMessage {
 	std::string name;

@@ -16,3 +16,12 @@
 [submodule "ThirdParty/jsoncpp/jsoncpp"]
 	path = ThirdParty/jsoncpp/jsoncpp
 	url = https://github.com/open-source-parsers/jsoncpp.git
+[submodule "ThirdParty/enet/enet"]
+	path = ThirdParty/enet/enet
+	url = https://github.com/lsalzman/enet
+[submodule "ThirdParty/ogg/ogg"]
+	path = ThirdParty/ogg/ogg
+	url = https://github.com/xiph/ogg
+[submodule "ThirdParty/vorbis/vorbis"]
+	path = ThirdParty/vorbis/vorbis
+	url = https://github.com/xiph/vorbis

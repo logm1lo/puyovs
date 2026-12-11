@@ -39,7 +39,7 @@ void SearchDialog::on_GetSearchResult(QString str)
 {
 	searchState = 0;
 	checkButton();
-	ui->resultTextEdit->setText(str);
+	ui->resultTextEdit->setPlainText(str); // comes from the server
 }
 
 void SearchDialog::on_TimeOut()

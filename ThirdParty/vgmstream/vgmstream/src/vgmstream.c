@@ -2980,17 +2980,23 @@ void try_dual_file_stereo(VGMSTREAM * opened_stream, STREAMFILE *streamFile) {
 
     for (i=0; dfs_name==-1 && i<DFS_PAIR_COUNT; i++) {
         for (j=0; dfs_name==-1 && j<2; j++) {
+            /* PuyoVS: the postfix must fit before the extension, or memcmp reads before
+             * filename2 */
+            if ((size_t)(ext-filename2) < strlen(dfs_pairs[i][j])) continue;
             /* find a postfix on the name */
             if (!memcmp(ext-strlen(dfs_pairs[i][j]),
                         dfs_pairs[i][j],
                         strlen(dfs_pairs[i][j]))) {
                 int other_name=j^1;
                 int moveby;
-                dfs_name=j;
 
                 /* move the extension */
                 moveby = strlen(dfs_pairs[i][other_name]) -
-                    strlen(dfs_pairs[i][dfs_name]);
+                    strlen(dfs_pairs[i][j]);
+                /* PuyoVS: left -> right makes the name one byte longer; a 259-byte name
+                 * put the terminator past filename2 */
+                if (moveby > 0 && strlen(filename2) + moveby >= sizeof(filename2)) goto fail;
+                dfs_name=j;
                 memmove(ext+moveby,ext,strlen(ext)+1); /* terminator, too */
 
                 /* make the new name */

@@ -2,7 +2,7 @@
 
 #include <QFont>
 #include <QObject>
-#include <QtOpenGL>
+#include <qopengl.h>
 
 #include "../Puyolib/Frontend.h"
 
@@ -17,14 +17,16 @@ private:
 	GLuint id, w, h;
 };
 
+class QOpenGLWidget;
+
 class FFontGL : public ppvs::FeFont, public QObject {
 public:
-	FFontGL(const QString& fn, double fontSize, QGLWidget* gl, QObject* parent = nullptr);
+	FFontGL(const QString& fn, double fontSize, QOpenGLWidget* gl, QObject* parent = nullptr);
 
 	QImage renderTextline(const QString& line) const;
 	ppvs::FeText* render(const char* str) override;
 
 private:
-	QGLWidget* gl;
+	QOpenGLWidget* gl;
 	QFont font;
 };

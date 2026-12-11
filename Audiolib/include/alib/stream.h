@@ -13,6 +13,10 @@ class Stream {
 	ALIB_DECLARE_SHARED;
 
 	friend class StreamObserver;
+	friend class Device;
+
+	// Frees the reader. Only called with the mixer lock held, or when no device exists.
+	void releaseReader();
 
 public:
 	/**
@@ -32,6 +36,7 @@ public:
 	 * Creates a stream which reads data from a binary stream.
 	 * @param dataStream Stream to read data from.
 	 */
+	// Takes ownership of dataStream (deleted with the stream, or at once if no reader accepts it).
 	Stream(BinaryStream* dataStream);
 
 	/**
@@ -41,6 +46,8 @@ public:
 	Stream(const char* filename);
 
 	Stream(const Stream&);
+	// Streams share their state (shared_ptr), so assignment shares it too.
+	Stream& operator=(const Stream&) = default;
 	~Stream();
 
 	/**

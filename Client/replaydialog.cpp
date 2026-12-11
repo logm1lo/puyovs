@@ -1,4 +1,5 @@
 #include "replaydialog.h"
+#include "paths.h"
 #include "gamemanager.h"
 #include "gamewidget.h"
 #include "settings.h"
@@ -7,8 +8,8 @@
 
 ReplayDialog::ReplayDialog(QWidget* parent, GameManager* gameManager)
 	: QDialog(parent)
-	, gameManager(gameManager)
 	, ui(new Ui::ReplayDialog)
+	, gameManager(gameManager)
 {
 	ui->setupUi(this);
 
@@ -26,10 +27,10 @@ ReplayDialog::~ReplayDialog()
 
 void ReplayDialog::on_AddPushButton_clicked()
 {
-	QFileDialog* dialog = new QFileDialog(this, "Open replay files", "User/Replays/", "PuyoVS replay files (*.rvs)");
+	QFileDialog* dialog = new QFileDialog(this, "Open replay files", userPath("User/Replays"), "PuyoVS replay files (*.rvs)");
 	dialog->setFileMode(QFileDialog::ExistingFiles);
 
-	connect(dialog, &QFileDialog::filesSelected, this, &ReplayDialog::on_FileDialog_Finished);
+	connect(dialog, &QFileDialog::filesSelected, this, &ReplayDialog::fileDialogFinished);
 
 	dialog->show();
 }
@@ -80,7 +81,7 @@ void ReplayDialog::on_CloseButton_clicked()
 {
 	close();
 }
-void ReplayDialog::on_FileDialog_Finished(const QStringList& selected) const
+void ReplayDialog::fileDialogFinished(const QStringList& selected) const
 {
 	ui->PlaylistListWidget->addItems(selected);
 }

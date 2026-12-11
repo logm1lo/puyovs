@@ -1,5 +1,10 @@
-// QtOpenGL and etc.
-#include <QGLWidget>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QKeyEvent>
+#include <QOpenGLContext>
+#include <QOpenGLWidget>
+
+#include <functional>
 
 // Audiolib and Inputlib
 #include <alib/audiolib.h>
@@ -9,6 +14,7 @@
 
 // Puyolib hook-back
 #include "../PVS_ENet/PVS_Client.h"
+#include "../Puyolib/FrameClock.h"
 #include "../Puyolib/Frontend.h"
 #include "../Puyolib/Game.h"
 
@@ -21,80 +27,76 @@
 #include "glextensions.h"
 #include "glmanager.h"
 
-class GLWidget : public QGLWidget { /* Just a QGLWidget that resizes the viewport with the widget. */
-#if defined(Q_OS_MAC)
-	// Workaround for MacOSX resize.
+namespace {
+
+// State the renderer expects in each context it draws with. Called from initializeGL, since every
+// game window has its own context (the objects in it are shared, the state is not).
+void setupGLState()
+{
+	glEnable(GL_TEXTURE_2D);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_ALWAYS);
+
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(0, 640, 480, 0, -100, 100);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+}
+
+}
+
+// The game's drawing surface. Qt creates the context when the widget is first shown and calls
+// initializeGL then; paintGL draws one frame at a time, requested with update(), and Qt shows it
+// (the game does not swap buffers itself any more).
+class GLWidget : public QOpenGLWidget {
 public:
-	explicit GLWidget(QWidget* parent = 0, QGLWidget* shareWidget = 0)
-		: QGLWidget(parent, shareWidget)
+	explicit GLWidget(QWidget* parent, std::function<void()> onInit, std::function<void()> onPaint)
+		: QOpenGLWidget(parent)
+		, mOnInit(std::move(onInit))
+		, mOnPaint(std::move(onPaint))
 	{
-		guard = false;
 	}
 
-private:
-	bool guard;
-
 protected:
-	void resizeEvent(QResizeEvent* e)
-#else
-public:
-	explicit GLWidget(QWidget* parent = nullptr, QGLWidget* shareWidget = nullptr)
-		: QGLWidget(parent, shareWidget)
+	void initializeGL() override
 	{
+		mOnInit();
 	}
 
-protected:
-	void resizeEvent(QResizeEvent*) override
-#endif
+	void resizeGL(int, int) override
 	{
-#if defined(Q_OS_MAC)
-		// Workaround for MacOSX resize.
-		if (guard)
-			return;
-#endif
-		makeCurrent();
-#if QT_VERSION >= 0x050600
-		int scale = devicePixelRatio();
-#else
-		int scale = 1;
-#endif
-		int windowWidth = width() * scale;
-		int windowHeight = height() * scale;
+		// Keep the game's 4:3 picture centred, with bars on the long side.
+		const qreal scale = devicePixelRatioF();
+		const int windowWidth = int(width() * scale);
+		const int windowHeight = int(height() * scale);
 		float w = float(windowWidth);
 		float h = float(windowHeight);
-		float ratio = h / w; // =0.75
-		if (ratio > 0.75f)
+		if (h / w > 0.75f)
 			h = 0.75f * w;
 		else
 			w = h / 0.75f;
-		int diffh = windowHeight - int(h);
-		int diffw = windowWidth - int(w);
-
-		// Snap to 640 x 480
-		if (abs(windowWidth - 640) < 32 && abs(windowHeight) < 32) {
-			w = 640.0f;
-			h = 480.0f;
-			diffh = windowHeight - int(h);
-			diffw = windowWidth - int(w);
-		}
-
-#if defined(Q_OS_MAC)
-		/* On MacOSX, this Qt commit messes with glViewport() :
-		https://qt.gitorious.org/qt/qtbase/commit/1caa0c023f4fa60446094e53f22ee79771130e2f?format=patch
-		glViewport() is overridden by Cocoa, which will call it with
-		glViewport(0,0,width(),height()), bypassing ratio correction.
-
-		This fixes aspect ratio, but induces a slight flicker on resize events.
-		And those events are triggered by entering text in the chat window...
-		*/
-		setGeometry(x() + diffw / 2, y() + diffh / 2, int(w), int(h));
-#endif
-		glViewport(diffw / 2, diffh / 2, int(w), int(h));
-#if defined(Q_OS_MAC)
-		// Workaround for MacOSX resize.
-		guard = false; // Prevents reentry from setGeometry()
-#endif
+		// The old code also had a "snap to 640 x 480" step, but its condition (abs(height) < 32)
+		// was never true for a visible window, so it is gone.
+		mViewport = QRect((windowWidth - int(w)) / 2, (windowHeight - int(h)) / 2, int(w), int(h));
 	}
+
+	void paintGL() override
+	{
+		// Qt sets the viewport to the whole widget before each paintGL. Clear all of it, so the
+		// bars beside the 4:3 picture are black, then draw into the picture.
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glViewport(mViewport.x(), mViewport.y(), mViewport.width(), mViewport.height());
+		mOnPaint();
+	}
+
+private:
+	std::function<void()> mOnInit;
+	std::function<void()> mOnPaint;
+	QRect mViewport { 0, 0, 640, 480 };
 };
 
 struct GameWidgetGLPriv {
@@ -104,7 +106,7 @@ struct GameWidgetGLPriv {
 	ppvs::AssetManager* am;
 	ilib::Driver* inputDriver;
 	ppvs::FeInput inputState;
-	quint64 nextFrame;
+	ppvs::FrameClock clock;
 	bool ready;
 };
 
@@ -120,30 +122,29 @@ GameWidgetGL::GameWidgetGL(ppvs::Game* game, NetChannelProxy* proxy, GameAudio* 
 	d->inputDriver = ilib::getDriver();
 	d->inputDriver->enableEvents();
 	GlobalGLInit();
+	memset(&d->inputState, 0, sizeof(ppvs::FeInput));
 
-	if (glMan->globalWidget())
-		d->gl = new GLWidget(this, glMan->globalWidget());
-	else
-		d->gl = new GLWidget(this);
-
-	loadExtensions(d->gl->context(), &d->ext);
+	d->gl = new GLWidget(
+		this, [] { setupGLState(); },
+		[this] {
+			if (d->ready && mGame)
+				mGame->renderGame();
+		});
 
 	setCentralWidget(d->gl);
 	setFocusProxy(d->gl);
 	d->gl->setFocusPolicy(Qt::StrongFocus);
 
-	memset(&d->inputState, 0, sizeof(ppvs::FeInput));
-
-#if defined(Q_OS_MAC)
-	// Workaround for MacOSX resize.
-	QPalette p;
-	setBackgroundRole(QPalette::Window);
-	setAutoFillBackground(true);
-	p.setColor(QPalette::Window, QColor(0, 0, 0, 0));
-	setPalette(p);
-#endif
-
 	initialize();
+}
+
+// The window's own context once it has been shown, the shared offscreen one before that.
+void GameWidgetGL::makeContextCurrent()
+{
+	if (d->gl->context())
+		d->gl->makeCurrent();
+	else
+		glMan->makeOffscreenCurrent();
 }
 
 GameWidgetGL::~GameWidgetGL()
@@ -157,11 +158,14 @@ GameWidgetGL::~GameWidgetGL()
 
 	d->inputDriver->disableEvents();
 
+	// The game frees its textures and shaders, which needs a context of the share group current.
+	makeContextCurrent();
+	delete mGame;
+	mGame = nullptr;
+
 	delete d->gl;
 	delete d->am;
 	delete d;
-
-	delete mGame;
 }
 
 void GameWidgetGL::keyPressEvent(QKeyEvent* k)
@@ -243,13 +247,6 @@ void GameWidgetGL::keyReleaseEvent(QKeyEvent* k)
 #undef HANDLE_KEY
 }
 
-void GameWidgetGL::paintEvent(QPaintEvent*)
-{
-	d->gl->makeCurrent();
-	mGame->renderGame();
-	d->gl->swapBuffers();
-}
-
 void GameWidgetGL::closeEvent(QCloseEvent* event)
 {
 	if (mGame && mGame->m_settings->rankedMatch && mGame->countBoundPlayers() > 1) {
@@ -263,32 +260,26 @@ void GameWidgetGL::closeEvent(QCloseEvent* event)
 
 void GameWidgetGL::initialize()
 {
-	d->gl->makeCurrent();
+	if (d->ready)
+		return;
+	makeContextCurrent();
+	QOpenGLContext* context = QOpenGLContext::currentContext();
+	if (!context) {
+		qWarning("No OpenGL context: the game cannot start.");
+		return;
+	}
+	loadExtensions(context, &d->ext);
 	auto frontend = new FrontendGL(d->gl, d->audio, d->inputState, d->ext, this);
 
 	mGame->initGame(frontend, d->am);
 	connect(frontend, &FrontendGL::musicStateChanged, this, &GameWidgetGL::setupMusic);
 	connect(frontend, &FrontendGL::musicVolumeChanged, this, &GameWidgetGL::changeMusicVolume);
-	glEnable(GL_TEXTURE_2D);
-	glEnable(GL_DEPTH_TEST);
-	glDepthFunc(GL_ALWAYS);
-
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	glViewport(0, 0, width(), height());
-
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	glOrtho(0, 640, 480, 0, -100, 100);
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
-	d->gl->doneCurrent();
 
 	if (!mGame->m_channelName.empty())
 		mGame->m_network->createChannel(mGame->m_channelName, "", false, true);
 
 	d->ready = true;
-	d->nextFrame = timeGetTime() + 1000 / 60;
+	d->clock.start(static_cast<std::uint32_t>(timeGetTime()));
 }
 
 void GameWidgetGL::process()
@@ -296,11 +287,10 @@ void GameWidgetGL::process()
 	if (!d->ready || !mGame->m_runGame)
 		return;
 
-	quint64 now = timeGetTime();
+	const unsigned frames = d->clock.framesDue(static_cast<std::uint32_t>(timeGetTime()));
 
-	if (now >= d->nextFrame) {
-		d->gl->makeCurrent();
-		d->nextFrame += 1000 / 60;
+	if (frames > 0) {
+		makeContextCurrent();
 		mGame->playGame();
 
 		if (qApp->activeWindow() == window()) {
@@ -326,12 +316,10 @@ void GameWidgetGL::process()
 		}
 
 		// Frame skipping
-		while (now > d->nextFrame) {
+		for (unsigned i = 1; i < frames; ++i)
 			mGame->playGame();
-			d->nextFrame += 1000 / 60;
-		}
 
-		mGame->renderGame();
+		d->gl->update(); // paintGL draws the frame
 
 		if (!mGame->m_runGame) {
 			close();

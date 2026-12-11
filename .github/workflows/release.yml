@@ -1,0 +1,706 @@
+# Release builds: AppImage, Flatpak bundle and Windows zip and installer, plus a check that the
+# PKGBUILD builds. A tag v<version> also creates a draft GitHub release with SHA256SUMS, the
+# CycloneDX SBOM and signed build provenance for every file, and the notes from
+# .github/release-notes.md; the maintainer publishes the draft.
+# Pushes to ci/** build everything without releasing, to try changes before a tag.
+#
+# Authenticode signing through SignPath runs only for v* tags, and only once the repository
+# variable SIGNPATH_ORGANIZATION_ID is set (docs/code-signing.md); until then the Windows files
+# are built unsigned, exactly as on ci/**. When it runs, the windows job only stages; sign-stage
+# and sign-installer, which get the SignPath token through the protected 'signing' environment,
+# send files to SignPath and check what comes back, and package-signed, without the token, runs
+# the smoke test and builds the zip and installer. No job that holds the token runs anything
+# from the build or downloads tools.
+#
+# Every action is pinned to a full commit SHA, and the build tools the scripts under packaging/
+# and .github/ci/ download (linuxdeploy, appimagetool, the AppImage runtime, aqtinstall, NASM,
+# OpenSSL) by SHA-256. Not pinned here: Qt itself (aqtinstall checks each archive against the
+# SHA-256 in Qt's HTTPS repository index), the Flathub runtime, and Ubuntu and Arch packages,
+# which come signed from their distributions' repositories.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: ["ci/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  appimage:
+    name: AppImage (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    container:
+      image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    steps:
+      - name: Install git
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            $(grep -v '^#' packaging/appimage/ubuntu-packages.txt)
+
+      - name: Build AppImage
+        run: packaging/appimage/build-appimage.sh "$RUNNER_TEMP/appimage" dist
+
+      - name: Record checksums
+        id: sums
+        # The release job checks every downloaded file against these, so a file another job
+        # uploads under the same name can't take this one's place.
+        run: |
+          sums=$(cd dist && sha256sum -- *.AppImage components-appimage.json)
+          # POSIX sh: the AppImage job's container runs steps with sh, not bash.
+          echo "sums=$(printf '%s\n' "$sums" | tr '\n' ';')" >> "$GITHUB_OUTPUT"
+
+      - name: Keep AppImage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 7 }}
+
+      - name: Keep the AppImage's component list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-appimage
+          path: dist/components-appimage.json
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 7 }}
+
+  flatpak:
+    name: Flatpak (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update
+          # elfutils: flatpak-builder runs eu-strip on the host.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - name: Build Flatpak
+        run: |
+          version=$(sed -n 's/^project(puyovs VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
+            --repo="$RUNNER_TEMP/repo" "$RUNNER_TEMP/build" packaging/flatpak/io.github.logm1lo.PuyoVS.yaml
+          mkdir -p dist
+          flatpak build-bundle "$RUNNER_TEMP/repo" "dist/PuyoVS-$version-x86_64.flatpak" io.github.logm1lo.PuyoVS \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      - name: List the Flatpak runtime
+        # The bundle needs the KDE runtime from Flathub; the SBOM names the exact commit built against.
+        run: |
+          manifest=packaging/flatpak/io.github.logm1lo.PuyoVS.yaml
+          runtime=$(sed -n "s/^runtime: *\([A-Za-z0-9.]*\)$/\1/p" "$manifest")
+          branch=$(sed -n "s/^runtime-version: *'\([0-9.]*\)'$/\1/p" "$manifest")
+          commit=$(flatpak info --user --show-commit "$runtime//$branch")
+          [[ $runtime =~ ^[A-Za-z0-9.]+$ && $branch =~ ^[0-9.]+$ && $commit =~ ^[0-9a-f]{64}$ ]] || {
+            echo "unexpected runtime '$runtime' '$branch' '$commit'" >&2; exit 1; }
+          printf '[{"name": "%s", "version": "%s (commit %s)", "package": "flatpak", "url": "https://flathub.org/"}]\n' \
+            "$runtime" "$branch" "$commit" > dist/components-flatpak.json
+          cat dist/components-flatpak.json
+
+      - name: Record checksums
+        id: sums
+        run: |
+          sums=$(cd dist && sha256sum -- *.flatpak components-flatpak.json)
+          # POSIX sh: the AppImage job's container runs steps with sh, not bash.
+          echo "sums=$(printf '%s\n' "$sums" | tr '\n' ';')" >> "$GITHUB_OUTPUT"
+
+      - name: Keep Flatpak
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 7 }}
+
+      - name: Keep the Flatpak's component list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-flatpak
+          path: dist/components-flatpak.json
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 7 }}
+
+  windows:
+    name: Windows (x64)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    outputs:
+      sign: ${{ env.SIGN }}
+      stage-artifact-id: ${{ steps.unsigned-stage.outputs.artifact-id }}
+      sums: ${{ steps.sums.outputs.sums }}
+    env:
+      QT_VERSION: 6.12.1
+      QT_ARCH: win64_msvc2022_64
+      # 'true' only for v* tags once SignPath is set up (docs/code-signing.md). Then this job only
+      # stages, and sign-stage, package-signed and sign-installer do the rest. This job never sees
+      # the SignPath token.
+      SIGN: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Qt
+        shell: pwsh
+        run: >-
+          pwsh .github/ci/install-qt.ps1 -Version $env:QT_VERSION -Arch $env:QT_ARCH
+          -Work "$env:RUNNER_TEMP\aqt"
+
+      - name: Set up MSVC
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "No Visual Studio with the x64 C++ tools" }
+          $vars = cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set"
+          foreach ($line in $vars) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            }
+          }
+
+      - name: Build OpenSSL
+        shell: pwsh
+        run: >-
+          pwsh .github/ci/build-openssl.ps1
+          -Prefix "$env:RUNNER_TEMP\openssl" -Work "$env:RUNNER_TEMP\openssl-build"
+
+      - name: Configure
+        shell: pwsh
+        run: >-
+          cmake --preset windows-release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT"
+          "-DOPENSSL_ROOT_DIR=$env:OPENSSL_ROOT" -DPVS_USE_KEYCHAIN=OFF -DPVS_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build --preset windows-release
+
+      - name: Package
+        if: env.SIGN != 'true'
+        shell: pwsh
+        run: >-
+          pwsh packaging/windows/package-windows.ps1 -Build .build-windows-release
+          -Stage "$env:RUNNER_TEMP\stage" -Out dist
+
+      - name: Record checksums
+        if: env.SIGN != 'true'
+        id: sums
+        shell: pwsh
+        run: |
+          $lines = foreach ($f in @(Get-ChildItem -Path dist/* -File -Include *.zip, *-setup.exe, components-windows.json | ForEach-Object FullName)) {
+            "$((Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLowerInvariant())  $(Split-Path -Leaf $f)"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "sums=$($lines -join ';');"
+
+      - name: Keep Windows files
+        if: env.SIGN != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-windows
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 7 }}
+
+      - name: Keep the Windows component list
+        if: env.SIGN != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-windows
+          path: dist/components-windows.json
+          if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 7 }}
+
+      - name: Stage for signing
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          pwsh packaging/windows/package-windows.ps1 -Build .build-windows-release `
+            -Stage "$env:RUNNER_TEMP\stage" -Out dist -Phase Stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the unsigned stage
+        if: env.SIGN == 'true'
+        id: unsigned-stage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-stage
+          path: ${{ runner.temp }}/stage
+          if-no-files-found: error
+          retention-days: 30
+
+  # Signed tag builds only, in three jobs. The two that hold the SignPath token (sign-stage and
+  # sign-installer) run only the checked-out scripts and the pinned SignPath action: nothing from
+  # the build is executed there. The server smoke test and Inno Setup run in package-signed,
+  # which has no token. The token is a secret of the 'signing' environment, which only v* tags
+  # may deploy to and which needs the maintainer's approval (docs/code-signing.md).
+  sign-stage:
+    name: Sign the Windows executables
+    needs: windows
+    if: needs.windows.outputs.sign == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 200
+    environment: signing
+    permissions:
+      contents: read
+      actions: read # the SignPath connector reads this run's artifacts
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the unsigned stage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.windows.outputs.stage-artifact-id }}
+          path: ${{ runner.temp }}/stage
+
+      - name: Record the unsigned stage
+        shell: pwsh
+        run: pwsh .github/ci/stage-manifest.ps1 -Stage "$env:RUNNER_TEMP\stage" -Write "$env:RUNNER_TEMP\stage-manifest.json"
+
+      - name: Sign the executables
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: stage
+          github-artifact-id: ${{ needs.windows.outputs.stage-artifact-id }}
+          wait-for-completion: true
+          # Every request waits for manual approval in SignPath.
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: ${{ runner.temp }}/signed-stage
+
+      - name: Check the signed stage
+        shell: pwsh
+        env:
+          SIGNER_SUBJECT: ${{ vars.SIGNPATH_SIGNER_SUBJECT }}
+        run: |
+          pwsh .github/ci/stage-manifest.ps1 -Stage "$env:RUNNER_TEMP\signed-stage" -Check "$env:RUNNER_TEMP\stage-manifest.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($exe in 'PuyoVS.exe', 'puyovs-server.exe') {
+            pwsh .github/ci/check-signature.ps1 -Path (Join-Path "$env:RUNNER_TEMP\signed-stage" $exe) -Subject $env:SIGNER_SUBJECT
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Upload the signed stage
+        id: signed-stage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-stage
+          path: ${{ runner.temp }}/signed-stage
+          if-no-files-found: error
+          retention-days: 30
+    outputs:
+      artifact-id: ${{ steps.signed-stage.outputs.artifact-id }}
+
+  package-signed:
+    name: Package the signed Windows files
+    needs: sign-stage
+    runs-on: windows-2025
+    timeout-minutes: 30
+    outputs:
+      zip-artifact-id: ${{ steps.zip.outputs.artifact-id }}
+      installer-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up MSVC
+        # Only for dumpbin, so the hardening check covers CFG, CET and /GS again after signing.
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "No Visual Studio with the x64 C++ tools" }
+          $vars = cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set"
+          foreach ($line in $vars) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            }
+          }
+
+      - name: Download the signed stage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign-stage.outputs.artifact-id }}
+          path: ${{ runner.temp }}/signed-stage
+
+      - name: Package
+        # Checks the signatures again, runs the server smoke test and the hardening check on the
+        # signed files, then builds the zip and the installer.
+        shell: pwsh
+        env:
+          SIGNER_SUBJECT: ${{ vars.SIGNPATH_SIGNER_SUBJECT }}
+        run: |
+          pwsh packaging/windows/package-windows.ps1 -Build unused `
+            -Stage "$env:RUNNER_TEMP\signed-stage" -Out dist -Phase Package -RequireSigned -SignerSubject $env:SIGNER_SUBJECT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Record checksums
+        id: sums
+        shell: pwsh
+        run: |
+          $lines = foreach ($f in @(Get-ChildItem -Path dist/* -File -Include *.zip, components-windows.json | ForEach-Object FullName)) {
+            "$((Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLowerInvariant())  $(Split-Path -Leaf $f)"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "sums=$($lines -join ';');"
+
+      - name: Keep the zip
+        id: zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-zip
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload the unsigned installer
+        id: unsigned-installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-installer
+          path: dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Keep the Windows component list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-windows
+          path: dist/components-windows.json
+          if-no-files-found: error
+          retention-days: 30
+
+  sign-installer:
+    name: Sign the Windows installer
+    needs: package-signed
+    runs-on: windows-2025
+    timeout-minutes: 200
+    environment: signing
+    permissions:
+      contents: read
+      actions: read # the SignPath connector reads this run's artifacts
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign the installer
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ needs.package-signed.outputs.installer-artifact-id }}
+          wait-for-completion: true
+          # Every request waits for manual approval in SignPath.
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: ${{ runner.temp }}/signed-installer
+
+      - name: Check the signed installer
+        shell: pwsh
+        env:
+          SIGNER_SUBJECT: ${{ vars.SIGNPATH_SIGNER_SUBJECT }}
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(puyovs VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
+          $name = "PuyoVS-$version-windows-x64-setup.exe"
+          $signed = @(Get-ChildItem "$env:RUNNER_TEMP\signed-installer" -File)
+          if ($signed.Count -ne 1 -or $signed[0].Name -cne $name) {
+            throw "expected exactly $name back from signing, got: $($signed.Name -join ', ')"
+          }
+          pwsh .github/ci/check-signature.ps1 -Path $signed[0].FullName -Subject $env:SIGNER_SUBJECT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item $signed[0].FullName (Join-Path dist $name)
+
+      - name: Download the zip
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package-signed.outputs.zip-artifact-id }}
+          path: dist
+
+      - name: Record checksums
+        id: sums
+        shell: pwsh
+        run: |
+          $lines = foreach ($f in @(Get-ChildItem dist -File -Filter *-setup.exe | ForEach-Object FullName)) {
+            "$((Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLowerInvariant())  $(Split-Path -Leaf $f)"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "sums=$($lines -join ';');"
+
+      - name: Keep Windows files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-windows
+          path: |
+            dist/*.zip
+            dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  arch:
+    name: PKGBUILD (Arch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: archlinux:latest@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc
+    steps:
+      - name: Install git
+        run: pacman -Syu --noconfirm --needed git
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: makepkg and namcap
+        run: packaging/arch/ci-makepkg.sh "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$RUNNER_TEMP/pkg"
+
+  sbom-check:
+    name: SBOM (check only)
+    # On ci/** pushes: the release job's SBOM step with the real component lists, without
+    # releasing, so a broken list shows up before a tag.
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    needs: [appimage, flatpak, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Download sbom-appimage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-appimage
+          path: ${{ runner.temp }}/sbom
+
+      - name: Download sbom-flatpak
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-flatpak
+          path: ${{ runner.temp }}/sbom
+
+      - name: Download sbom-windows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-windows
+          path: ${{ runner.temp }}/sbom
+
+      - name: Generate the SBOM
+        run: |
+          parts=()
+          for p in appimage flatpak windows; do
+            parts+=(--components "$RUNNER_TEMP/sbom/components-$p.json")
+          done
+          python3 tools/gen-sbom.py "${parts[@]}" -o "$RUNNER_TEMP/sbom.cdx.json"
+          python3 -c 'import json,sys
+          bom = json.load(open(sys.argv[1]))
+          for c in bom["components"]:
+              pkg = [p["value"] for p in c.get("properties", []) if p["name"] == "puyovs:package"]
+              print(pkg[0] if pkg else "source", c["name"], c["version"])' "$RUNNER_TEMP/sbom.cdx.json"
+
+  release:
+    name: Draft release
+    # The signing jobs are skipped when signing is off; then the windows job made the Windows files.
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v')
+      && needs.appimage.result == 'success' && needs.flatpak.result == 'success'
+      && needs.windows.result == 'success' && needs.arch.result == 'success'
+      && ((needs.windows.outputs.sign == 'true' && needs.sign-installer.result == 'success'
+           && needs.package-signed.result == 'success')
+          || (needs.windows.outputs.sign != 'true' && needs.sign-installer.result == 'skipped')) }}
+    needs: [appimage, flatpak, windows, package-signed, sign-installer, arch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # create the draft release
+      id-token: write # sign the provenance (Sigstore, keyless)
+      attestations: write # store the provenance
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check the tag matches the version
+        id: version
+        run: |
+          version=$(sed -n 's/^project(puyovs VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match project version $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download pkg-appimage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pkg-appimage
+          path: dist
+
+      - name: Download pkg-flatpak
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pkg-flatpak
+          path: dist
+
+      - name: Download pkg-windows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pkg-windows
+          path: dist
+
+      - name: Download sbom-appimage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-appimage
+          path: ${{ runner.temp }}/sbom
+
+      - name: Download sbom-flatpak
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-flatpak
+          path: ${{ runner.temp }}/sbom
+
+      - name: Download sbom-windows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-windows
+          path: ${{ runner.temp }}/sbom
+
+      - name: Check the release files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          expected="PuyoVS-$VERSION-windows-x64-setup.exe
+          PuyoVS-$VERSION-windows-x64.zip
+          PuyoVS-$VERSION-x86_64.AppImage
+          PuyoVS-$VERSION-x86_64.flatpak"
+          actual=$(cd dist && ls -1 | sort)
+          if [ "$actual" != "$(sort <<<"$expected")" ]; then
+            echo "unexpected release files:" >&2
+            echo "$actual" >&2
+            exit 1
+          fi
+
+      - name: Check the files against the checksums their jobs recorded
+        # Job outputs can only be set by the job itself, so a file another job uploaded under the
+        # same artifact or file name fails here.
+        env:
+          SUMS: >-
+            ${{ needs.appimage.outputs.sums }}${{ needs.flatpak.outputs.sums }}${{ needs.windows.outputs.sums
+            }}${{ needs.package-signed.outputs.sums }}${{ needs.sign-installer.outputs.sums }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          sums="$RUNNER_TEMP/expected.sums"
+          tr ';' '\n' <<<"$SUMS" | sed -e 's/^ *//' -e '/^$/d' > "$sums"
+          names=$(cut -c67- "$sums" | sort)
+          want=$(sort <<EOF
+          PuyoVS-$VERSION-windows-x64-setup.exe
+          PuyoVS-$VERSION-windows-x64.zip
+          PuyoVS-$VERSION-x86_64.AppImage
+          PuyoVS-$VERSION-x86_64.flatpak
+          components-appimage.json
+          components-flatpak.json
+          components-windows.json
+          EOF
+          )
+          if [ "$names" != "$want" ]; then
+            echo "the recorded checksums don't cover exactly the release files:" >&2
+            cat "$sums" >&2
+            exit 1
+          fi
+          (cd dist && grep -v '  components-' "$sums" | sha256sum --check --strict -)
+          (cd "$RUNNER_TEMP/sbom" && grep '  components-' "$sums" | sha256sum --check --strict -)
+
+      - name: SBOM and checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          parts=()
+          for p in appimage flatpak windows; do
+            parts+=(--components "$RUNNER_TEMP/sbom/components-$p.json")
+          done
+          python3 tools/gen-sbom.py --version "$VERSION" "${parts[@]}" -o "dist/puyovs-$VERSION.cdx.json"
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SIGNED: ${{ needs.sign-installer.result == 'success' }}
+        run: |
+          if [ "$SIGNED" = true ]; then
+            note='The Windows executables and installer are signed through SignPath Foundation: free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).'
+          else
+            note='The Windows files are not code-signed yet, so SmartScreen may warn the first time you start them. We have applied to [SignPath Foundation](https://signpath.org/) for free code signing.'
+          fi
+          # VERSION is digits and dots (checked above), and the notes are fixed text with no '|',
+          # '&' or backslash, so both are safe in a sed replacement ('|' as delimiter: the notes hold URLs).
+          sed -e "s|@VERSION@|$VERSION|g" -e "s|@SIGNING_NOTE@|$note|" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+          if grep -q '@[A-Z_]*@' "$RUNNER_TEMP/notes.md"; then
+            echo "unreplaced placeholder in the release notes" >&2
+            exit 1
+          fi
+          # The template comes first; GitHub's list of changes since the previous tag follows.
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --repo "$GITHUB_REPOSITORY" --title "PuyoVS $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes

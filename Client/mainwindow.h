@@ -4,6 +4,9 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPointer>
+
+#include <memory>
 
 #include "netclient.h"
 
@@ -11,6 +14,7 @@ class QListWidgetItem;
 class LanguageManager;
 class Settings;
 class GameManager;
+class CredentialStore;
 
 namespace Ui {
 class MainWindow;
@@ -21,7 +25,7 @@ class AssetManager;
 class AssetBundle;
 class Game;
 struct GameSettings;
-struct GameAssetSettings;
+class GameAssetSettings;
 struct RuleSetInfo;
 }
 
@@ -29,6 +33,13 @@ class GameWidgetGL;
 class CreateChatroomDialog;
 class PasswordDialog;
 class SearchDialog;
+class HostRoomDialog;
+class QLabel;
+class QPushButton;
+
+namespace pvs::room {
+class RoomHostThread;
+}
 
 class MainWindow : public QMainWindow {
 	Q_OBJECT
@@ -49,7 +60,6 @@ public:
 
 	bool isLoggedIn() const;
 
-	void reviewRulesDialog(ppvs::RuleSetInfo& rs);
 
 	void updateServerList();
 	QNetworkReply* serverListReply = nullptr;
@@ -80,11 +90,14 @@ public slots:
 	void updateJoinButton() const;
 	void showSettings();
 	void showTelemetryPrompt() const;
-	void on_StartupDialog_Finished(int result) const;
-	void on_SettingsDialog_Finished(int result);
-	void on_SearchDialog_Finished(int result);
-	void on_OfflineDialog_Finished(int result);
-	void on_CreateChatroomDialog_Finished(CreateChatroomDialog*) const;
+	// Once, on the first start that uses the per-user folder: offers to copy user content from an
+	// older Puyo VS folder (Client/importdata.h).
+	void offerOldDataImport();
+	void startupDialogFinished(int result) const;
+	void settingsDialogFinished(int result);
+	void searchDialogFinished(int result);
+	void offlineDialogFinished(int result);
+	void createChatroomDialogFinished(CreateChatroomDialog*) const;
 
 	int refreshAssetManagerTemplate();
 
@@ -130,9 +143,14 @@ private slots:
 	void on_ActionSearch_triggered();
 
 private:
+	void startReleaseCheck();
 	void loggedIn() const;
 	void showError(QString message);
 	void startRankedMatch(bool tsu) const;
+	void showHostRoom();
+	void joinOwnRoom(const QString& invite, const QString& password);
+	void updateHostRoomButton() const;
+	void updateLegacyLoginNote() const;
 	void spectateRankedMatch(bool tsu) const;
 
 	int userLevel = 0;
@@ -143,9 +161,22 @@ private:
 	GameManager* gameManager = nullptr;
 	QString motd;
 	bool passEdited = false;
+	// The password box shows a placeholder for a saved hash, not a typed password. It must never
+	// be hashed: that saved the hash of "*********" for another server or after a refused login.
+	bool passPlaceholder = false;
+	void clearPasswordPlaceholder();
+	std::unique_ptr<CredentialStore> credentials;
+	mutable QString passHash; // legacy login hash for the current server and user
 	bool showSettingsDlg = false;
 	bool showSearchDlg = false;
 	SearchDialog* searchDlg = nullptr;
+	// A room this player hosts (Host room), on its own thread; runs until stopped or quit.
+	std::unique_ptr<pvs::room::RoomHostThread> roomHost;
+	QPointer<HostRoomDialog> hostRoomDlg;
+	QPushButton* hostRoomButton = nullptr;
+	// Set while "Join my room" logs in: the room password is not remembered.
+	bool joiningOwnRoom = false;
+	QLabel* legacyLoginNote = nullptr; // under the server box, for servers that are not invites
 	// This object gets imprinted into all Puyolib::Game instances
 	ppvs::AssetManager* assetManagerTemplate = nullptr;
 	ppvs::GameSettings* mGameSettings = nullptr;

@@ -5,10 +5,10 @@
 
 PasswordDialog::PasswordDialog(QWidget* parent, GameManager* gameManager, NetChannel chan, bool isSpectating)
 	: QDialog(parent)
+	, ui(new Ui::PasswordDialog)
 	, gameManager(gameManager)
 	, chan(chan)
 	, isSpectating(isSpectating)
-	, ui(new Ui::PasswordDialog)
 {
 	ui->setupUi(this);
 	connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);

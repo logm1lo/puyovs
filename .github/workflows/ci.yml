@@ -1,0 +1,233 @@
+# Builds and tests on the supported Linux distributions and on Windows (MSVC x64).
+# Every action is pinned to a full commit SHA, which Dependabot keeps current; the container image
+# digests below are bumped by hand.
+
+name: CI
+
+on:
+  push:
+    branches: [master, "hardening/**", "ci/**"]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Qt 6.4, the oldest Qt we support; also the system libvorbis path.
+          - name: ubuntu-24.04
+            image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+            family: debian
+            configure: -DPVS_BUNDLED_VORBIS=OFF
+          - name: debian-13
+            image: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+            family: debian
+          - name: fedora-45
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+            family: fedora
+          # Newest GCC: also runs the ASan + UBSan build.
+          - name: archlinux
+            image: archlinux:latest@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc
+            family: arch
+            asan: true
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Install build dependencies
+        env:
+          FAMILY: ${{ matrix.family }}
+        run: |
+          case "$FAMILY" in
+            debian)
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                ca-certificates git g++ cmake ninja-build pkg-config binutils python3 \
+                libpulse-dev libasound2-dev libx11-dev libxext-dev libgl-dev qt6-base-dev libqt6opengl6-dev \
+                libvorbis-dev libogg-dev libssl-dev
+              ;;
+            fedora)
+              dnf install -y --setopt=install_weak_deps=False \
+                git gcc-c++ cmake ninja-build pkgconf-pkg-config binutils python3 \
+                pulseaudio-libs-devel alsa-lib-devel libX11-devel libXext-devel mesa-libGL-devel qt6-qtbase-devel \
+                libvorbis-devel libogg-devel openssl-devel
+              ;;
+            arch)
+              pacman -Syu --noconfirm --needed \
+                git gcc cmake ninja pkgconf binutils python \
+                libpulse alsa-lib libx11 libxext mesa qt6-base libvorbis libogg openssl
+              ;;
+          esac
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Configure
+        env:
+          EXTRA: ${{ matrix.configure }}
+        run: cmake --preset linux-release $EXTRA
+
+      - name: Build
+        run: cmake --build --preset linux-release
+
+      - name: Test
+        run: ctest --preset linux-release
+
+      - name: Check hardening
+        run: tools/check-hardening.sh .build-linux-release/Client/PuyoVS .build-linux-release/Server/puyovs-server
+
+      - name: Configure (ASan + UBSan)
+        if: matrix.asan
+        run: cmake --preset linux-asan
+
+      - name: Build (ASan + UBSan)
+        if: matrix.asan
+        run: cmake --build --preset linux-asan
+
+      - name: Test (ASan + UBSan)
+        if: matrix.asan
+        run: ctest --preset linux-asan
+
+      - name: Keep test logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testlog-${{ matrix.name }}
+          path: .build-*/Testing/Temporary/LastTest*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows (MSVC x64)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      # 6.10 and 6.11 no longer get open-source security fixes. aqtinstall runs from a pinned
+      # commit until a release reads 6.11+'s repository layout; see .github/ci/install-qt.ps1.
+      QT_VERSION: 6.12.1
+      QT_ARCH: win64_msvc2022_64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Qt
+        shell: pwsh
+        run: >-
+          pwsh .github/ci/install-qt.ps1 -Version $env:QT_VERSION -Arch $env:QT_ARCH
+          -Work "$env:RUNNER_TEMP\aqt"
+
+      - name: Set up MSVC
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "No Visual Studio with the x64 C++ tools" }
+          $vars = cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set"
+          foreach ($line in $vars) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            }
+          }
+
+      - name: Build OpenSSL
+        # OpenSSL 3.5 LTS from the official release, hash and signature checked; see the
+        # script. Qt's own Windows package is 3.0.16, from a branch out of support since
+        # September 2026. Built on every run: no cache that later runs would have to trust.
+        shell: pwsh
+        run: >-
+          pwsh .github/ci/build-openssl.ps1
+          -Prefix "$env:RUNNER_TEMP\openssl" -Work "$env:RUNNER_TEMP\openssl-build"
+
+      - name: Configure
+        shell: pwsh
+        run: >-
+          cmake --preset windows-release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT"
+          "-DOPENSSL_ROOT_DIR=$env:OPENSSL_ROOT" -DPVS_USE_KEYCHAIN=OFF
+
+      - name: Build
+        # -k 0: keep going after an error, so one run lists every failing file.
+        run: cmake --build --preset windows-release -- -k 0
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+          SDL_AUDIODRIVER: dummy
+        run: ctest --preset windows-release
+
+      - name: Check hardening
+        shell: pwsh
+        run: pwsh tools/check-hardening.ps1 .build-windows-release/Client/PuyoVS.exe .build-windows-release/Server/puyovs-server.exe
+
+      - name: Package (as a release would, unsigned)
+        # The release's staging runs here too, so a change that breaks it, or drops qt.conf and
+        # its relocated-prefix check, fails on the pull request and not at tag time. Staged and
+        # packaged in two phases, the way a signed release does it.
+        shell: pwsh
+        run: |
+          $stage = "$env:RUNNER_TEMP\stage"
+          $out = "$env:RUNNER_TEMP\package"
+          pwsh packaging/windows/package-windows.ps1 -Build .build-windows-release -Stage $stage -Out $out -Phase Stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh packaging/windows/package-windows.ps1 -Build .build-windows-release -Stage $stage -Out $out -Phase Package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content "$out\components-windows.json"
+
+      - name: Check the signing round-trip guard
+        # .github/ci/stage-manifest.ps1 is what a signed release relies on to make sure SignPath
+        # only changed the two executables. Simulated here: changed executables must pass; an
+        # unchanged executable, a changed DLL, an added file or a missing one must be refused.
+        shell: pwsh
+        run: |
+          $stage = "$env:RUNNER_TEMP\stage"
+          $manifest = "$env:RUNNER_TEMP\stage-manifest.json"
+          pwsh .github/ci/stage-manifest.ps1 -Stage $stage -Write $manifest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          function Test-Copy([string] $Name, [string[]] $Touch, [bool] $ShouldPass, [scriptblock] $Also) {
+            $copy = "$env:RUNNER_TEMP\manifest-$Name"
+            Copy-Item -Recurse $stage $copy
+            if ($Also) { & $Also $copy }
+            foreach ($f in $Touch) {
+              $file = Join-Path $copy $f
+              # A missing file would make the check fail for the wrong reason.
+              if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "test file missing from the stage: $f" }
+              [IO.File]::AppendAllText($file, 'x')
+            }
+            pwsh .github/ci/stage-manifest.ps1 -Stage $copy -Check $manifest
+            $passed = $LASTEXITCODE -eq 0
+            Remove-Item -Recurse -Force $copy
+            if ($passed -ne $ShouldPass) { throw "stage-manifest check '$Name' gave $passed, expected $ShouldPass" }
+            Write-Host "ok  $Name"
+          }
+          Test-Copy 'signed-exes' @('PuyoVS.exe', 'puyovs-server.exe') $true
+          Test-Copy 'one-exe-unsigned' @('PuyoVS.exe') $false
+          Test-Copy 'dll-changed' @('PuyoVS.exe', 'puyovs-server.exe', 'Qt6Core.dll') $false
+          Test-Copy 'file-added' @('PuyoVS.exe', 'puyovs-server.exe') $false { param($c) Set-Content (Join-Path $c 'extra.dll') 'x' }
+          Test-Copy 'file-missing' @('PuyoVS.exe', 'puyovs-server.exe') $false { param($c) Remove-Item (Join-Path $c 'qt.conf') }
+          exit 0
+
+      - name: Keep test logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testlog-windows
+          path: .build-*/Testing/Temporary/LastTest*.log
+          retention-days: 7
+          if-no-files-found: ignore
