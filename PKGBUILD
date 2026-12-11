@@ -8,7 +8,7 @@
 # 6.1 checksums git sources), so a tag moved later no longer matches.
 
 pkgname=puyovs
-pkgver=32.1.0
+pkgver=32.1.1
 pkgrel=1
 pkgdesc='Falling-block puzzle game with online play and private rooms (security-maintained fork)'
 arch=('x86_64')
