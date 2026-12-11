@@ -3,7 +3,8 @@
 Windows releases of PuyoVS are meant to be Authenticode-signed through SignPath Foundation, which
 offers free code signing to open source projects.
 
-**Status:** applied for, not active yet. Until SignPath Foundation accepts the project, the
+**Status:** not active. SignPath Foundation declined the first application (December 2026)
+because the project is not widely known yet; we can apply again once it is. Until then the
 Windows zip and installer are unsigned and Windows SmartScreen warns when they are first started.
 Every release file already comes with a SHA-256 checksum and a signed build provenance
 attestation (see the README, "Checking a download"), which work without Authenticode.

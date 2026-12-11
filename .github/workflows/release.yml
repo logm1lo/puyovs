@@ -691,7 +691,7 @@ jobs:
           if [ "$SIGNED" = true ]; then
             note='The Windows executables and installer are signed through SignPath Foundation: free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).'
           else
-            note='The Windows files are not code-signed yet, so SmartScreen may warn the first time you start them. We have applied to [SignPath Foundation](https://signpath.org/) for free code signing.'
+            note='The Windows files are not code-signed yet, so SmartScreen may warn the first time you start them. Check them with the checksums and provenance attestations below.'
           fi
           # VERSION is digits and dots (checked above), and the notes are fixed text with no '|',
           # '&' or backslash, so both are safe in a sed replacement ('|' as delimiter: the notes hold URLs).
