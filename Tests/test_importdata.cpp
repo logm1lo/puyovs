@@ -249,6 +249,24 @@ int main()
 		CHECK(limited.limitReached && limited.copied == 1);
 	}
 
+	// The pack folder name rule, on every system (Windows can't create most of these names, so the
+	// copy below only tries them elsewhere).
+	CHECK(isPackFolderName("[PP20] Amitie"));
+	CHECK(isPackFolderName("Arle"));
+	CHECK(isPackFolderName("CONSOLE"));
+	CHECK(isPackFolderName("v1.2"));
+	CHECK(!isPackFolderName("Arle."));
+	CHECK(!isPackFolderName("Arle "));
+	CHECK(!isPackFolderName("CON"));
+	CHECK(!isPackFolderName("con.x"));
+	CHECK(!isPackFolderName("Lpt9"));
+	CHECK(!isPackFolderName("NUL.txt"));
+	CHECK(!isPackFolderName("a:b"));
+	CHECK(!isPackFolderName(".."));
+	CHECK(!isPackFolderName("a/b"));
+	CHECK(!isPackFolderName("a\\b"));
+	CHECK(!isPackFolderName(""));
+
 	// Pack names Windows would change or refuse, a stray marker at the pack root, folders that
 	// would end up empty, and bounded work on packs full of skipped entries.
 	{
@@ -256,10 +274,13 @@ int main()
 		write(pack + "/icon.png", "stray marker at the root");
 		write(pack + "/[PP20] A/field.png", "field");
 		write(pack + "/[PP20] A/tools/x.exe", "exe");
-		write(pack + "/Arle./field.png", "trailing dot");
-		write(pack + "/Arle /field.png", "trailing space");
 		write(pack + "/CON.x/field.png", "device name");
 #ifndef _WIN32
+		// Windows itself strips a trailing dot or space ("Arle." becomes "Arle") and refuses a
+		// colon, so these names only exist on other systems. isPackFolderName is tested for them
+		// on every system above.
+		write(pack + "/Arle./field.png", "trailing dot");
+		write(pack + "/Arle /field.png", "trailing space");
 		write(pack + "/a:b/field.png", "colon");
 #endif
 		const QStringList found = characterPackFolders(pack);
@@ -271,8 +292,11 @@ int main()
 		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/icon.png"));
 		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/pack2"));
 		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/CON.x"));
+#ifndef _WIN32
 		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/Arle."));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/Arle "));
 		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/a:b"));
+#endif
 
 		const QString noisy = tmp.filePath("noisy");
 		write(noisy + "/C/icon.png", "icon");

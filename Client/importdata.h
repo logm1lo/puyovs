@@ -55,6 +55,9 @@ ImportResult importUserContent(const QString& oldRoot, const QString& dataRoot, 
 constexpr int kMaxPackCharacters = 200;
 constexpr int kMaxPackEntries = 4096;
 
+// The folder name rule above.
+bool isPackFolderName(const QString& name);
+
 bool isCharacterFolder(const QString& folder);
 
 // The character folders in `folder`: its direct subfolders that are character folders (links and

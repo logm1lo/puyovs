@@ -290,12 +290,17 @@ int main(int argc, char** argv)
 		CHECK(installKind(f) == InstallKind::None);
 	}
 
-	// Swapping the AppImage.
+	// Swapping the AppImage (Linux only; on Windows it refuses and changes nothing).
 	{
 		const QString current = tmp.filePath("PuyoVS.AppImage");
 		const QString downloaded = tmp.filePath(".PuyoVS.AppImage.part");
 		write(current, "old");
 		write(downloaded, "new");
+#ifdef _WIN32
+		CHECK(!swapAppImage(current, downloaded));
+		CHECK(read(current) == "old");
+		CHECK(!QFile::exists(current + ".old"));
+#else
 		CHECK(swapAppImage(current, downloaded));
 		CHECK(read(current) == "new");
 		CHECK(read(current + ".old") == "old");
@@ -306,6 +311,7 @@ int main(int argc, char** argv)
 		CHECK(!swapAppImage(current, tmp.filePath("missing.part")));
 		CHECK(read(current) == "new");
 		CHECK(!QFile::exists(current + ".old"));
+#endif
 	}
 
 	TEST_MAIN_END();

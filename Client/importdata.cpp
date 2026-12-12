@@ -219,8 +219,6 @@ ImportResult importUserContent(const QString& oldRoot, const QString& dataRoot, 
 	return result;
 }
 
-namespace {
-
 // isSafeFolderName, plus what Windows would change or refuse: a trailing dot or space (Win32
 // drops them, so "Arle." would merge into "Arle") and the reserved device names.
 bool isPackFolderName(const QString& name)
@@ -235,8 +233,6 @@ bool isPackFolderName(const QString& name)
 			return false;
 	}
 	return true;
-}
-
 }
 
 bool isCharacterFolder(const QString& folder)
