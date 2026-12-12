@@ -49,6 +49,8 @@ add_executable(PuyoVS WIN32
     rulesdialog.cpp
     jsonsafe.cpp
     releasecheck.cpp
+    updatecheck.cpp
+    updater.cpp
     richtext.cpp
     chatlogpath.cpp
     chatroomtextedit.cpp
@@ -96,6 +98,9 @@ add_executable(PuyoVS WIN32
     rulesdialog.h
     jsonsafe.h
     releasecheck.h
+    updatecheck.h
+    updatekeys.h
+    updater.h
     richtext.h
     chatlogpath.h
     version.h
@@ -156,6 +161,10 @@ target_link_libraries(PuyoVS
     Qt6::Network
     OpenGL::GL
 )
+
+# Ed25519 signatures on updates (updatecheck.cpp). PvsServer already needs OpenSSL 3.
+find_package(OpenSSL 3.0 REQUIRED)
+target_link_libraries(PuyoVS OpenSSL::Crypto)
 
 # Login hash in the OS keychain (Windows Credential Manager, Secret Service, KWallet).
 option(PVS_USE_KEYCHAIN "Store the login in the system keychain with QtKeychain" ON)

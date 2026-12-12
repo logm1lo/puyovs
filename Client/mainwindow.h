@@ -93,6 +93,9 @@ public slots:
 	// Once, on the first start that uses the per-user folder: offers to copy user content from an
 	// older Puyo VS folder (Client/importdata.h).
 	void offerOldDataImport();
+	// Asks for an older Puyo VS folder and copies its user content. Returns true when files were
+	// copied. Used at first start and from Settings.
+	bool importOldData(QWidget* parent);
 	void startupDialogFinished(int result) const;
 	void settingsDialogFinished(int result);
 	void searchDialogFinished(int result);
@@ -168,6 +171,7 @@ private:
 	std::unique_ptr<CredentialStore> credentials;
 	mutable QString passHash; // legacy login hash for the current server and user
 	bool showSettingsDlg = false;
+	bool importRunning = false;
 	bool showSearchDlg = false;
 	SearchDialog* searchDlg = nullptr;
 	// A room this player hosts (Host room), on its own thread; runs until stopped or quit.

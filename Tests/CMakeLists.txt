@@ -15,6 +15,14 @@ target_link_libraries(test_releasecheck Qt6::Core Qt6::Network)
 target_compile_features(test_releasecheck PRIVATE cxx_std_17)
 add_test(NAME releasecheck COMMAND test_releasecheck)
 
+# Self-update checks: manifest, Ed25519 signature (OpenSSL, as in the client), version rules,
+# downloaded file, install kind, AppImage swap.
+find_package(OpenSSL 3.0 REQUIRED)
+add_executable(test_updater test_updater.cpp ../Client/updatecheck.cpp)
+target_link_libraries(test_updater Qt6::Core OpenSSL::Crypto)
+target_compile_features(test_updater PRIVATE cxx_std_17)
+add_test(NAME updater COMMAND test_updater)
+
 add_executable(test_formatmessage test_formatmessage.cpp ../Client/formatmessage.cpp)
 target_link_libraries(test_formatmessage Qt6::Core)
 target_compile_features(test_formatmessage PRIVATE cxx_std_17)
@@ -32,7 +40,7 @@ target_link_libraries(test_paths Qt6::Core)
 target_compile_features(test_paths PRIVATE cxx_std_17)
 add_test(NAME paths COMMAND test_paths)
 
-add_executable(test_importdata test_importdata.cpp ../Client/importdata.cpp)
+add_executable(test_importdata test_importdata.cpp ../Client/importdata.cpp ../Puyolib/AssetPath.cpp)
 target_link_libraries(test_importdata Qt6::Core)
 target_compile_features(test_importdata PRIVATE cxx_std_17)
 add_test(NAME importdata COMMAND test_importdata)
@@ -171,6 +179,7 @@ add_executable(test_json_files test_json_files.cpp ../Client/settings.cpp ../Cli
 set_target_properties(test_json_files PROPERTIES AUTOMOC ON)
 target_link_libraries(test_json_files Qt6::Widgets JsonCpp::JsonCpp)
 target_compile_features(test_json_files PRIVATE cxx_std_17)
+target_compile_definitions(test_json_files PRIVATE PVS_LANGUAGE_DIR="${CMAKE_SOURCE_DIR}/Assets/Language")
 add_test(NAME json_files COMMAND test_json_files)
 set_tests_properties(json_files PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QtGlobal>
 
 #include <functional>
@@ -20,12 +21,14 @@
 struct ImportLimits {
 	qint64 maxFiles = 50000;
 	qint64 maxBytes = 8LL * 1024 * 1024 * 1024;
+	qint64 maxEntries = 500000; // files and folders looked at, copied or not
 };
 
 struct ImportResult {
 	qint64 copied = 0;
 	qint64 skipped = 0; // links and junctions, special files, files already there, names that would leave
 	qint64 bytes = 0;
+	qint64 visited = 0; // entries looked at
 	bool limitReached = false;
 	bool cancelled = false;
 	bool failed = false; // a copy or folder creation failed
@@ -41,4 +44,26 @@ bool hasNoUserContent(const QString& dataRoot);
 
 // progress is called after each copied file with the count so far; returning false cancels.
 ImportResult importUserContent(const QString& oldRoot, const QString& dataRoot, const ImportLimits& limits = {},
+	const std::function<bool(qint64)>& progress = {});
+
+// Character packs, such as the PP20 pack once it is unzipped: a folder of character folders, or
+// one character folder. A character folder holds field.png, icon.png, name.png or select.png
+// (any case), or a Voice or Animation folder. Each one is copied to User/Characters/<its name>
+// with the same rules as above, and only the file types the game reads from a character are
+// copied (png, jpg, jpeg, wav, ogg, xml). Folder names must pass ppvs::isSafeFolderName and
+// must not end in a dot or space or be a Windows device name (CON, NUL, COM1, ...).
+constexpr int kMaxPackCharacters = 200;
+constexpr int kMaxPackEntries = 4096;
+
+// The folder name rule above.
+bool isPackFolderName(const QString& name);
+
+bool isCharacterFolder(const QString& folder);
+
+// The character folders in `folder`: its direct subfolders that are character folders (links and
+// junctions skipped, at most kMaxPackCharacters, from the first kMaxPackEntries entries), or,
+// when it has none, the folder itself if it is one. Empty when `folder` is not a character pack.
+QStringList characterPackFolders(const QString& folder);
+
+ImportResult importCharacterPack(const QString& folder, const QString& dataRoot, const ImportLimits& limits = {},
 	const std::function<bool(qint64)>& progress = {});

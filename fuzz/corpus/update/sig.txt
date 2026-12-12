@@ -1,0 +1,2 @@
+{"format":1,"version":"32.2.0","expires":"2027-06-01","files":{"windows-setup":{"name":"PuyoVS-32.2.0-windows-x64-setup.exe","size":1000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"appimage":{"name":"PuyoVS-32.2.0-x86_64.AppImage","size":2000,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==

@@ -6,6 +6,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QTabBar>
@@ -45,6 +46,7 @@
 #include "startupdialog.h"
 #include "telemetrydialog.h"
 #include "releasecheck.h"
+#include "updater.h"
 #include <QDesktopServices>
 #include <QRegularExpression>
 
@@ -538,6 +540,13 @@ void MainWindow::showSettings()
 	if (!showSettingsDlg) {
 		SettingsDialog* settingsDlg = new SettingsDialog(languageManager, assetManagerTemplate);
 		connect(settingsDlg, &QDialog::finished, this, &MainWindow::settingsDialogFinished);
+		connect(settingsDlg, &SettingsDialog::importRequested, this, [this, settingsDlg] {
+			// The import runs its own dialogs and event loops; the settings dialog could be gone
+			// when it returns.
+			const QPointer<SettingsDialog> dialog(settingsDlg);
+			if (importOldData(settingsDlg) && dialog)
+				dialog->reloadFileLists();
+		});
 		settingsDlg->show();
 		showSettingsDlg = true;
 	}
@@ -554,60 +563,104 @@ void MainWindow::showTelemetryPrompt() const
 	delete telemetryDialog;
 }
 
+namespace {
+
+// The folder where the 2014 Linux release was commonly unpacked, when it is there.
+QString oldInstallSuggestion()
+{
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+	const QString old = QDir::homePath() + "/.local/share/puyovs";
+	if (looksLikeOldInstall(old))
+		return old;
+#endif
+	return {};
+}
+
+} // namespace
+
 void MainWindow::offerOldDataImport()
 {
 	Settings& settings = pvsApp->settings();
 	if (appPaths().portable || settings.boolean("launcher", "importasked", false) || !hasNoUserContent(appPaths().data))
 		return;
 
-	QString suggestion;
-#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-	// Where the 2014 Linux release was commonly unpacked.
-	const QString old = QDir::homePath() + "/.local/share/puyovs";
-	if (looksLikeOldInstall(old))
-		suggestion = old;
-#endif
-
-	// Asked once, whatever the answer.
+	// Asked once, whatever the answer. Settings, Customization has the same import later.
 	settings.setBoolean("launcher", "importasked", true);
 	settings.save();
 
+	importOldData(this);
+}
+
+bool MainWindow::importOldData(QWidget* parent)
+{
+	// The copy runs event loops; never start a second import inside the first.
+	if (importRunning)
+		return false;
+	importRunning = true;
+	const auto done = qScopeGuard([this] { importRunning = false; });
+
+	const QString suggestion = oldInstallSuggestion();
+
 	QMessageBox box(QMessageBox::Question, windowTitle(),
 		suggestion.isEmpty()
-			? tr("Copy your characters, music, backgrounds and replays from an older Puyo VS folder?", "Messages:ImportAsk")
+			? tr("Copy your characters, music, backgrounds and replays from an older Puyo VS folder, or characters from an unzipped character pack?", "Messages:ImportAskPack")
 			: tr("Copy your characters, music, backgrounds and replays from the older Puyo VS folder %1?", "Messages:ImportAskFolder").arg(suggestion),
-		QMessageBox::NoButton, this);
+		QMessageBox::NoButton, parent);
 	box.setTextFormat(Qt::PlainText);
 	QPushButton* copyButton = suggestion.isEmpty() ? nullptr : box.addButton(tr("Copy", "Messages:ImportCopy"), QMessageBox::AcceptRole);
 	QPushButton* chooseButton = box.addButton(tr("Choose folder...", "Messages:ImportChoose"), QMessageBox::ActionRole);
 	box.addButton(tr("Skip", "Messages:ImportSkip"), QMessageBox::RejectRole);
 	box.exec();
 
+	const auto warn = [this, parent](const QString& text) {
+		QMessageBox error(QMessageBox::Warning, windowTitle(), text, QMessageBox::Ok, parent);
+		error.setTextFormat(Qt::PlainText);
+		error.exec();
+	};
+
 	QString source;
+	bool isPack = false; // a folder of character folders, not an old install
 	if (copyButton && box.clickedButton() == copyButton) {
 		source = suggestion;
 	} else if (box.clickedButton() == chooseButton) {
-		source = QFileDialog::getExistingDirectory(this, tr("Older Puyo VS folder", "Messages:ImportFolderTitle"), QDir::homePath());
+		source = QFileDialog::getExistingDirectory(parent, tr("Older Puyo VS folder", "Messages:ImportFolderTitle"), QDir::homePath());
 		if (source.isEmpty())
-			return;
+			return false;
 		if (!looksLikeOldInstall(source)) {
-			QMessageBox error(QMessageBox::Warning, windowTitle(), tr("That folder has no User folder from Puyo VS.", "Messages:ImportNotOld"), QMessageBox::Ok, this);
-			error.setTextFormat(Qt::PlainText);
-			error.exec();
-			return;
+			if (characterPackFolders(source).isEmpty()) {
+				warn(tr("That folder has no User folder from Puyo VS and no character folders. Unzip a character pack first, then choose its folder.", "Messages:ImportNothing"));
+				return false;
+			}
+			isPack = true;
 		}
 	} else {
-		return;
+		return false;
 	}
 
-	QProgressDialog progress(tr("Copying...", "Messages:ImportProgress"), tr("Cancel"), 0, 0, this);
-	progress.setWindowModality(Qt::WindowModal);
-	progress.setMinimumDuration(500);
-	const ImportResult result = importUserContent(source, appPaths().data, ImportLimits(), [&progress](qint64 copied) {
+	// In portable mode the data folder is itself an old-style folder. Copying it onto itself, or
+	// between folders inside each other, would copy nothing useful or copy copies, so refuse.
+	const QString sourceReal = QDir(source).canonicalPath();
+	const QString dataReal = QDir(appPaths().data).canonicalPath();
+	const auto within = [](const QString& inner, const QString& outer) {
+		return inner == outer || inner.startsWith(outer.endsWith('/') ? outer : outer + '/');
+	};
+	if (sourceReal.isEmpty() || dataReal.isEmpty() || within(sourceReal, dataReal) || within(dataReal, sourceReal)) {
+		warn(tr("That folder is, contains or is inside the data folder this Puyo VS already uses.", "Messages:ImportSameFolder"));
+		return false;
+	}
+
+	QProgressDialog progress(tr("Copying...", "Messages:ImportProgress"), tr("Cancel"), 0, 0, parent);
+	// Application modal and shown at once: nothing else in the game (another import, a game that
+	// uses the asset list, closing the main window) can run while the copy pumps events.
+	progress.setWindowModality(Qt::ApplicationModal);
+	progress.setMinimumDuration(0);
+	const auto onProgress = [&progress](qint64 copied) {
 		progress.setLabelText(tr("Copying... %1 files", "Messages:ImportProgressCount").arg(copied));
 		QCoreApplication::processEvents();
 		return !progress.wasCanceled();
-	});
+	};
+	const ImportResult result = isPack ? importCharacterPack(source, appPaths().data, ImportLimits(), onProgress)
+									   : importUserContent(source, appPaths().data, ImportLimits(), onProgress);
 	progress.close();
 
 	QString summary = tr("Copied %1 files.", "Messages:ImportDone").arg(result.copied);
@@ -615,10 +668,13 @@ void MainWindow::offerOldDataImport()
 		summary += " " + tr("Stopped at the size limit; copy the rest by hand.", "Messages:ImportLimit");
 	if (result.failed)
 		summary += " " + tr("Some files could not be copied.", "Messages:ImportFailed");
-	QMessageBox done(QMessageBox::Information, windowTitle(), summary, QMessageBox::Ok, this);
-	done.setTextFormat(Qt::PlainText);
-	done.exec();
+	QMessageBox summaryBox(QMessageBox::Information, windowTitle(), summary, QMessageBox::Ok, parent);
+	summaryBox.setTextFormat(Qt::PlainText);
+	summaryBox.exec();
+	if (result.copied == 0)
+		return false;
 	refreshAssetManagerTemplate();
+	return true;
 }
 
 void MainWindow::startupDialogFinished(int result) const
@@ -1165,11 +1221,18 @@ void MainWindow::on_ReplaysToolButton_clicked()
 
 void MainWindow::startReleaseCheck()
 {
+	// Old AppImage and downloaded setups from the last update, even with checks now off.
+	Updater::cleanUp();
 	if (!pvsApp->settings().boolean("launcher", "checkreleases", true))
 		return;
 
 	auto* check = new ReleaseCheck(this);
 	connect(check, &ReleaseCheck::newReleaseAvailable, this, [this](const QString& tag, const QUrl& url) {
+		// A signed update where this install can replace itself; the notice everywhere else.
+		if (Updater::available()) {
+			(new Updater(this, tag, url))->start();
+			return;
+		}
 		QMessageBox box(QMessageBox::Information, windowTitle(),
 			tr("A newer version of Puyo VS (%1) is available.\nOpen the download page?").arg(tag),
 			QMessageBox::Open | QMessageBox::Close, this);

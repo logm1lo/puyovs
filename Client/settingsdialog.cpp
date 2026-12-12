@@ -1,6 +1,7 @@
 #include "settingsdialog.h"
 #include "paths.h"
 #include "../Puyolib/AssetManager.h"
+#include "../Puyolib/AssetPath.h"
 #include "language.h"
 #include "playlist.h"
 #include "pvsapplication.h"
@@ -109,8 +110,9 @@ void SettingsDialog::load()
 	QStringList charmap = settings.charMap();
 	for (int i = 0; i < qMin(characterComboBoxList.count(), charmap.count()); i++) {
 		QComboBox* combobox = characterComboBoxList.at(i);
-		QString currentChar = charmap.at(i);
-		combobox->setCurrentIndex(combobox->findText(currentChar));
+		// An empty name, or a folder that is gone, selects "automatic".
+		const int index = charmap.at(i).isEmpty() ? 0 : combobox->findData(charmap.at(i));
+		combobox->setCurrentIndex(index < 0 ? 0 : index);
 	}
 
 	// Music
@@ -177,7 +179,7 @@ void SettingsDialog::save()
 	settings.setString("custom", "sound", ui->SoundComboBox->currentText());
 	QStringList characters;
 	foreach (QComboBox* cb, characterComboBoxList)
-		characters.append(cb->currentText());
+		characters.append(cb->currentData().toString());
 	settings.setCharMap(characters);
 	settings.setBoolean("custom", "characterfield", ui->ApplyCharacterCheckBox->isChecked());
 
@@ -313,15 +315,54 @@ void SettingsDialog::fetchFileLists()
 	// Puyo
 	ui->PuyoComboBox->addItems(convertToQStringList(am_template->listPuyoSkins()));
 
-	// Characters: listed once for all 24 boxes. An empty entry means "automatic".
-	const QStringList characterSkins = convertToQStringList(am_template->listCharacterSkins());
-	foreach (QComboBox* combobox, characterComboBoxList) {
-		combobox->addItem("");
-		combobox->addItems(characterSkins);
+	// Characters: listed once for all 24 boxes. The first entry is "automatic" (saved as an empty
+	// name): the game then uses the installed folder that matches the character's name, the same
+	// pick shown here (ppvs::defaultCharacterFolder, as in MainWindow::generateFolderBundle).
+	const std::set<std::string> skins = am_template->listCharacterSkins();
+	const std::vector<std::string> installed(skins.begin(), skins.end());
+	const QStringList characterSkins = convertToQStringList(skins);
+	for (qsizetype i = 0; i < characterComboBoxList.size(); ++i) {
+		QComboBox* combobox = characterComboBoxList[i];
+		const std::string automatic = ppvs::defaultCharacterFolder(static_cast<ppvs::PuyoCharacter>(i), installed);
+		combobox->addItem(automatic.empty()
+				? tr("Automatic: none found", "Messages:CharacterAutomaticNone")
+				: tr("Automatic: %1", "Messages:CharacterAutomatic").arg(QString::fromStdString(automatic)),
+			QString());
+		for (const QString& skin : characterSkins)
+			combobox->addItem(skin, skin);
 	}
 
 	// Sound
 	ui->SoundComboBox->addItems(convertToQStringList(am_template->listSfx()));
+}
+
+void SettingsDialog::reloadFileLists()
+{
+	const QList<QComboBox*> boxes { ui->BackgroundComboBox, ui->PuyoComboBox, ui->SoundComboBox };
+	QStringList current;
+	for (QComboBox* box : boxes) {
+		current.append(box->currentText());
+		box->clear();
+	}
+	// Character boxes keep their choice by folder name (item data); "automatic" stays automatic
+	// and may now show a newly imported folder.
+	QStringList chosen;
+	for (QComboBox* box : characterComboBoxList) {
+		chosen.append(box->currentData().toString());
+		box->clear();
+	}
+	fetchFileLists();
+	for (qsizetype i = 0; i < boxes.size(); ++i)
+		boxes[i]->setCurrentIndex(boxes[i]->findText(current[i]));
+	for (qsizetype i = 0; i < characterComboBoxList.size(); ++i) {
+		const int index = chosen[i].isEmpty() ? 0 : characterComboBoxList[i]->findData(chosen[i]);
+		characterComboBoxList[i]->setCurrentIndex(index < 0 ? 0 : index);
+	}
+}
+
+void SettingsDialog::on_ImportButton_clicked()
+{
+	emit importRequested();
 }
 
 void SettingsDialog::setDefaultRuleSettings() const

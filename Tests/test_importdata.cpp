@@ -189,5 +189,138 @@ int main()
 		CHECK(read(target + "/User/Music/Normal/song.ogg") == "ogg");
 		CHECK(QFileInfo::exists(target + "/User/Music/Normal/Normal.m3u"));
 	}
+
+	// Character packs: a folder of character folders, as an unzipped pack gives.
+	{
+		const QString pack = tmp.filePath("pack");
+		write(pack + "/[PP20] A/field.png", "field");
+		write(pack + "/[PP20] A/Voice/win.wav", "wav");
+		write(pack + "/[PP20] A/notes.exe", "exe");
+		write(pack + "/[PP20] A/run.sh", "sh");
+		write(pack + "/[PP20] A/README", "text");
+		write(pack + "/B/Field.PNG", "upper case marker");
+		write(pack + "/not a character/readme.txt", "nothing the game reads");
+		write(pack + "/loose.png", "a file next to the folders");
+		const QString packOutside = tmp.filePath("pack_outside");
+		write(packOutside + "/icon.png", "secret");
+		const bool linked = symlink(packOutside, pack + "/linked", true);
+#ifdef _WIN32
+		CHECK(junction(packOutside, pack + "/junctioned"));
+#endif
+		CHECK(isCharacterFolder(pack + "/[PP20] A"));
+		CHECK(isCharacterFolder(pack + "/B"));
+		CHECK(!isCharacterFolder(pack + "/not a character"));
+		CHECK(!isCharacterFolder(pack));
+		const QStringList found = characterPackFolders(pack);
+		CHECK(found.size() == 2);
+
+		const QString packData = tmp.filePath("pack_data");
+		write(packData + "/User/Characters/B/Field.PNG", "already there");
+		const ImportResult packResult = importCharacterPack(pack, packData);
+		CHECK(!packResult.failed && !packResult.limitReached);
+		CHECK(packResult.copied == 2);
+		CHECK(read(packData + "/User/Characters/[PP20] A/field.png") == "field");
+		CHECK(read(packData + "/User/Characters/[PP20] A/Voice/win.wav") == "wav");
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/[PP20] A/notes.exe"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/[PP20] A/run.sh"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/[PP20] A/README"));
+		CHECK(read(packData + "/User/Characters/B/Field.PNG") == "already there");
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/not a character"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/loose.png"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/linked"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/junctioned"));
+		(void)linked;
+		CHECK(importCharacterPack(pack, packData).copied == 0);
+
+		// One character folder chosen directly is copied under its own name.
+		const QString single = tmp.filePath("single_data");
+		CHECK(characterPackFolders(pack + "/[PP20] A").size() == 1);
+		CHECK(importCharacterPack(pack + "/[PP20] A", single).copied == 2);
+		CHECK(read(single + "/User/Characters/[PP20] A/field.png") == "field");
+
+		// A folder with no character folders is not a pack.
+		CHECK(characterPackFolders(pack + "/not a character").isEmpty());
+		CHECK(characterPackFolders(tmp.filePath("does_not_exist")).isEmpty());
+
+		// The file limit stops the copy.
+		ImportLimits one;
+		one.maxFiles = 1;
+		const ImportResult limited = importCharacterPack(pack, tmp.filePath("limited_data"), one);
+		CHECK(limited.limitReached && limited.copied == 1);
+	}
+
+	// The pack folder name rule, on every system (Windows can't create most of these names, so the
+	// copy below only tries them elsewhere).
+	CHECK(isPackFolderName("[PP20] Amitie"));
+	CHECK(isPackFolderName("Arle"));
+	CHECK(isPackFolderName("CONSOLE"));
+	CHECK(isPackFolderName("v1.2"));
+	CHECK(!isPackFolderName("Arle."));
+	CHECK(!isPackFolderName("Arle "));
+	CHECK(!isPackFolderName("CON"));
+	CHECK(!isPackFolderName("con.x"));
+	CHECK(!isPackFolderName("Lpt9"));
+	CHECK(!isPackFolderName("NUL.txt"));
+	CHECK(!isPackFolderName("a:b"));
+	CHECK(!isPackFolderName(".."));
+	CHECK(!isPackFolderName("a/b"));
+	CHECK(!isPackFolderName("a\\b"));
+	CHECK(!isPackFolderName(""));
+
+	// Pack names Windows would change or refuse, a stray marker at the pack root, folders that
+	// would end up empty, and bounded work on packs full of skipped entries.
+	{
+		const QString pack = tmp.filePath("pack2");
+		write(pack + "/icon.png", "stray marker at the root");
+		write(pack + "/[PP20] A/field.png", "field");
+		write(pack + "/[PP20] A/tools/x.exe", "exe");
+		write(pack + "/CON.x/field.png", "device name");
+#ifndef _WIN32
+		// Windows itself strips a trailing dot or space ("Arle." becomes "Arle") and refuses a
+		// colon, so these names only exist on other systems. isPackFolderName is tested for them
+		// on every system above.
+		write(pack + "/Arle./field.png", "trailing dot");
+		write(pack + "/Arle /field.png", "trailing space");
+		write(pack + "/a:b/field.png", "colon");
+#endif
+		const QStringList found = characterPackFolders(pack);
+		CHECK(found.size() == 1 && found.value(0).endsWith(QLatin1String("/[PP20] A")));
+		const QString pack2Data = tmp.filePath("pack2_data");
+		const ImportResult pack2Result = importCharacterPack(pack, pack2Data);
+		CHECK(pack2Result.copied == 1);
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/[PP20] A/tools"));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/icon.png"));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/pack2"));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/CON.x"));
+#ifndef _WIN32
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/Arle."));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/Arle "));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/a:b"));
+#endif
+
+		const QString noisy = tmp.filePath("noisy");
+		write(noisy + "/C/icon.png", "icon");
+		for (int i = 0; i < 50; ++i)
+			write(noisy + QStringLiteral("/C/junk%1.txt").arg(i), "x");
+		ImportLimits few;
+		few.maxEntries = 10;
+		CHECK(importCharacterPack(noisy, tmp.filePath("noisy_data"), few).limitReached);
+		// Only skipped files (a Voice folder makes it a character): Cancel must still work.
+		const QString skipOnly = tmp.filePath("skip_only");
+		CHECK(QDir().mkpath(skipOnly + "/D/Voice"));
+		for (int i = 0; i < 300; ++i)
+			write(skipOnly + QStringLiteral("/D/junk%1.txt").arg(i), "x");
+		const ImportResult cancelled = importCharacterPack(skipOnly, tmp.filePath("skip_only_data"), {}, [](qint64) { return false; });
+		CHECK(cancelled.cancelled && cancelled.copied == 0);
+	}
+
+	// Old install: a folder named like a generated music file is not entered.
+	{
+		const QString oldMusic = tmp.filePath("old_music_dir");
+		write(oldMusic + "/User/Music/cache.db/inside.ogg", "ogg");
+		const QString target = tmp.filePath("music_dir_target");
+		importUserContent(oldMusic, target);
+		CHECK(!QFileInfo::exists(target + "/User/Music/cache.db/inside.ogg"));
+	}
 	TEST_MAIN_END();
 }

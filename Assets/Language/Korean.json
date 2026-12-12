@@ -224,7 +224,7 @@
 		"ChannelLeft": "채팅방 %s 에서 퇴장하였습니다.",
 		"PeerJoined": "유저 %s 가 채널에 입장하였습니다.",
 		"PeerLeft": "유저 %s 가 채널에서 퇴장하였습니다.",
-		"MatchStarting": "대전이 이루어집니다.	: ",
+		"MatchStarting": "대전이 이루어집니다. : ",
 		"MatchSpectate": "관전을 하고 싶다면 클릭하세요!",
 		"MatchCancel": "대전이 취소되었습니다.",
 		"MatchLeft": "대전상대가 퇴장하셨습니다.",
@@ -283,7 +283,7 @@
 		"DatabaseDownloadError": "업데이트 데이터의 다운로드가 실패하였습니다.",
 		"DatabaseInvalidError": "업데이트 데이터 파일이 유효하지 않거나 손상되었습니다.",
 		"DatabaseVersionError": "현재 최신 업데이트 파일로 이 버젼을 업데이트 하기에는 이식성에 문제가 있습니다. 수동으로 업데이트 하시길 바랍니다. (http://puyonexus.net/) ",
-		"FileDownloadError": "다음 항목의 다운로드에 실패하였습니다. :	%s",
+		"FileDownloadError": "다음 항목의 다운로드에 실패하였습니다. : %s",
 		"FileSaveError": "다음 항목이 시스템에서 사용 중입니다. 해당 항목을 종료하고 다시 진행해주십시오. : %s",
 		"LocalDBSaveError": "로컬에 위치한 데이터베이스 파일을 저장하는데 실패하였습니다."
 	}
