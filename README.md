@@ -1,10 +1,8 @@
 # Puyo VS [![CI](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml/badge.svg)](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml)
 
-Welcome to the Puyo VS 2 source code.
+Puyo VS is a free, open-source falling-block puzzle game for Windows and Linux: drop pairs of colored blobs, connect four of a color to pop them, and build chains to send garbage to your opponent. Play online on the existing Puyo VS servers, host a private room for friends, or play offline against the computer. Downloads are on the [releases page](https://github.com/logm1lo/puyovs/releases/latest); the project page is [logm1lo.github.io/puyovs](https://logm1lo.github.io/puyovs/).
 
-Puyo VS 2 was originally written by [Hernan](https://twitter.com/HernanZh/) with some contributions from other developers.
-
-We hope that the community can benefit from this release and build a robust future for Puyo VS.
+This is a maintained fork of the Puyo VS 2 source code. Puyo VS 2 was originally written by [Hernan](https://twitter.com/HernanZh/) with some contributions from other developers. It is a fan-made game, not made or endorsed by SEGA; Puyo Puyo is a trademark of SEGA.
 
 **Note**: There is no longer support for the QMake build system. Sorry! You may continue to use Qt Creator with CMake instead. If you have any issues using CMake, please file issues; we would like full parity with QMake as soon as possible.
 

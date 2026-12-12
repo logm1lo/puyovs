@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puyo VS: free online falling-block puzzle game for Windows and Linux</title>
+<meta name="description" content="Puyo VS is a free, open-source falling-block puzzle game. Match four of a color, build chains, and play online against other players or offline against the computer on Windows and Linux.">
+<link rel="canonical" href="https://logm1lo.github.io/puyovs/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Puyo VS: free online falling-block puzzle game">
+<meta property="og:description" content="Free, open-source falling-block puzzle game for Windows and Linux. Online matches, private rooms, replays, custom characters.">
+<meta property="og:url" content="https://logm1lo.github.io/puyovs/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "name": "Puyo VS",
+  "url": "https://logm1lo.github.io/puyovs/",
+  "description": "Free, open-source falling-block puzzle game with online play, for Windows and Linux.",
+  "genre": ["Puzzle", "Falling-block puzzle"],
+  "gamePlatform": ["Windows", "Linux"],
+  "playMode": ["SinglePlayer", "MultiPlayer"],
+  "applicationCategory": "Game",
+  "operatingSystem": "Windows 10, Windows 11, Linux",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+  "codeRepository": "https://github.com/logm1lo/puyovs"
+}
+</script>
+<style>
+  :root { --fg: #1d1f21; --muted: #5a5f66; --bg: #fbfaf7; --line: #d9d6cf; --link: #1a5fb4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e8e6e3; --muted: #a3a6ab; --bg: #17181a; --line: #34363a; --link: #8ab4f8; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .5rem; }
+  h2 { font-size: 1.2rem; margin: 2.2rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  p, li { color: var(--fg); }
+  .lead { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
+  a { color: var(--link); }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { text-align: left; padding: .45rem .6rem .45rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  code { font-size: .9em; }
+  .note { color: var(--muted); font-size: .9rem; }
+  .download { display: inline-block; margin: .4rem 0 0; padding: .55rem 1rem; border: 1px solid var(--fg); color: var(--fg); text-decoration: none; font-weight: 600; }
+  .download:hover { background: var(--fg); color: var(--bg); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Puyo VS</h1>
+  <p class="lead">A free, open-source falling-block puzzle game for Windows and Linux. Drop pairs of colored blobs, connect four of a color to pop them, and set up chains to send garbage to your opponent.</p>
+  <a class="download" href="https://github.com/logm1lo/puyovs/releases/latest">Download the latest version</a>
+
+  <h2>What you can do</h2>
+  <ul>
+    <li>Play online against other players on the existing Puyo VS servers, in Tsu and Fever rules.</li>
+    <li>Host a private, encrypted room for your friends.</li>
+    <li>Play offline against the computer, from one opponent up to several.</li>
+    <li>Watch replays of your matches, with pause, rewind and fast forward.</li>
+    <li>Use custom characters, puyo skins, backgrounds, sounds and music. Character packs (such as the PP20 pack) can be imported from Settings.</li>
+    <li>Update in place: the Windows installer and the AppImage install signed updates themselves.</li>
+  </ul>
+
+  <h2>Downloads</h2>
+  <table>
+    <tr><th>System</th><th>File</th></tr>
+    <tr><td>Windows 10 and 11</td><td>The <code>windows-x64-setup.exe</code> installer (no admin rights needed), or the <code>.zip</code> to run without installing.</td></tr>
+    <tr><td>Linux</td><td>The <code>.AppImage</code> (most distributions), the <code>.flatpak</code> bundle, or the <code>PKGBUILD</code> for Arch Linux.</td></tr>
+  </table>
+  <p>Every file comes with SHA-256 checksums and a build provenance record from GitHub, so you can check that it was built from this source code. See <a href="https://github.com/logm1lo/puyovs#installing">Installing</a>.</p>
+
+  <h2>About this version</h2>
+  <p>Puyo VS 2 was written by Hernan, with contributions from other developers, and its source code was released by the Puyo Nexus community. This is a maintained fork of that code: it moved to Qt 6, fixed a long list of security problems in the network code and file loading, added private rooms and signed updates, and keeps working with the existing servers.</p>
+  <p>The source code, issue tracker and security policy are on <a href="https://github.com/logm1lo/puyovs">GitHub</a>. Security problems can be reported privately there.</p>
+
+  <p class="note">Puyo VS is a fan-made game. It is not made, endorsed or supported by SEGA. Puyo Puyo is a trademark of SEGA.</p>
+</main>
+</body>
+</html>
