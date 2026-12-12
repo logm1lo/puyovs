@@ -23,6 +23,10 @@ gh attestation verify PuyoVS-@VERSION@-x86_64.AppImage -R logm1lo/puyovs
 
 `puyovs-@VERSION@.cdx.json` is the CycloneDX SBOM: the libraries in the source tree and the ones each package ships (Qt, OpenSSL and the MSVC runtime on Windows, Qt and Ubuntu libraries in the AppImage, the Flatpak runtime).
 
+## Updating
+
+The Windows installer version and the AppImage update themselves from 32.2.0 on: the game asks, then downloads, checks the signed `update.json` and installs. Earlier versions need this one installed by hand once.
+
 ## Reporting a security problem
 
 Please use [private vulnerability reporting](https://github.com/logm1lo/puyovs/security/advisories/new), not a public issue. See [SECURITY.md](https://github.com/logm1lo/puyovs/blob/v@VERSION@/SECURITY.md).

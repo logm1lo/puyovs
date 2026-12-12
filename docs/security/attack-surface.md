@@ -396,3 +396,15 @@ Still open for releases:
   check tells players about a new version.
 - ClusterFuzzLite (`.clusterfuzzlite/`) fuzzes pull requests for 10 minutes per sanitizer and
   runs a weekly one-hour batch; its build images use moving `v1` tags (see `dependencies.md`).
+
+## 10. Signed self-updates (2026-12-12)
+
+| Entry | Where | Handling |
+|---|---|---|
+| N10 `update.json`, `update.json.sig` from the release | `Client/updater.cpp` `fetchSmall` | HTTPS only, 16 KiB and 1 KiB caps, 15 s timeout. The Ed25519 signature is checked first (`Client/updatecheck.cpp` `verifySignature`), then a strict parse (`parseManifest`) and the version rules (`acceptUpdate`). Fuzzed (`fuzz_update_manifest`) |
+| N11 The setup or AppImage download | `Client/updater.cpp` `download` | Stopped past the signed size, then size and SHA-256 checked (`verifyFile`). Names come from the signed manifest and must equal the expected name for that version |
+| W1 Files written | `.<name>.part` and `<AppImage>.old` next to the AppImage; `<data>/Updates/<setup>` | Only when `installKind` says the running copy is a user-writable AppImage or the per-user Windows install. Nothing elevated |
+| X1 Processes started | The new AppImage (restart), the setup with `/SILENT ...` | Only after the checks above; the Windows setup is held with write sharing denied until the game quits |
+
+Design, release steps and what is not covered: `updater-design.md`. Tests: `Tests/test_updater.cpp`,
+with each check removed in turn to confirm a test fails.

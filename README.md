@@ -30,6 +30,10 @@ Releases are on the [releases page](https://github.com/logm1lo/puyovs/releases).
 
 There is no Nix package any more: the old flake was for Qt 5 and was never built for this fork.
 
+### Updates
+
+From 32.2.0 on, the Windows installer version and the AppImage update themselves. When a new version is out, the game asks first. If you say yes, it downloads the new version, checks that it is signed with the project's release key and matches the signed size and SHA-256, then installs it and restarts. Nothing is installed if a check fails; you get the release page instead. The Windows zip, Flatpak and Arch package only show a notice, since you update those yourself or through Flathub or pacman. To turn both off, untick "Tell me when a new version is released" in Settings. Versions before 32.2.0 can't update themselves, so install 32.2.0 by hand once. Details: [docs/security/updater-design.md](docs/security/updater-design.md).
+
 ### Checking a download
 
 `SHA256SUMS` lists every file in the release. In the folder with the downloads:
