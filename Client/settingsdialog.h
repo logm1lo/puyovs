@@ -30,6 +30,12 @@ public:
 
 	void load();
 	void save();
+	// Lists the backgrounds, puyo skins, sounds and characters again (after an import), keeping
+	// the current choices where they still exist.
+	void reloadFileLists();
+
+signals:
+	void importRequested();
 
 private slots:
 	void languagesModified();
@@ -46,6 +52,7 @@ private slots:
 	void on_PlaylistRemoveButton_clicked() const;
 	void on_MusicVolumeHorizontalSlider_sliderMoved(int value);
 	void on_SoundVolumeHorizontalSlider_sliderMoved(int value);
+	void on_ImportButton_clicked();
 
 private:
 	void fetchFileLists();

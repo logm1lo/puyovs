@@ -324,6 +324,25 @@ void SettingsDialog::fetchFileLists()
 	ui->SoundComboBox->addItems(convertToQStringList(am_template->listSfx()));
 }
 
+void SettingsDialog::reloadFileLists()
+{
+	QList<QComboBox*> boxes { ui->BackgroundComboBox, ui->PuyoComboBox, ui->SoundComboBox };
+	boxes.append(characterComboBoxList);
+	QStringList current;
+	for (QComboBox* box : boxes) {
+		current.append(box->currentText());
+		box->clear();
+	}
+	fetchFileLists();
+	for (qsizetype i = 0; i < boxes.size(); ++i)
+		boxes[i]->setCurrentIndex(boxes[i]->findText(current[i]));
+}
+
+void SettingsDialog::on_ImportButton_clicked()
+{
+	emit importRequested();
+}
+
 void SettingsDialog::setDefaultRuleSettings() const
 {
 	int index = ui->BaseRulesComboBox->currentIndex();

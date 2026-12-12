@@ -1060,6 +1060,19 @@
          </layout>
         </widget>
        </item>
+       <item>
+        <widget class="QPushButton" name="ImportButton">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="text">
+          <string comment="ButtonImportOld">Import from older Puyo VS...</string>
+         </property>
+        </widget>
+       </item>
       </layout>
      </widget>
      <widget class="QWidget" name="MusicTab">

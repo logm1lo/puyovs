@@ -218,7 +218,7 @@ The data folder holds `Settings.json` and `User/` with your characters, backgrou
 
 **Portable mode**: if a `puyovs.conf` file sits next to the executable, the data folder is the executable's folder instead, as in older versions. `paths/assets` in that file points at the game data (relative to the executable). Add `portable = false` under `[paths]` to keep that game data but use the normal data folder.
 
-**Older versions**: on the first start that uses the normal data folder, Puyo VS offers once to copy characters, backgrounds, puyo skins, sounds, music and replays from an older Puyo VS folder (on Linux it suggests `~/.local/share/puyovs` if that has a `User` folder). Settings are not copied. The old folder is left as it is.
+**Older versions**: on the first start that uses the normal data folder, Puyo VS offers once to copy characters, backgrounds, puyo skins, sounds, music and replays from an older Puyo VS folder (on Linux it suggests `~/.local/share/puyovs` if that has a `User` folder). Settings are not copied. The old folder is left as it is. To import later, or again, use **Import from older Puyo VS...** in Settings, Customization; files you already have are never overwritten.
 
 **Windows install location**: `cmake --install` defaults to `%LOCALAPPDATA%\Programs\PuyoVS`, which needs no administrator rights and which other accounts cannot change.
 
