@@ -2,6 +2,7 @@
 // the check removed, at least one CHECK fails.
 
 #include "../Client/updatecheck.h"
+#include "../Client/updatekeys.h"
 #include "check.h"
 
 #include <QCoreApplication>
@@ -132,6 +133,9 @@ int main(int argc, char** argv)
 		const QList<QByteArray> compiled = trustedKeys();
 		for (const QByteArray& key : compiled)
 			CHECK(key.size() == 32);
+		// A typo in updatekeys.h would turn updates off silently: a non-empty list must parse.
+		CHECK(compiled.isEmpty() == QByteArray(kUpdatePublicKeys).trimmed().isEmpty());
+		CHECK(compiled.size() == QByteArray(kUpdatePublicKeys).simplified().count(' ') + (compiled.isEmpty() ? 0 : 1));
 	}
 
 	// Signatures.
