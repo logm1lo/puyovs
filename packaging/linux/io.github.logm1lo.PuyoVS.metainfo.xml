@@ -27,6 +27,11 @@
     <binary>puyovs-server</binary>
   </provides>
   <releases>
+    <release version="32.2.0" date="2026-12-12">
+      <description>
+        <p>The Windows installer version and the AppImage update themselves: the game asks, downloads the new version, checks its signature, size and checksum, then installs it and restarts. Characters and other files from an older Puyo VS folder, or an unzipped character pack, can be imported from Settings. Empty character slots show which folder they use, and the Korean translation loads again.</p>
+      </description>
+    </release>
     <release version="32.1.1" date="2026-12-11">
       <description>
         <p>The SBOM now names the libraries each package ships (Qt, OpenSSL and the MSVC runtime on Windows, Qt and the bundled system libraries in the AppImage, the Flatpak runtime), the release notes name the planned code signing, and an unused, non-redistributable font file is no longer installed.</p>

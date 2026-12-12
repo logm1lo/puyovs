@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(puyovs VERSION 32.1.1)
+project(puyovs VERSION 32.2.0)
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/CMakeModules/" ${CMAKE_MODULE_PATH})
 
