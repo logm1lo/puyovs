@@ -171,6 +171,7 @@ add_executable(test_json_files test_json_files.cpp ../Client/settings.cpp ../Cli
 set_target_properties(test_json_files PROPERTIES AUTOMOC ON)
 target_link_libraries(test_json_files Qt6::Widgets JsonCpp::JsonCpp)
 target_compile_features(test_json_files PRIVATE cxx_std_17)
+target_compile_definitions(test_json_files PRIVATE PVS_LANGUAGE_DIR="${CMAKE_SOURCE_DIR}/Assets/Language")
 add_test(NAME json_files COMMAND test_json_files)
 set_tests_properties(json_files PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

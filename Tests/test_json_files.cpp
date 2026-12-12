@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 
@@ -153,6 +154,20 @@ int main(int argc, char** argv)
 		qint64 v = 0;
 		CHECK(jsonsafe::member(root, "a") && jsonsafe::getInt64(*jsonsafe::member(root, "a"), v) && v == 1);
 		CHECK(!jsonsafe::member(root["a"], "b"));
+	}
+
+	// Every language pack the game ships must load. The parser follows the JSON spec, so a raw
+	// tab or newline inside a string (Korean.json had one) makes the whole pack fail.
+	{
+		const QDir dir(QStringLiteral(PVS_LANGUAGE_DIR));
+		const QStringList packs = dir.entryList({ QStringLiteral("*.json") }, QDir::Files);
+		CHECK(!packs.isEmpty());
+		for (const QString& name : packs) {
+			Language pack(dir.filePath(name));
+			if (pack.error() != Language::Error::NoError)
+				std::fprintf(stderr, "shipped language pack fails to load: %s: %s\n", qPrintable(name), qPrintable(pack.errorString()));
+			CHECK(pack.error() == Language::Error::NoError);
+		}
 	}
 	TEST_MAIN_END();
 }
