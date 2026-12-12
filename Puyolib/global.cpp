@@ -57,9 +57,9 @@ UserSettings gUserSettings;
 int getRandom(int in)
 {
 	// Returns random number with random seed
-	unsigned long out;
-	out = static_cast<unsigned long>(in * gRng.genrand_real1());
-	return int(out);
+	// genrand_real1() is in [0, 1], so 1.0 would give `in` itself: keep the result in [0, in).
+	const int out = static_cast<int>(in * gRng.genrand_real1());
+	return in > 0 && out >= in ? in - 1 : out;
 }
 
 void setBuffer(Sound& s, FeSound* sb)

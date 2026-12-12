@@ -1,6 +1,6 @@
 # Puyo VS [![CI](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml/badge.svg)](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml)
 
-Puyo VS is a free, open-source falling-block puzzle game for Windows and Linux: drop pairs of colored blobs, connect four of a color to pop them, and build chains to send garbage to your opponent. Play online on the existing Puyo VS servers, host a private room for friends, or play offline against the computer. Downloads are on the [releases page](https://github.com/logm1lo/puyovs/releases/latest); the project page is [logm1lo.github.io/puyovs](https://logm1lo.github.io/puyovs/).
+Puyo VS is a free, open-source falling-block puzzle game for Windows and Linux: drop pairs of colored blobs, connect four of a color to pop them, and build chains to send garbage to your opponent. Play online on the existing Puyo VS servers, host a private room for friends, or play offline against the computer (easy, normal or hard), or watch computer players play each other. Downloads are on the [releases page](https://github.com/logm1lo/puyovs/releases/latest); the project page is [logm1lo.github.io/puyovs](https://logm1lo.github.io/puyovs/).
 
 This is a maintained fork of the Puyo VS 2 source code. Puyo VS 2 was originally written by [Hernan](https://twitter.com/HernanZh/) with some contributions from other developers. It is a fan-made game, not made or endorsed by SEGA; Puyo Puyo is a trademark of SEGA.
 

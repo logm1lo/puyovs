@@ -419,8 +419,14 @@ bool Game::isFever() const
 
 void Game::playGame()
 {
-	if (m_settings->recording == RecordState::REPLAYING && m_replayState == ReplayState::PAUSED) {
+	if (watchOnly() && m_replayState == ReplayState::PAUSED) {
 		return;
+	}
+
+	// Computer-only games start without character select.
+	if (computerOnly() && !m_computerMatchStarted) {
+		m_computerMatchStarted = true;
+		startComputerMatch();
 	}
 
 	// Set controller states
@@ -677,9 +683,9 @@ void Game::playGame()
 		}
 	}
 	// Replay fastforward
-	if (m_settings->recording == RecordState::REPLAYING && m_replayState == ReplayState::FAST_FORWARD && m_data->matchTimer % 2 == 0) {
+	if (watchOnly() && m_replayState == ReplayState::FAST_FORWARD && m_data->matchTimer % 2 == 0) {
 		playGame();
-	} else if (m_settings->recording == RecordState::REPLAYING && m_replayState == ReplayState::FAST_FORWARD_X4 && m_data->matchTimer % 4 == 0) {
+	} else if (watchOnly() && m_replayState == ReplayState::FAST_FORWARD_X4 && m_data->matchTimer % 4 == 0) {
 		playGame();
 		playGame();
 		playGame();
@@ -832,6 +838,27 @@ void Game::addPlayer(const PlayerType type, const int playerNum, const int numPl
 	m_players.push_back(new Player(type, playerNum, numPlayers, this));
 }
 
+bool Game::computerOnly() const
+{
+	return !m_network && m_settings->useCpuPlayers && m_settings->numHumans == 0
+		&& m_settings->recording != RecordState::REPLAYING;
+}
+
+bool Game::watchOnly() const
+{
+	return m_settings->recording == RecordState::REPLAYING || computerOnly();
+}
+
+void Game::startComputerMatch()
+{
+	for (const auto& player : m_players)
+		player->setCharacter(static_cast<PuyoCharacter>(getRandom(kNumCharacters)));
+	m_menuSelect = 0;
+	resetPlayers();
+	m_currentGameStatus = GameStatus::PLAYING;
+	loadMusic();
+}
+
 void Game::resetPlayers()
 {
 	// Set new next list seed
@@ -892,6 +919,12 @@ void Game::checkEnd()
 		m_targetVolumeFever = 25;
 		if (m_currentGameStatus == GameStatus::PLAYING || m_settings->useCpuPlayers) {
 			m_timerEndMatch++;
+			// Computer-only: no menu, the next match starts on its own.
+			if (computerOnly()) {
+				if (m_timerEndMatch == 240)
+					startComputerMatch();
+				return;
+			}
 			if (m_timerEndMatch == 120) {
 				// Go to menu
 				m_menuSelect = 2;

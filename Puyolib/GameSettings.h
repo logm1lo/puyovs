@@ -3,6 +3,7 @@
 #include "RuleSet/RuleSet.h"
 #include <map>
 #include <string>
+#include <vector>
 
 namespace ppvs {
 
@@ -52,6 +53,9 @@ struct GameSettings {
 	// Game settings
 	int numPlayers;
 	int numHumans;
+	// Offline: how well each computer player plays, by player number - 1, as AiLevel values
+	// (0 easy, 1 normal, 2 hard). Players without an entry play normal.
+	std::vector<int> cpuLevels;
 	RuleSetInfo ruleSetInfo;
 	bool rankedMatch;
 	int maxWins;

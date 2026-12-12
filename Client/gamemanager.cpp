@@ -167,7 +167,12 @@ GameWidget* GameManager::createGame(ppvs::GameSettings* gs, const QString& roomN
 	gs->useCharacterField = settings.boolean("custom", "characterfield", true);
 
 	gs->numPlayers = gs->ruleSetInfo.numPlayers;
-	gs->numHumans = spectating || replay ? 0 : 1;
+	// Offline, the dialog chooses between you vs the computer (1) and computer only (0).
+	const bool offline = roomName.isNull() && !gs->rankedMatch;
+	if (spectating || replay)
+		gs->numHumans = 0;
+	else if (!offline || gs->numHumans != 0)
+		gs->numHumans = 1;
 	gs->spectating = spectating || replay;
 
 	if (replay) {
@@ -214,7 +219,10 @@ GameWidget* GameManager::createGame(ppvs::GameSettings* gs, const QString& roomN
 		game->m_channelName = std::string();
 		game->m_network = nullptr;
 		if (!replay) {
-			gs->startWithCharacterSelect = true;
+			// Computer players alone pick their own characters, and nobody picks colors.
+			gs->startWithCharacterSelect = gs->numHumans > 0;
+			if (gs->numHumans == 0)
+				gs->pickColors = false;
 			gs->useCpuPlayers = true;
 			// Games against the computer are saved too, in their own folder.
 			if (settings.boolean("launcher", "savereplays", true)) {

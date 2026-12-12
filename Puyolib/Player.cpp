@@ -71,7 +71,10 @@ Player::Player(const PlayerType type, const int playerNum, const int totalPlayer
 
 	// Give CPU an AI
 	if (m_type == CPU) {
-		m_cpuAi = new AI(this);
+		const std::vector<int>& levels = m_currentGame->m_settings->cpuLevels;
+		const int index = m_playerNum - 1;
+		const int level = index >= 0 && size_t(index) < levels.size() ? levels[size_t(index)] : int(AiLevel::NORMAL);
+		m_cpuAi = new AI(this, aiLevelFromInt(level));
 	}
 
 	// TEMP: in online version, other players must inform each-other from their randomSeedFever
@@ -535,6 +538,7 @@ int Player::getRandom(const int in, PuyoRng* rng)
 void Player::setCharacter(PuyoCharacter character, bool show)
 {
 	m_character = sanitizeCharacter(character);
+	character = m_character; // the lookups below index by character
 	initVoices();
 	const PosVectorFloat offset(
 		m_activeField->getProperties().centerX * 1,
@@ -1230,7 +1234,7 @@ void Player::cpuMove()
 		}
 	}
 
-	if (m_cpuAi->m_timer > 30) {
+	if (m_cpuAi->m_timer > m_cpuAi->dropDelay()) {
 		m_controls.m_down++;
 	}
 
@@ -1243,11 +1247,11 @@ void Player::cpuMove()
 		return;
 	}
 
-	if (m_movePuyo.getPosX1() < m_cpuAi->m_bestPos && m_cpuAi->m_timer > 10) {
+	if (m_movePuyo.getPosX1() < m_cpuAi->m_bestPos && m_cpuAi->m_timer > m_cpuAi->moveDelay()) {
 		m_controls.m_right++;
 	}
 
-	if (m_movePuyo.getPosX1() > m_cpuAi->m_bestPos && m_cpuAi->m_timer > 10) {
+	if (m_movePuyo.getPosX1() > m_cpuAi->m_bestPos && m_cpuAi->m_timer > m_cpuAi->moveDelay()) {
 		m_controls.m_left++;
 	}
 

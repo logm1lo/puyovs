@@ -1,11 +1,54 @@
 #include "AI.h"
 #include "Player.h"
 
+#include <algorithm>
+
 namespace ppvs {
 
-AI::AI(Player* pl)
-	: m_player(pl)
+namespace {
+constexpr int kNoPlace = -1000000;
+}
+
+AiLevel aiLevelFromInt(const int level)
 {
+	switch (level) {
+	case static_cast<int>(AiLevel::EASY):
+		return AiLevel::EASY;
+	case static_cast<int>(AiLevel::HARD):
+		return AiLevel::HARD;
+	default:
+		return AiLevel::NORMAL;
+	}
+}
+
+AI::AI(Player* pl, const AiLevel level)
+	: m_level(level)
+	, m_player(pl)
+{
+}
+
+int AI::moveDelay() const
+{
+	switch (m_level) {
+	case AiLevel::EASY:
+		return 25;
+	case AiLevel::HARD:
+		return 4;
+	default:
+		return 10;
+	}
+}
+
+int AI::dropDelay() const
+{
+	switch (m_level) {
+	case AiLevel::EASY:
+		return 60;
+	case AiLevel::HARD:
+		return 12;
+	default:
+		return 30;
+	}
 }
 
 void AI::prepare(const MovePuyoType mpt, const int color1, const int color2)
@@ -22,11 +65,13 @@ void AI::findLargest()
 {
 	// Try all positions and rotations
 	const FieldProp prop = m_player->m_activeField->getProperties();
+	// A big puyo's "rotation" is its color, which cycles through the player's colors only.
+	const int choices = m_type == MovePuyoType::BIG ? std::clamp(m_player->m_colors, 1, 4) : 4;
 	int remember = 0;
 	for (int i = 0; i < prop.gridX; i++) {
 		m_pos[0].x = i;
 		m_pos[0].y = prop.gridY;
-		for (int j = 0; j < 4; j++) { // Set rotation
+		for (int j = 0; j < choices; j++) { // Set rotation
 			if (m_type != MovePuyoType::BIG)
 				m_rotation = j;
 			else
@@ -40,13 +85,55 @@ void AI::findLargest()
 			}
 		}
 	}
+
+	// Easy notices only a third of the attacks against it, and misses about two thirds of the
+	// chains it could fire when it is not defending.
+	if (m_level == AiLevel::EASY && m_pinch && getRandom(3) != 0)
+		m_pinch = false;
+	if (m_level == AiLevel::EASY && remember > 1 && !m_pinch && getRandom(3) != 0)
+		remember = 0;
+
 	if ((remember == 0 || remember == 1) && !m_pinch) {
+		if (m_level == AiLevel::HARD) {
+			// Build instead of placing at random: put colors next to the same colors, keep the
+			// stack low and the spawn column free.
+			int bestScore = 0;
+			bool found = false;
+			for (int i = 0; i < prop.gridX; i++) {
+				m_pos[0].x = i;
+				m_pos[0].y = prop.gridY;
+				for (int j = 0; j < choices; j++) {
+					if (m_type != MovePuyoType::BIG)
+						m_rotation = j;
+					else
+						m_color1 = j;
+					setRotation();
+					const int score = buildScore();
+					if (score == kNoPlace)
+						continue;
+					if (!found || score > bestScore) {
+						bestScore = score;
+						m_bestPos = i;
+						m_bestRot = j;
+						found = true;
+					}
+				}
+			}
+			if (m_type == MovePuyoType::BIG)
+				m_color1 = m_bigColor;
+			if (found) {
+				m_bestChain = remember;
+				return;
+			}
+		}
+
 		// Randomize
 		m_bestPos = getRandom(prop.gridX);
-		m_bestRot = getRandom(4);
+		m_bestRot = getRandom(choices);
 
-		// Reduce chances of bestpos being 2 or 3
-		for (int i = 0; i < 2; i++)
+		// Reduce chances of bestpos being 2 or 3 (the middle, where the field tops out). Easy
+		// does not care.
+		for (int i = 0; i < 2 && m_level != AiLevel::EASY; i++)
 			if (m_bestPos == 2 || m_bestPos == 3)
 				m_bestPos = getRandom(prop.gridX);
 	}
@@ -106,13 +193,13 @@ void AI::setRotation()
 	}
 }
 
-int AI::predictChain()
+// Where the current piece would come to rest for the trial position in m_pos, with its colors.
+// Returns the number of puyos in the piece, or 0 if a puyo would be outside the field.
+int AI::land(PosVectorInt tempPos[4], int colors[4])
 {
 	const FieldProp prop = m_player->m_activeField->getProperties();
 	const int maxHeight = prop.gridY;
 	bool moveUp[4] {};
-	PosVectorInt tempPos[4] {};
-	int colors[4] {};
 
 	// Check if any puyo is stuck in wall
 	for (const auto& pos : m_pos) {
@@ -145,14 +232,22 @@ int AI::predictChain()
 		}
 	}
 
-	// Project every color downwards
+	// Project every color downwards. Start inside the field: above it the outer columns count as
+	// walls, so a puyo starting there would never move and keep a made-up position. moveUp still
+	// stacks the upper puyo of a vertical piece. A puyo with no free cell means no placement.
 	for (int k = 0; k < n; k++) {
+		const int startY = std::min(m_pos[k].y, maxHeight - 1);
+		bool landed = false;
 		int i = 0;
-		while (m_player->m_activeField->isEmpty(m_pos[k].x, m_pos[k].y - i) && i < maxHeight) {
+		while (m_player->m_activeField->isEmpty(m_pos[k].x, startY - i) && i < maxHeight) {
 			tempPos[k].x = m_pos[k].x;
-			tempPos[k].y = m_pos[k].y - i;
+			tempPos[k].y = startY - i;
+			landed = true;
 
 			i++;
+		}
+		if (!landed) {
+			return 0;
 		}
 		if (moveUp[k]) {
 			tempPos[k].y += 1;
@@ -193,8 +288,54 @@ int AI::predictChain()
 		colors[2] = m_color1;
 		colors[3] = m_color1;
 	}
+	return n;
+}
 
+int AI::predictChain()
+{
+	PosVectorInt tempPos[4] {};
+	int colors[4] {};
+	const int n = land(tempPos, colors);
+	if (n == 0)
+		return 0;
 	return m_player->m_activeField->virtualChain(tempPos, n, colors);
+}
+
+// Hard: how good a resting place is for building. Same colors touching score, height and the
+// spawn column cost. kNoPlace if the piece cannot go there.
+int AI::buildScore()
+{
+	PosVectorInt tempPos[4] {};
+	int colors[4] {};
+	const int n = land(tempPos, colors);
+	if (n == 0)
+		return kNoPlace;
+
+	const Field* field = m_player->m_activeField;
+	const FieldProp prop = field->getProperties();
+	constexpr int kSpawnColumn = 2;
+	const PosVectorInt around[4] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+	int score = 0;
+	for (int k = 0; k < n; k++) {
+		const PosVectorInt p = tempPos[k];
+		if (p.x < 0 || p.y < 0 || p.y >= prop.gridY)
+			return kNoPlace;
+		for (const PosVectorInt& d : around) {
+			if (field->getColor(p.x + d.x, p.y + d.y) == colors[k])
+				score += 4;
+		}
+		// The other puyos of the same piece
+		for (int other = k + 1; other < n; other++) {
+			const int dx = tempPos[other].x - p.x;
+			const int dy = tempPos[other].y - p.y;
+			if (colors[other] == colors[k] && dx * dx + dy * dy == 1)
+				score += 2;
+		}
+		score -= p.y;
+		if (p.x == kSpawnColumn && p.y >= prop.gridY - 6)
+			score -= 40;
+	}
+	return score;
 }
 
 }

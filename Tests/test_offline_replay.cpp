@@ -5,9 +5,11 @@
 
 #include "check.h"
 
+#include "../Puyolib/AI.h"
 #include "../Puyolib/AssetBundle.h"
 #include "../Puyolib/AssetManager.h"
 #include "../Puyolib/DebugLog.h"
+#include "../Puyolib/Field.h"
 #include "../Puyolib/Game.h"
 #include "../Puyolib/GameSettings.h"
 #include "../Puyolib/Player.h"
@@ -238,6 +240,91 @@ int recordAndReplay(Rules rules, int humans, int feverStart, const char* name, c
 	return feverFrames;
 }
 
+// A computer-only game (no human): it starts without character select and rematches on its
+// own. Plays `matches` matches and returns how many each player won.
+std::vector<int> computerOnly(int level1, int level2, int matches, const char* name, const std::string& assets, const fs::path& scratch, DebugLog* debug)
+{
+	const fs::path folder = scratch / name;
+	auto* gs = new GameSettings(RuleSetInfo(Rules::TSU));
+	gs->numPlayers = 2;
+	gs->ruleSetInfo.numPlayers = 2;
+	gs->numHumans = 0;
+	gs->useCpuPlayers = true;
+	gs->startWithCharacterSelect = false;
+	gs->pickColors = false;
+	gs->cpuLevels = { level1, level2 };
+	gs->recording = RecordState::RECORDING;
+	gs->replayFolder = (folder / "Replays").string() + "/";
+	gs->playMusic = false;
+	gs->playSound = false;
+
+	auto* game = new Game(gs, debug);
+	game->initGame(new NullFrontend, makeAssets(assets));
+	CHECK(game->computerOnly());
+
+	std::vector<int> wins(2, 0);
+	int played = 0;
+	bool inMatch = false;
+	for (int frame = 0; frame < matches * 60 * 60 * 30 && played < matches; ++frame) {
+		game->playGame();
+		const bool over = decided(*game);
+		if (over && inMatch) {
+			for (size_t i = 0; i < 2; ++i)
+				wins[i] += game->m_players[i]->m_loseWin == LoseWinState::WIN ? 1 : 0;
+			++played;
+		}
+		inMatch = !over;
+	}
+	std::printf("%s: %d matches, wins %d-%d, %zu replay file(s)\n", name, played, wins[0], wins[1], replaysIn(folder / "Replays").size());
+	CHECK(played == matches);
+	CHECK(replaysIn(folder / "Replays").size() == size_t(played));
+	return wins;
+}
+
+// The AI must see moves into the edge columns. Pieces start above the field, where the outer
+// columns count as walls; they used to be scored at (0,0) instead of where they land, so a group
+// in column 5 could never be popped on purpose.
+void checkAiSeesEdgeColumns(const std::string& assets, DebugLog* debug)
+{
+	for (const AiLevel level : { AiLevel::NORMAL, AiLevel::HARD }) {
+		auto* gs = new GameSettings(RuleSetInfo(Rules::TSU));
+		gs->numPlayers = 2;
+		gs->ruleSetInfo.numPlayers = 2;
+		gs->numHumans = 0;
+		gs->useCpuPlayers = true;
+		gs->startWithCharacterSelect = false;
+		gs->pickColors = false;
+		gs->cpuLevels = { int(level), int(level) };
+		gs->playMusic = false;
+		gs->playSound = false;
+		auto* game = new Game(gs, debug);
+		game->initGame(new NullFrontend, makeAssets(assets));
+		Player* p = game->m_players[0];
+		CHECK(p->m_cpuAi != nullptr);
+		if (!p->m_cpuAi)
+			return;
+		Field* field = p->m_activeField;
+		field->clearField();
+		// Column 4 is four high in colors 2 and 3; column 5 is color 0, then two of color 1.
+		// Only a pair of color 1 standing upright in column 5 makes four and pops.
+		for (int y = 0; y < 4; ++y)
+			field->addColorPuyo(4, y, 2 + y % 2);
+		field->addColorPuyo(5, 0, 0);
+		for (int y = 1; y < 3; ++y)
+			field->addColorPuyo(5, y, 1);
+		p->m_cpuAi->prepare(MovePuyoType::DOUBLET, 1, 1);
+		p->m_cpuAi->m_pinch = true; // under attack: it takes any pop it finds
+		p->m_cpuAi->findLargest();
+		const int pos = p->m_cpuAi->m_bestPos;
+		const int rot = p->m_cpuAi->m_bestRot;
+		const bool pops = pos == 5 && (rot == 0 || rot == 2);
+		if (!pops)
+			std::printf("level %d: picked column %d rotation %d, chain %d\n", int(level), pos, rot, p->m_cpuAi->m_bestChain);
+		CHECK(pops);
+		CHECK(p->m_cpuAi->m_bestChain >= 1);
+	}
+}
+
 // Player::endPhase routes replayed (ONLINE) players through the message-waiting phases under the
 // offline rule sets. Under the online rule sets it must give the same answer as the rule set.
 void checkPhaseRouting(const std::string& assets, DebugLog* debug)
@@ -323,6 +410,13 @@ int main(int argc, char** argv)
 	auto* debug = new DebugLog;
 
 	checkPhaseRouting(assets, debug);
+	checkAiSeesEdgeColumns(assets, debug);
+	computerOnly(1, 1, 3, "computer-only", assets, scratch, debug);
+	if (std::getenv("PVS_AI_LEVELS")) {
+		computerOnly(2, 0, 20, "hard-vs-easy", assets, scratch, debug);
+		computerOnly(2, 1, 20, "hard-vs-normal", assets, scratch, debug);
+		computerOnly(1, 0, 20, "normal-vs-easy", assets, scratch, debug);
+	}
 	recordAndReplay(Rules::TSU, 0, 0, "tsu", assets, scratch, debug);
 	// Fever starts one count short of full, so the CPUs usually reach fever mode early. A match
 	// without fever proves nothing about it, so try again a few times.

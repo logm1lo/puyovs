@@ -205,13 +205,15 @@ void GameWidgetGL::keyPressEvent(QKeyEvent* k)
 	}
 
 	// Replay
-	if (mGame && mGame->m_settings->recording == ppvs::RecordState::REPLAYING && k->key() == Qt::Key_Space) {
+	// Replays and computer-only games: Space pauses, Up speeds up, Down slows down (and rewinds
+	// a replay).
+	if (mGame && mGame->watchOnly() && k->key() == Qt::Key_Space) {
 		if (mGame->m_replayState != ReplayState::PAUSED) {
 			mGame->m_replayState = ReplayState::PAUSED;
 		} else if (mGame->m_replayState == ReplayState::PAUSED) {
 			mGame->m_replayState = ReplayState::NORMAL;
 		}
-	} else if (mGame && mGame->m_settings->recording == ppvs::RecordState::REPLAYING && k->key() == Qt::Key_Up) {
+	} else if (mGame && mGame->watchOnly() && k->key() == Qt::Key_Up) {
 		if (mGame->m_replayState == ReplayState::NORMAL) {
 			mGame->m_replayState = ReplayState::FAST_FORWARD;
 		} else if (mGame->m_replayState == ReplayState::REWIND) {
@@ -219,8 +221,8 @@ void GameWidgetGL::keyPressEvent(QKeyEvent* k)
 		} else if (mGame->m_replayState == ReplayState::FAST_FORWARD) {
 			mGame->m_replayState = ReplayState::FAST_FORWARD_X4;
 		}
-	} else if (mGame && mGame->m_settings->recording == ppvs::RecordState::REPLAYING && k->key() == Qt::Key_Down) {
-		if (mGame->m_replayState == ReplayState::NORMAL) {
+	} else if (mGame && mGame->watchOnly() && k->key() == Qt::Key_Down) {
+		if (mGame->m_replayState == ReplayState::NORMAL && mGame->m_settings->recording == ppvs::RecordState::REPLAYING) {
 			mGame->m_replayState = ReplayState::REWIND;
 		} else if (mGame->m_replayState == ReplayState::FAST_FORWARD) {
 			mGame->m_replayState = ReplayState::NORMAL;
