@@ -46,6 +46,7 @@
 #include "startupdialog.h"
 #include "telemetrydialog.h"
 #include "releasecheck.h"
+#include "updater.h"
 #include <QDesktopServices>
 #include <QRegularExpression>
 
@@ -1220,11 +1221,18 @@ void MainWindow::on_ReplaysToolButton_clicked()
 
 void MainWindow::startReleaseCheck()
 {
+	// Old AppImage and downloaded setups from the last update, even with checks now off.
+	Updater::cleanUp();
 	if (!pvsApp->settings().boolean("launcher", "checkreleases", true))
 		return;
 
 	auto* check = new ReleaseCheck(this);
 	connect(check, &ReleaseCheck::newReleaseAvailable, this, [this](const QString& tag, const QUrl& url) {
+		// A signed update where this install can replace itself; the notice everywhere else.
+		if (Updater::available()) {
+			(new Updater(this, tag, url))->start();
+			return;
+		}
 		QMessageBox box(QMessageBox::Information, windowTitle(),
 			tr("A newer version of Puyo VS (%1) is available.\nOpen the download page?").arg(tag),
 			QMessageBox::Open | QMessageBox::Close, this);

@@ -45,3 +45,12 @@ Name: "{userdesktop}\PuyoVS"; Filename: "{app}\PuyoVS.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\PuyoVS.exe"; Description: "{cm:LaunchProgram,PuyoVS}"; Flags: nowait postinstall skipifsilent
+; After a silent update started by the game (Client/updater.cpp passes /UPDATEDBYGAME=1), start
+; the game again. Other silent installs (scripts, winget) don't start it.
+Filename: "{app}\PuyoVS.exe"; Flags: nowait skipifnotsilent; Check: UpdatedByGame
+
+[Code]
+function UpdatedByGame: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATEDBYGAME|0}') = '1';
+end;
