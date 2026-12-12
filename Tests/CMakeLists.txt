@@ -32,7 +32,7 @@ target_link_libraries(test_paths Qt6::Core)
 target_compile_features(test_paths PRIVATE cxx_std_17)
 add_test(NAME paths COMMAND test_paths)
 
-add_executable(test_importdata test_importdata.cpp ../Client/importdata.cpp)
+add_executable(test_importdata test_importdata.cpp ../Client/importdata.cpp ../Puyolib/AssetPath.cpp)
 target_link_libraries(test_importdata Qt6::Core)
 target_compile_features(test_importdata PRIVATE cxx_std_17)
 add_test(NAME importdata COMMAND test_importdata)

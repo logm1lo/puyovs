@@ -602,7 +602,7 @@ bool MainWindow::importOldData(QWidget* parent)
 
 	QMessageBox box(QMessageBox::Question, windowTitle(),
 		suggestion.isEmpty()
-			? tr("Copy your characters, music, backgrounds and replays from an older Puyo VS folder?", "Messages:ImportAsk")
+			? tr("Copy your characters, music, backgrounds and replays from an older Puyo VS folder, or characters from an unzipped character pack?", "Messages:ImportAskPack")
 			: tr("Copy your characters, music, backgrounds and replays from the older Puyo VS folder %1?", "Messages:ImportAskFolder").arg(suggestion),
 		QMessageBox::NoButton, parent);
 	box.setTextFormat(Qt::PlainText);
@@ -618,6 +618,7 @@ bool MainWindow::importOldData(QWidget* parent)
 	};
 
 	QString source;
+	bool isPack = false; // a folder of character folders, not an old install
 	if (copyButton && box.clickedButton() == copyButton) {
 		source = suggestion;
 	} else if (box.clickedButton() == chooseButton) {
@@ -625,8 +626,11 @@ bool MainWindow::importOldData(QWidget* parent)
 		if (source.isEmpty())
 			return false;
 		if (!looksLikeOldInstall(source)) {
-			warn(tr("That folder has no User folder from Puyo VS.", "Messages:ImportNotOld"));
-			return false;
+			if (characterPackFolders(source).isEmpty()) {
+				warn(tr("That folder has no User folder from Puyo VS and no character folders. Unzip a character pack first, then choose its folder.", "Messages:ImportNothing"));
+				return false;
+			}
+			isPack = true;
 		}
 	} else {
 		return false;
@@ -649,11 +653,13 @@ bool MainWindow::importOldData(QWidget* parent)
 	// uses the asset list, closing the main window) can run while the copy pumps events.
 	progress.setWindowModality(Qt::ApplicationModal);
 	progress.setMinimumDuration(0);
-	const ImportResult result = importUserContent(source, appPaths().data, ImportLimits(), [&progress](qint64 copied) {
+	const auto onProgress = [&progress](qint64 copied) {
 		progress.setLabelText(tr("Copying... %1 files", "Messages:ImportProgressCount").arg(copied));
 		QCoreApplication::processEvents();
 		return !progress.wasCanceled();
-	});
+	};
+	const ImportResult result = isPack ? importCharacterPack(source, appPaths().data, ImportLimits(), onProgress)
+									   : importUserContent(source, appPaths().data, ImportLimits(), onProgress);
 	progress.close();
 
 	QString summary = tr("Copied %1 files.", "Messages:ImportDone").arg(result.copied);
