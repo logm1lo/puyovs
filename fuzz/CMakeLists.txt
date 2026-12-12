@@ -1,7 +1,7 @@
 # libFuzzer targets. Configure with clang and -DPVS_FUZZ=ON, for example:
 #   CC=clang CXX=clang++ cmake -S . -B .build-fuzz -G Ninja -DPVS_FUZZ=ON -DENABLE_ASAN=ON \
 #     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-#   cmake --build .build-fuzz --target fuzz_message fuzz_packet fuzz_animation_xml fuzz_replay fuzz_release_json fuzz_vorbis fuzz_room_server fuzz_frame
+#   cmake --build .build-fuzz --target fuzz_message fuzz_packet fuzz_animation_xml fuzz_replay fuzz_release_json fuzz_update_manifest fuzz_vorbis fuzz_room_server fuzz_frame
 #   .build-fuzz/fuzz/fuzz_message fuzz/corpus/message -max_total_time=600
 
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -42,3 +42,7 @@ find_package(Qt6 6.4 COMPONENTS Core Network REQUIRED)
 pvs_fuzzer(fuzz_release_json Qt6::Core Qt6::Network)
 target_sources(fuzz_release_json PRIVATE ../Client/releasecheck.cpp ../Client/releasecheck.h)
 set_target_properties(fuzz_release_json PROPERTIES AUTOMOC ON)
+
+find_package(OpenSSL 3.0 REQUIRED)
+pvs_fuzzer(fuzz_update_manifest Qt6::Core OpenSSL::Crypto)
+target_sources(fuzz_update_manifest PRIVATE ../Client/updatecheck.cpp ../Client/updatecheck.h)

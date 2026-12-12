@@ -15,7 +15,7 @@ cmake -S "$SRC/puyovs" -B "$WORK/build" -G Ninja \
 	-DPVS_HARDENING=OFF \
 	-DPVS_USE_KEYCHAIN=OFF
 
-targets="fuzz_message fuzz_packet fuzz_room_server fuzz_frame fuzz_animation_xml fuzz_replay fuzz_vorbis fuzz_release_json"
+targets="fuzz_message fuzz_packet fuzz_room_server fuzz_frame fuzz_animation_xml fuzz_replay fuzz_vorbis fuzz_release_json fuzz_update_manifest"
 # shellcheck disable=SC2086
 cmake --build "$WORK/build" --target $targets
 
@@ -52,3 +52,4 @@ seed fuzz_animation_xml animation
 seed fuzz_replay replay
 seed fuzz_vorbis vorbis
 seed fuzz_release_json release
+seed fuzz_update_manifest update

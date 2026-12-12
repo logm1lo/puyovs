@@ -15,6 +15,14 @@ target_link_libraries(test_releasecheck Qt6::Core Qt6::Network)
 target_compile_features(test_releasecheck PRIVATE cxx_std_17)
 add_test(NAME releasecheck COMMAND test_releasecheck)
 
+# Self-update checks: manifest, Ed25519 signature (OpenSSL, as in the client), version rules,
+# downloaded file, install kind, AppImage swap.
+find_package(OpenSSL 3.0 REQUIRED)
+add_executable(test_updater test_updater.cpp ../Client/updatecheck.cpp)
+target_link_libraries(test_updater Qt6::Core OpenSSL::Crypto)
+target_compile_features(test_updater PRIVATE cxx_std_17)
+add_test(NAME updater COMMAND test_updater)
+
 add_executable(test_formatmessage test_formatmessage.cpp ../Client/formatmessage.cpp)
 target_link_libraries(test_formatmessage Qt6::Core)
 target_compile_features(test_formatmessage PRIVATE cxx_std_17)
