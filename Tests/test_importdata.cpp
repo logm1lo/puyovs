@@ -214,23 +214,23 @@ int main()
 		const QStringList found = characterPackFolders(pack);
 		CHECK(found.size() == 2);
 
-		const QString data = tmp.filePath("pack_data");
-		write(data + "/User/Characters/B/Field.PNG", "already there");
-		const ImportResult r = importCharacterPack(pack, data);
-		CHECK(!r.failed && !r.limitReached);
-		CHECK(r.copied == 2);
-		CHECK(read(data + "/User/Characters/[PP20] A/field.png") == "field");
-		CHECK(read(data + "/User/Characters/[PP20] A/Voice/win.wav") == "wav");
-		CHECK(!QFileInfo::exists(data + "/User/Characters/[PP20] A/notes.exe"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/[PP20] A/run.sh"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/[PP20] A/README"));
-		CHECK(read(data + "/User/Characters/B/Field.PNG") == "already there");
-		CHECK(!QFileInfo::exists(data + "/User/Characters/not a character"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/loose.png"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/linked"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/junctioned"));
+		const QString packData = tmp.filePath("pack_data");
+		write(packData + "/User/Characters/B/Field.PNG", "already there");
+		const ImportResult packResult = importCharacterPack(pack, packData);
+		CHECK(!packResult.failed && !packResult.limitReached);
+		CHECK(packResult.copied == 2);
+		CHECK(read(packData + "/User/Characters/[PP20] A/field.png") == "field");
+		CHECK(read(packData + "/User/Characters/[PP20] A/Voice/win.wav") == "wav");
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/[PP20] A/notes.exe"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/[PP20] A/run.sh"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/[PP20] A/README"));
+		CHECK(read(packData + "/User/Characters/B/Field.PNG") == "already there");
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/not a character"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/loose.png"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/linked"));
+		CHECK(!QFileInfo::exists(packData + "/User/Characters/junctioned"));
 		(void)linked;
-		CHECK(importCharacterPack(pack, data).copied == 0);
+		CHECK(importCharacterPack(pack, packData).copied == 0);
 
 		// One character folder chosen directly is copied under its own name.
 		const QString single = tmp.filePath("single_data");
@@ -264,15 +264,15 @@ int main()
 #endif
 		const QStringList found = characterPackFolders(pack);
 		CHECK(found.size() == 1 && found.value(0).endsWith(QLatin1String("/[PP20] A")));
-		const QString data = tmp.filePath("pack2_data");
-		const ImportResult r = importCharacterPack(pack, data);
-		CHECK(r.copied == 1);
-		CHECK(!QFileInfo::exists(data + "/User/Characters/[PP20] A/tools"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/icon.png"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/pack2"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/CON.x"));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/Arle."));
-		CHECK(!QFileInfo::exists(data + "/User/Characters/a:b"));
+		const QString pack2Data = tmp.filePath("pack2_data");
+		const ImportResult pack2Result = importCharacterPack(pack, pack2Data);
+		CHECK(pack2Result.copied == 1);
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/[PP20] A/tools"));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/icon.png"));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/pack2"));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/CON.x"));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/Arle."));
+		CHECK(!QFileInfo::exists(pack2Data + "/User/Characters/a:b"));
 
 		const QString noisy = tmp.filePath("noisy");
 		write(noisy + "/C/icon.png", "icon");
