@@ -216,6 +216,11 @@ GameWidget* GameManager::createGame(ppvs::GameSettings* gs, const QString& roomN
 		if (!replay) {
 			gs->startWithCharacterSelect = true;
 			gs->useCpuPlayers = true;
+			// Games against the computer are saved too, in their own folder.
+			if (settings.boolean("launcher", "savereplays", true)) {
+				gs->recording = ppvs::RecordState::RECORDING;
+				gs->replayFolder = userPath("User/Replays/Offline/").toStdString();
+			}
 		} else {
 			gs->startWithCharacterSelect = false;
 			gs->useCpuPlayers = false;

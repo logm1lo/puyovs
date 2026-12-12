@@ -200,6 +200,16 @@ target_link_libraries(test_replay Puyolib::Puyolib)
 target_compile_features(test_replay PRIVATE cxx_std_17)
 add_test(NAME replay COMMAND test_replay)
 
+# Offline replays: headless matches against the CPU are recorded and played back.
+# Leak detection is off for this test only: Game and Field have never freed everything on
+# teardown (field puyo arrays, asset caches), and this test is about replays matching. ASan
+# still reports memory errors here.
+add_executable(test_offline_replay test_offline_replay.cpp)
+target_link_libraries(test_offline_replay Puyolib::Puyolib PVS_ENet)
+target_compile_features(test_offline_replay PRIVATE cxx_std_17)
+add_test(NAME offline_replay COMMAND test_offline_replay ${CMAKE_SOURCE_DIR}/Assets ${CMAKE_CURRENT_BINARY_DIR}/offline_replay)
+set_tests_properties(offline_replay PROPERTIES TIMEOUT 300 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+
 # tools/gen-sbom.py reads the component lists the release jobs write; its refusal paths are
 # tested here.
 find_package(Python3 COMPONENTS Interpreter)

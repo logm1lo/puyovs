@@ -216,7 +216,7 @@ Puyo VS reads its shipped game data (`Data/`, `Language/` and the default backgr
 - Windows: `%LOCALAPPDATA%\PuyoVS`
 - Flatpak: `~/.var/app/io.github.logm1lo.PuyoVS/data/PuyoVS`
 
-The data folder holds `Settings.json` and `User/` with your characters, backgrounds, puyo skins, sounds, music and playlists, replays and chat logs. On Linux it is readable by you only. Put new character packs in `User/Characters` there; the game looks in your folder first, then in the shipped data. File names in packs may differ in case (`Field.PNG` works for `field.png`).
+The data folder holds `Settings.json` and `User/` with your characters, backgrounds, puyo skins, sounds, music and playlists, replays (games against the computer go in `User/Replays/Offline`) and chat logs. On Linux it is readable by you only. Put new character packs in `User/Characters` there; the game looks in your folder first, then in the shipped data. File names in packs may differ in case (`Field.PNG` works for `field.png`).
 
 **Portable mode**: if a `puyovs.conf` file sits next to the executable, the data folder is the executable's folder instead, as in older versions. `paths/assets` in that file points at the game data (relative to the executable). Add `portable = false` under `[paths]` to keep that game data but use the normal data folder.
 

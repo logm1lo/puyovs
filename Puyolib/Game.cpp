@@ -1076,11 +1076,18 @@ void Game::saveReplay() const
 	localtime_r(&rawTime, &timeInfo);
 #endif
 
+	// Offline players have no online name.
+	const auto replayName = [](const Player* player) {
+		if (!player->m_previousName.empty())
+			return player->m_previousName;
+		return player->getPlayerType() == CPU ? std::string("CPU ") + toString(player->getPlayerNum()) : std::string("Player");
+	};
+
 	// Folder: <replayFolder>/<opponent, Np or Spectator>/<date>/. Opponent names come from the
 	// network, so replayFolderFor() sanitizes them.
 	char dt[20];
 	strftime(dt, 20, "%Y-%m-%d", &timeInfo);
-	const std::string opponent = m_players.size() > 1 ? toString(m_players[1]->m_previousName) : std::string();
+	const std::string opponent = m_players.size() > 1 ? replayName(m_players[1]) : std::string();
 	const std::string replayfolder = replayFolderFor(m_settings->replayFolder, m_settings->spectating, m_players.size(), opponent, dt);
 	std::error_code ec;
 	std::filesystem::create_directories(pathFromUtf8(replayfolder), ec);
@@ -1090,18 +1097,27 @@ void Game::saveReplay() const
 
 	// Rulesname
 	std::string rulesname = "TSU_";
-	if (m_settings->ruleSetInfo.ruleSetType == Rules::FEVER_ONLINE)
+	switch (m_settings->ruleSetInfo.ruleSetType) {
+	case Rules::FEVER_ONLINE:
+	case Rules::FEVER:
 		rulesname = "FEVER_";
-	else if (m_settings->ruleSetInfo.ruleSetType == Rules::FEVER15_ONLINE)
+		break;
+	case Rules::FEVER15_ONLINE:
 		rulesname = "FEVER15_";
-	else if (m_settings->ruleSetInfo.ruleSetType == Rules::ENDLESSFEVERVS_ONLINE)
+		break;
+	case Rules::ENDLESSFEVERVS_ONLINE:
+	case Rules::ENDLESSFEVERVS:
 		rulesname = "ENDLESSFEVER_";
+		break;
+	default:
+		break;
+	}
 	std::string playersname = "_";
 	if (m_players.size() > 2)
 		playersname = std::string("(") + toString(m_activeAtStart) + "p)_";
 	else if (m_players.size() == 2) {
-		playersname = net::sanitizeFileComponent(toString(m_players[0]->m_previousName)) + "_vs_"
-			+ net::sanitizeFileComponent(toString(m_players[1]->m_previousName)) + "_";
+		playersname = net::sanitizeFileComponent(replayName(m_players[0])) + "_vs_"
+			+ net::sanitizeFileComponent(replayName(m_players[1])) + "_";
 	}
 	char ft[20];
 	strftime(ft, 20, "(%H%M%S)_", &timeInfo);
@@ -1153,9 +1169,10 @@ void Game::saveReplay() const
 		ReplayPlayerHeader rph = {
 			"", // Name
 			static_cast<short>(player->m_wins),
-			static_cast<int>(player->m_onlineId),
+			static_cast<int>(player->seedId()),
 			static_cast<char>(n),
-			player->getPlayerType(),
+			// A CPU is played back from its messages, like an online opponent.
+			player->getPlayerType() == CPU ? ONLINE : player->getPlayerType(),
 			player->getCharacter(),
 			static_cast<char>(player->m_activeAtStart),
 			static_cast<char>(player->m_colors),
@@ -1166,7 +1183,7 @@ void Game::saveReplay() const
 		};
 
 		// Copy name
-		const std::string name = player->m_previousName.substr(0, sizeof(rph.name) - 1);
+		const std::string name = replayName(player).substr(0, sizeof(rph.name) - 1);
 		memcpy(rph.name, name.c_str(), name.size() + 1);
 
 		// Compress move vector

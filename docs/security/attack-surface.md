@@ -408,3 +408,34 @@ Still open for releases:
 
 Design, release steps and what is not covered: `updater-design.md`. Tests: `Tests/test_updater.cpp`,
 with each check removed in turn to confirm a test fails.
+
+## 11. Replays of games against the computer (2026-12-12)
+
+Offline games are now recorded when "Save replays" is on, into `<data>/User/Replays/Offline/`.
+The file format, loader and limits are the same as for online replays (F1): nothing new is
+parsed, and a shared offline replay is as untrusted as any other `.rvs`.
+
+What changed:
+- A CPU player's moves are written as the same messages an online opponent sends (`p`, `m`, `q`,
+  `g`, `n`, `fo`, `fe`, `fc`, `l`, `s`, `c`), through `Player::recordOfflineMessage`. It only
+  records; nothing goes to the network. Each message is length-checked against
+  `MessageEvent::message` and dropped if too long.
+- On playback those players are ONLINE players, so their messages pass through
+  `net::isAcceptablePlayerMessage` and the existing bounded parsers, as for online replays.
+- `Player::endPhase` routes an ONLINE player through `WAITGARBAGE`, `CHECKENDFEVERONLINE` and
+  `WAITLOSE` under the offline rule sets too. For the online rule sets the result is the same as
+  before; the test compares every phase. One side effect: an online room whose rules string is
+  unknown falls back to the offline Tsu rules, and there the opponent now waits for the `n`/`g`
+  messages instead of dropping garbage on its own, as under the online rules.
+- Offline games use the match seed like online games: `m_randomSeedNextList` plus the player
+  number (`Player::seedId`), which the replay stores as the online id. The replay rebuilds the
+  same queues, and players still get different fever and nuisance patterns.
+- File and folder names: an offline player with no online name is written as `CPU <n>` or
+  `Player`; names still go through `replayFolderFor` and `sanitizeFileComponent`.
+
+Single-player modes (Endless, Excavation) are still not saved: replays are written when a player
+wins. Tests: `Tests/test_offline_replay.cpp` records CPU vs CPU (Tsu, and Fever started near a
+full gauge so fever happens), and an idle human vs CPU, plays each file back and compares winner,
+score, turns and the final fields. It also checks the phase routing directly, including a player
+that tops out when fever ends (found in review: it used to go to IDLE and the replay never ended).
+Removing the garbage, fever or lose routing, or the per-player seed, makes it fail.
