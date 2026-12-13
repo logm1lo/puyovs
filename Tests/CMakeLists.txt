@@ -217,3 +217,18 @@ if(Python3_Interpreter_FOUND)
 	add_test(NAME gen_sbom COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/test_gen_sbom.py)
 	set_tests_properties(gen_sbom PROPERTIES TIMEOUT 60)
 endif()
+
+# The OpenGL renderer draws fixed game frames, compared with images in Tests/data/render. Skipped
+# (exit 77) where no OpenGL 2.0 context can be made.
+find_package(Qt6 6.4 COMPONENTS Widgets OpenGL OpenGLWidgets REQUIRED)
+find_package(OpenGL REQUIRED)
+add_executable(test_render test_render.cpp
+	../Client/frontendgl.cpp ../Client/ffontgl.cpp ../Client/fimagegl.cpp ../Client/fshadergl.cpp
+	../Client/fsoundalib.cpp ../Client/gameaudio.cpp ../Client/glmanager.cpp
+	../Client/imageload.cpp)
+set_target_properties(test_render PROPERTIES AUTOMOC ON)
+target_link_libraries(test_render Puyolib::Puyolib PVS_ENet Audiolib::Audiolib Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets OpenGL::GL JsonCpp::JsonCpp)
+target_compile_features(test_render PRIVATE cxx_std_17)
+add_test(NAME render COMMAND test_render ${CMAKE_SOURCE_DIR}/Assets ${CMAKE_CURRENT_SOURCE_DIR}/data/render ${CMAKE_CURRENT_BINARY_DIR}/render)
+set_tests_properties(render PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 ENVIRONMENT
+	"QT_QPA_PLATFORM=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0")

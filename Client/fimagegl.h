@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QObject>
 #include <QString>
+#include <qopengl.h>
 
 #include "../Puyolib/Frontend.h"
 
@@ -15,7 +16,11 @@ public:
 
 	int width() override;
 	int height() override;
-	void bind() const;
+	// For drawing: the texture and its size, or 0 when the image could not be loaded.
+	GLuint textureId() const { return valid() ? GLuint(id) : 0; }
+	int textureWidth() const { return w; }
+	int textureHeight() const { return h; }
+	bool valid() const { return id != 0 && w > 0 && h > 0; }
 
 	ppvs::FePixel pixel(int x, int y) override;
 

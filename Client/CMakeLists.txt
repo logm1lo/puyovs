@@ -27,7 +27,6 @@ add_executable(PuyoVS WIN32
     inputdialog.cpp
     chatwindow.cpp
     mixerwindow.cpp
-    glextensions.cpp
     imageload.cpp
     fshadergl.cpp
     glmanager.cpp
@@ -77,7 +76,6 @@ add_executable(PuyoVS WIN32
     keynames.h
     chatwindow.h
     mixerwindow.h
-    glextensions.h
     imageload.h
     fshadergl.h
     glmanager.h

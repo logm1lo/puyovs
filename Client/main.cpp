@@ -58,13 +58,11 @@ int main(int argc, char* argv[])
 	// Qt 6 uses UTF-8 and high-DPI scaling by default, and runs natively on Wayland.
 
 	// Every game window has its own OpenGL context; sharing lets them use one set of textures.
-	// The renderer uses fixed-function OpenGL, so it needs a compatibility context, and the game
-	// draws with depth tests.
+	// The renderer needs OpenGL 2.0 or OpenGL ES 2.0 (Qt picks ES on phones), and the game draws
+	// with depth tests.
 	QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 	{
 		QSurfaceFormat format;
-		format.setRenderableType(QSurfaceFormat::OpenGL);
-		format.setProfile(QSurfaceFormat::CompatibilityProfile);
 		format.setDepthBufferSize(24);
 		QSurfaceFormat::setDefaultFormat(format);
 	}

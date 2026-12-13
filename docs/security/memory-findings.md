@@ -131,6 +131,13 @@ These need the user's own settings files, environment or UI actions.
 - What happens: `setFormat` deletes the resampler and only creates a new one when the format needs conversion. A second call that needs none leaves the pointer dangling, and the next `stop()` or the destructor frees it again. The mixer always passes the fixed device format, so every call on a stream decides the same way. Found as a below-bar note by the seventh `/security-review`.
 - Fixed in `7d2ebdd`: the resampler is a `std::unique_ptr`. `test_audio_stream` fails on the parent commit (ASan heap-use-after-free; glibc abort in the hardened build).
 
+### L10. Closing a game window logs through the game's freed debug log
+
+- Where: `Puyolib/AssetManager.cpp:33` (as of `64d4ab1`), reached from `GameWidgetGL::~GameWidgetGL` (`Client/gamewidgetgl.cpp`), which deletes the game and then the asset manager.
+- CWE-416. Severity: low. Confidence: 95%; ASan reports it every time a game is closed in the same order as the client.
+- What happens: `Game::~Game` deletes the `DebugLog` it was given, but the asset manager still holds it (from `activate`) and its destructor calls `log` on the freed object, reading a `std::function` from freed memory. Nothing outside the client's own objects controls it, so it is a crash or heap corruption risk, not something a peer can steer.
+- Fixed: the game calls `AssetManager::deactivate()` before deleting them, which makes the manager and its bundles forget the frontend and the log. Loads after that return nothing instead of reaching the freed frontend, and the manager logs only while it has a log. `test_offline_replay` (`checkAssetManagerOutlivesGame`) fails without the fix under ASan. Found by the new `test_render` in the ASan build.
+
 ## Needs manual check
 
 1. `Audiolib/mixer.cpp:76-83`: `scratchBuffer` holds 64K floats, and `read()` never clamps `bufferFrames * channels` to it; `maxFrames` is computed but never used. `SDL_OpenAudio` with a non-null `obtained` allows any change, so a device that negotiates 8 channels and 16384 frames would overflow the heap on the audio thread. Check which buffer sizes SDL actually grants on PipeWire, WASAPI and CoreAudio. Fix either way: `bufferFrames = std::min(bufferFrames, maxFrames)`.

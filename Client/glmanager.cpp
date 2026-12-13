@@ -1,9 +1,9 @@
 #include "glmanager.h"
 #include "imageload.h"
 
-#include <QMessageBox>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QSurfaceFormat>
 #include <QTransform>
 
@@ -65,10 +65,20 @@ GLTexture GLManager::loadTexture(const QString& name)
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, image.constBits());
 
 	// Mipmaps for scaled sprites, as bindTexture made them, when the driver has glGenerateMipmap.
-	using GenerateMipmap = void (*)(GLenum);
-	const auto generateMipmap = reinterpret_cast<GenerateMipmap>(context->getProcAddress("glGenerateMipmap"));
-	if (generateMipmap) {
-		generateMipmap(GL_TEXTURE_2D);
+	// OpenGL ES 2.0 has it, but only for power-of-two sizes; ES 3.0 and desktop OpenGL take any.
+	const auto powerOfTwo = [](int n) { return n > 0 && (n & (n - 1)) == 0; };
+	bool mipmaps = false;
+	if (!context->isOpenGLES()) {
+		// Core in OpenGL 3.0; OpenGL 2.x has it only with a framebuffer extension. Looking the
+		// function up proves nothing: GLX returns an address for any name.
+		mipmaps = context->format().version() >= qMakePair(3, 0)
+			|| context->hasExtension(QByteArrayLiteral("GL_ARB_framebuffer_object"))
+			|| context->hasExtension(QByteArrayLiteral("GL_EXT_framebuffer_object"));
+	} else {
+		mipmaps = context->format().majorVersion() >= 3 || (powerOfTwo(image.width()) && powerOfTwo(image.height()));
+	}
+	if (mipmaps) {
+		context->functions()->glGenerateMipmap(GL_TEXTURE_2D);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	} else {
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -81,44 +91,6 @@ GLTexture GLManager::loadTexture(const QString& name)
 	tx.h = GLuint(image.height());
 	mTextures.insert(name, tx);
 	return tx;
-}
-
-QString GLManager::errorString(GLenum errorCode)
-{
-	switch (errorCode) {
-	case GL_NO_ERROR:
-		return "No error.";
-	case GL_INVALID_ENUM:
-		return "GL_INVALID_ENUM: An unacceptable value was specified for an enumerated argument.";
-	case GL_INVALID_VALUE:
-		return "GL_INVALID_VALUE: A numeric argument was out of range.";
-	case GL_INVALID_OPERATION:
-		return "GL_INVALID_OPERATION: The specified operation was not allowed in the current state.";
-	case GL_INVALID_FRAMEBUFFER_OPERATION:
-		return "GL_INVALID_FRAMEBUFFER_OPERATION: The framebuffer object was not complete.";
-	case GL_OUT_OF_MEMORY:
-		return "GL_OUT_OF_MEMORY: There was not enough memory left to execute the command.";
-	case GL_STACK_UNDERFLOW:
-		return "GL_STACK_UNDERFLOW: An attempt was made to perform an operation that would cause an internal stack underflow.";
-	case GL_STACK_OVERFLOW:
-		return "GL_STACK_OVERFLOW: An attempt was made to perform an operation that would cause an internal stack overflow.";
-	default:
-		return "An unknown error was encountered.";
-	}
-}
-
-bool GLManager::checkError(bool silent)
-{
-	bool haveErrors = false;
-	GLenum errorCode = GL_NO_ERROR;
-	while ((errorCode = glGetError()) != GL_NO_ERROR) {
-		if (!silent) {
-			QMessageBox(QMessageBox::Warning, "Puyo VS", QString("GL error: ") + errorString(errorCode), QMessageBox::Ok).exec();
-		}
-		haveErrors = true;
-	}
-
-	return haveErrors;
 }
 
 void GlobalGLInit()

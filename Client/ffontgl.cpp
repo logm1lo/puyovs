@@ -1,15 +1,16 @@
 #include "ffontgl.h"
-#include "glmanager.h"
+#include "frontendgl.h"
 #include <QFontMetrics>
 #include <QImage>
 #include <QOpenGLWidget>
 #include <QPainter>
 
-FTextGL::FTextGL(GLuint id, GLuint w, GLuint h, QObject* parent)
+FTextGL::FTextGL(GLuint id, GLuint w, GLuint h, FrontendGL* frontend, QObject* parent)
 	: QObject(parent)
 	, id(id)
 	, w(w)
 	, h(h)
+	, frontend(frontend)
 {
 }
 
@@ -20,27 +21,16 @@ FTextGL::~FTextGL()
 
 void FTextGL::draw(float x, float y)
 {
-	glBindTexture(GL_TEXTURE_2D, id);
-	glPushMatrix();
-	glTranslatef(x, y, 0);
-	glBegin(GL_QUADS);
-	{
-		glTexCoord2d(0, 0);
-		glVertex2d(0, 0);
-		glTexCoord2d(1, 0);
-		glVertex2d(w, 0);
-		glTexCoord2d(1, 1);
-		glVertex2d(w, h);
-		glTexCoord2d(0, 1);
-		glVertex2d(0, h);
-	}
-	glEnd();
-	glPopMatrix();
+	frontend->pushMatrix();
+	frontend->translate(x, y, 0);
+	frontend->drawTexture(id, float(w), float(h));
+	frontend->popMatrix();
 }
 
-FFontGL::FFontGL(const QString& fn, double fontSize, QOpenGLWidget* gl, QObject* parent)
-	: QObject(parent)
+FFontGL::FFontGL(const QString& fn, double fontSize, QOpenGLWidget* gl, FrontendGL* frontend)
+	: QObject(frontend)
 	, gl(gl)
+	, frontend(frontend)
 	, font(fn, fontSize)
 {
 }
@@ -99,14 +89,20 @@ ppvs::FeText* FFontGL::render(const char* str)
 	}
 	p.end();
 
+	// RGBA bytes in memory order on every platform; OpenGL ES has no BGRA upload.
+	const QImage rgba = blockImage.convertToFormat(QImage::Format_RGBA8888);
+
 	gl->makeCurrent();
 	GLuint id = 0;
 	glGenTextures(1, &id);
 	glBindTexture(GL_TEXTURE_2D, id);
-
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, blockImage.width(), blockImage.height(), 0, 0x80E1 /* GL_BGRA */, GL_UNSIGNED_BYTE, blockImage.bits());
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4); // RGBA8888 rows are always a multiple of 4 bytes
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba.width(), rgba.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.constBits());
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	// Any texture size works in OpenGL ES 2.0 only with clamping and no mipmaps.
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
-	return new FTextGL(id, blockImage.width(), blockImage.height(), this);
+	return new FTextGL(id, rgba.width(), rgba.height(), frontend, this);
 }

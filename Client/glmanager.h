@@ -32,9 +32,6 @@ public:
 	// Needs a current OpenGL context. Returns a texture with id 0 if the image cannot be used.
 	GLTexture loadTexture(const QString& name);
 
-	static QString errorString(GLenum errorCode);
-	static bool checkError(bool silent = false);
-
 private:
 	QMap<QString, GLTexture> mTextures;
 	std::unique_ptr<QOffscreenSurface> mSurface;

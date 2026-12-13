@@ -397,6 +397,33 @@ void checkPhaseRouting(const std::string& assets, DebugLog* debug)
 
 }
 
+// The client closes a game window by deleting the game (which deletes its log) and then the
+// asset manager. The asset manager used to log its own end through the deleted log; the ASan
+// build catches that use after free.
+void checkAssetManagerOutlivesGame(const std::string& assets)
+{
+	int logged = 0;
+	auto* debug = new DebugLog;
+	debug->setLogHandler([&logged](std::string, DebugMessageType) { ++logged; });
+	auto* gs = new GameSettings(RuleSetInfo(Rules::TSU));
+	gs->numPlayers = 2;
+	gs->ruleSetInfo.numPlayers = 2;
+	gs->numHumans = 0;
+	gs->useCpuPlayers = true;
+	gs->startWithCharacterSelect = false;
+	gs->playMusic = false;
+	gs->playSound = false;
+	AssetManager* am = makeAssets(assets);
+	auto* game = new Game(gs, debug);
+	game->initGame(new NullFrontend, am);
+	for (int frame = 0; frame < 10; ++frame)
+		game->playGame();
+	delete game;
+	const int before = logged;
+	delete am;
+	CHECK(logged == before);
+}
+
 int main(int argc, char** argv)
 {
 	if (argc != 3) {
@@ -409,6 +436,7 @@ int main(int argc, char** argv)
 	fs::create_directories(scratch);
 	auto* debug = new DebugLog;
 
+	checkAssetManagerOutlivesGame(assets);
 	checkPhaseRouting(assets, debug);
 	checkAiSeesEdgeColumns(assets, debug);
 	computerOnly(1, 1, 3, "computer-only", assets, scratch, debug);

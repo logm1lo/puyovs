@@ -57,6 +57,10 @@ Game::~Game()
 	delete m_statusText;
 	delete m_statusFont;
 	delete m_debugFont;
+	// The asset manager is the client's and is deleted after the game; it must not log to the
+	// log deleted here.
+	if (m_assetManager)
+		m_assetManager->deactivate();
 	delete m_data->front;
 	delete m_data;
 	delete m_debug;
@@ -86,12 +90,14 @@ void Game::loadGlobal()
 	m_data->glowShader = nullptr;
 	m_data->tunnelShader = nullptr;
 
+	// Fragment shaders only: the frontend adds the vertex shader, the precision line OpenGL ES
+	// needs, and v_texCoord (the texture coordinate) and v_color.
 	if (useShaders) {
 		static auto glowShaderSource = "uniform sampler2D tex;"
 									   "uniform float color;"
 									   "void main()"
 									   "{"
-									   "   gl_FragColor=texture2D(tex,gl_TexCoord[0].xy)+vec4(color,color,color,0);"
+									   "   gl_FragColor=texture2D(tex,v_texCoord)+vec4(color,color,color,0);"
 									   "}";
 
 		m_data->glowShader = m_data->front->loadShader(glowShaderSource);
@@ -104,7 +110,7 @@ void Game::loadGlobal()
 										 "uniform float time;"
 										 "uniform sampler2D tex;"
 										 "void main(void) {"
-										 "   vec2 ccord = gl_TexCoord[0].xy;"
+										 "   vec2 ccord = v_texCoord;"
 										 "   vec2 pcord;"
 										 "   vec2 final;"
 										 "   float zoomspeed=0.5;"

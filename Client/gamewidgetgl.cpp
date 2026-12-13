@@ -24,30 +24,7 @@
 #include "common.h"
 #include "frontendgl.h"
 #include "gamewidgetgl.h"
-#include "glextensions.h"
 #include "glmanager.h"
-
-namespace {
-
-// State the renderer expects in each context it draws with. Called from initializeGL, since every
-// game window has its own context (the objects in it are shared, the state is not).
-void setupGLState()
-{
-	glEnable(GL_TEXTURE_2D);
-	glEnable(GL_DEPTH_TEST);
-	glDepthFunc(GL_ALWAYS);
-
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	glOrtho(0, 640, 480, 0, -100, 100);
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
-}
-
-}
 
 // The game's drawing surface. Qt creates the context when the widget is first shown and calls
 // initializeGL then; paintGL draws one frame at a time, requested with update(), and Qt shows it
@@ -101,7 +78,6 @@ private:
 
 struct GameWidgetGLPriv {
 	GLWidget* gl;
-	GLExtensions ext;
 	GameAudio* audio;
 	ppvs::AssetManager* am;
 	ilib::Driver* inputDriver;
@@ -125,7 +101,7 @@ GameWidgetGL::GameWidgetGL(ppvs::Game* game, NetChannelProxy* proxy, GameAudio* 
 	memset(&d->inputState, 0, sizeof(ppvs::FeInput));
 
 	d->gl = new GLWidget(
-		this, [] { setupGLState(); },
+		this, [] { FrontendGL::setupContextState(); },
 		[this] {
 			if (d->ready && mGame)
 				mGame->renderGame();
@@ -270,8 +246,7 @@ void GameWidgetGL::initialize()
 		qWarning("No OpenGL context: the game cannot start.");
 		return;
 	}
-	loadExtensions(context, &d->ext);
-	auto frontend = new FrontendGL(d->gl, d->audio, d->inputState, d->ext, this);
+	auto frontend = new FrontendGL(d->gl, d->audio, d->inputState, this);
 
 	mGame->initGame(frontend, d->am);
 	connect(frontend, &FrontendGL::musicStateChanged, this, &GameWidgetGL::setupMusic);
