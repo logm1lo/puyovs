@@ -27,6 +27,11 @@
     <binary>puyovs-server</binary>
   </provides>
   <releases>
+    <release version="32.3.0" date="2026-12-13">
+      <description>
+        <p>Games against the computer are saved as replays too, in User/Replays/Offline. In Offline mode the computer players can be set to easy, normal or hard, and player 1 can be a computer as well, so the computers play each other: they pick their own characters and start the next match on their own, and Space and the arrow keys pause and change the speed.</p>
+      </description>
+    </release>
     <release version="32.2.0" date="2026-12-12">
       <description>
         <p>The Windows installer version and the AppImage update themselves: the game asks, downloads the new version, checks its signature, size and checksum, then installs it and restarts. Characters and other files from an older Puyo VS folder, or an unzipped character pack, can be imported from Settings. Empty character slots show which folder they use, and the Korean translation loads again.</p>
