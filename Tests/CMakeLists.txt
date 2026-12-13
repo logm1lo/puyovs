@@ -204,11 +204,20 @@ add_test(NAME replay COMMAND test_replay)
 # Leak detection is off for this test only: Game and Field have never freed everything on
 # teardown (field puyo arrays, asset caches), and this test is about replays matching. ASan
 # still reports memory errors here.
+add_executable(test_nextpuyo test_nextpuyo.cpp)
+target_link_libraries(test_nextpuyo Puyolib::Puyolib PVS_ENet)
+target_compile_features(test_nextpuyo PRIVATE cxx_std_17)
+add_test(NAME nextpuyo COMMAND test_nextpuyo)
+
 add_executable(test_offline_replay test_offline_replay.cpp)
 target_link_libraries(test_offline_replay Puyolib::Puyolib PVS_ENet)
 target_compile_features(test_offline_replay PRIVATE cxx_std_17)
 add_test(NAME offline_replay COMMAND test_offline_replay ${CMAKE_SOURCE_DIR}/Assets ${CMAKE_CURRENT_BINARY_DIR}/offline_replay)
 set_tests_properties(offline_replay PROPERTIES TIMEOUT 300 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+# Seed 1067 hung in a Fever replay: the replayed player ended fever on its own timer, a few frames
+# before its recorded fe message, and then waited for garbage forever.
+add_test(NAME offline_replay_seed1067 COMMAND test_offline_replay ${CMAKE_SOURCE_DIR}/Assets ${CMAKE_CURRENT_BINARY_DIR}/offline_replay_seed1067)
+set_tests_properties(offline_replay_seed1067 PROPERTIES TIMEOUT 300 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;PVS_TEST_SEED=1067")
 
 # tools/gen-sbom.py reads the component lists the release jobs write; its refusal paths are
 # tested here.
@@ -217,3 +226,18 @@ if(Python3_Interpreter_FOUND)
 	add_test(NAME gen_sbom COMMAND Python3::Interpreter -I ${PROJECT_SOURCE_DIR}/tools/test_gen_sbom.py)
 	set_tests_properties(gen_sbom PROPERTIES TIMEOUT 60)
 endif()
+
+# The OpenGL renderer draws fixed game frames, compared with images in Tests/data/render. Skipped
+# (exit 77) where no OpenGL 2.0 context can be made.
+find_package(Qt6 6.4 COMPONENTS Widgets OpenGL OpenGLWidgets REQUIRED)
+find_package(OpenGL REQUIRED)
+add_executable(test_render test_render.cpp
+	../Client/frontendgl.cpp ../Client/ffontgl.cpp ../Client/fimagegl.cpp ../Client/fshadergl.cpp
+	../Client/fsoundalib.cpp ../Client/gameaudio.cpp ../Client/glmanager.cpp
+	../Client/imageload.cpp)
+set_target_properties(test_render PROPERTIES AUTOMOC ON)
+target_link_libraries(test_render Puyolib::Puyolib PVS_ENet Audiolib::Audiolib Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets OpenGL::GL JsonCpp::JsonCpp)
+target_compile_features(test_render PRIVATE cxx_std_17)
+add_test(NAME render COMMAND test_render ${CMAKE_SOURCE_DIR}/Assets ${CMAKE_CURRENT_SOURCE_DIR}/data/render ${CMAKE_CURRENT_BINARY_DIR}/render)
+set_tests_properties(render PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77 ENVIRONMENT
+	"QT_QPA_PLATFORM=offscreen;SDL_AUDIODRIVER=dummy;ASAN_OPTIONS=detect_leaks=0")

@@ -1,157 +1,101 @@
 #include "fshadergl.h"
-#include "glmanager.h"
+#include "frontendgl.h"
 
-#include <QMessageBox>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
+#include <QOpenGLShaderProgram>
 
-FShaderGL::FShaderGL(const char* source, GLExtensions& ext, QObject* parent)
-	: QObject(parent)
-	, ext(ext)
-	, program(0)
-	, currentTex(-1)
+FShaderGL::FShaderGL(const char* source, FrontendGL* frontend)
+	: QObject(frontend)
+	, mFrontend(frontend)
 {
 	if (source)
 		setSource(source);
 }
 
-FShaderGL::~FShaderGL()
-{
-	// Note: this will probably crash if called from the widget dtor.
-	if (program)
-		ext.glDeleteProgram(program);
-}
+// The frontend holds the active shader in a QPointer, which clears itself when this is deleted.
+FShaderGL::~FShaderGL() = default;
 
 bool FShaderGL::setSource(const char* src)
 {
-	source = src;
-
+	mSource = src;
 	return compile();
+}
+
+template <typename F>
+bool FShaderGL::withProgram(const char* param, F f)
+{
+	if (!mProgram)
+		return false;
+	const int location = mProgram->uniformLocation(param);
+	if (location == -1)
+		return false;
+
+	QOpenGLContext* context = QOpenGLContext::currentContext();
+	if (!context)
+		return false;
+	QOpenGLFunctions* gl = context->functions();
+	GLint current = 0;
+	gl->glGetIntegerv(GL_CURRENT_PROGRAM, &current);
+	mProgram->bind();
+	f(location);
+	gl->glUseProgram(GLuint(current));
+	return true;
 }
 
 bool FShaderGL::setParameter(const char* param, double value)
 {
-	bool result = true;
-	if (program) {
-		GLint currentProgram = 0;
-		glGetIntegerv(GL_CURRENT_PROGRAM, &currentProgram);
-
-		ext.glUseProgram(program);
-		GLint location = ext.glGetUniformLocation(program, param);
-		if (location != -1)
-			ext.glUniform1f(location, value);
-		else
-			result = false;
-
-		ext.glUseProgram(currentProgram);
-	} else
-		result = false;
-	return result;
+	return withProgram(param, [&](int location) { mProgram->setUniformValue(location, GLfloat(value)); });
 }
 
 bool FShaderGL::setParameter(const char* param, double x, double y, double z, double w)
 {
-	bool result = true;
-	if (program) {
-		GLint currentProgram = 0;
-		glGetIntegerv(GL_CURRENT_PROGRAM, &currentProgram);
-
-		ext.glUseProgram(program);
-		GLint location = ext.glGetUniformLocation(program, param);
-		if (location != -1)
-			ext.glUniform4f(location, x, y, z, w);
-		else
-			result = false;
-
-		ext.glUseProgram(currentProgram);
-	} else
-		result = false;
-	return result;
+	return withProgram(param, [&](int location) {
+		mProgram->setUniformValue(location, GLfloat(x), GLfloat(y), GLfloat(z), GLfloat(w));
+	});
 }
 
 bool FShaderGL::setCurrentTexture(const char* param)
 {
-	if (!program)
+	if (!mProgram)
 		return false;
-
-	currentTex = ext.glGetUniformLocation(program, param);
-	return currentTex != -1;
+	mTextureLocation = mProgram->uniformLocation(param);
+	return mTextureLocation != -1;
 }
 
 bool FShaderGL::compile()
 {
-	static const char* vertexSource = "void main()"
-									  "{"
-									  "    gl_TexCoord[0] = gl_MultiTexCoord0;"
-									  "    gl_FrontColor = gl_Color;"
-									  "    gl_Position = ftransform();"
-									  "}";
+	mProgram.reset();
+	mTextureLocation = -1;
 
-	program = 0;
-	currentTex = -1;
-	GLint success = 0;
-	GLuint vertexShader = ext.glCreateShader(GL_VERTEX_SHADER);
-	GLuint fragmentShader = ext.glCreateShader(GL_FRAGMENT_SHADER);
-
-	// Create and compile GLSL shaders.
-	const char* fragmentSource = source.c_str();
-	ext.glShaderSource(vertexShader, 1, &vertexSource, nullptr);
-	ext.glShaderSource(fragmentShader, 1, &fragmentSource, nullptr);
-	ext.glCompileShader(vertexShader);
-	ext.glCompileShader(fragmentShader);
-
-	// Check for compilation errors.
-	ext.glGetShaderiv(vertexShader, GL_COMPILE_STATUS, &success);
-	if (success == GL_FALSE) {
-		char log[4096] = { 0 };
-		ext.glGetShaderInfoLog(vertexShader, sizeof log, nullptr, log);
-		QMessageBox(QMessageBox::Warning, "Puyo VS", QString("GLSL Error: \n") + log + QString("\nGL error: ") + QString::number(glGetError()), QMessageBox::Ok).exec();
-
-		ext.glDeleteShader(vertexShader);
-		ext.glDeleteShader(fragmentShader);
+	auto program = std::make_unique<QOpenGLShaderProgram>();
+	const bool ok = program->addShaderFromSourceCode(QOpenGLShader::Vertex, FrontendGL::vertexShaderSource())
+		&& program->addShaderFromSourceCode(QOpenGLShader::Fragment, FrontendGL::fragmentHeader() + mSource.c_str());
+	// The same attribute locations as the frontend's own program.
+	program->bindAttributeLocation("a_pos", 0);
+	program->bindAttributeLocation("a_tex", 1);
+	if (!ok || !program->link()) {
+		// The game draws without the effect.
+		qWarning().noquote() << "A game shader failed to build:" << program->log();
 		return false;
 	}
-	ext.glGetShaderiv(fragmentShader, GL_COMPILE_STATUS, &success);
-	if (success == GL_FALSE) {
-		char log[4096] = { 0 };
-		ext.glGetShaderInfoLog(fragmentShader, sizeof log, nullptr, log);
-		QMessageBox(QMessageBox::Warning, "Puyo VS", QString("GLSL Error: \n") + log, QMessageBox::Ok).exec();
-
-		ext.glDeleteShader(vertexShader);
-		ext.glDeleteShader(fragmentShader);
-		return false;
-	}
-
-	// Create and setup program.
-	program = ext.glCreateProgram();
-	ext.glAttachShader(program, vertexShader);
-	ext.glAttachShader(program, fragmentShader);
-	ext.glDeleteShader(vertexShader);
-	ext.glDeleteShader(fragmentShader);
-	ext.glLinkProgram(program);
-	ext.glGetShaderiv(program, GL_LINK_STATUS, &success);
-	if (success == GL_FALSE) {
-		char log[4096] = { 0 };
-		ext.glGetShaderInfoLog(program, sizeof log, nullptr, log);
-		QMessageBox(QMessageBox::Warning, "Puyo VS", QString("GLSL Error: \n") + log, QMessageBox::Ok).exec();
-
-		ext.glDeleteProgram(program);
-		program = 0;
-		return false;
-	}
-
+	mProgram = std::move(program);
 	return true;
 }
 
 void FShaderGL::bind()
 {
-	if (program) {
-		ext.glUseProgram(program);
-
-		if (currentTex != -1)
-			ext.glUniform1i(currentTex, 0);
-	}
+	if (!mProgram)
+		return;
+	mProgram->bind();
+	if (mTextureLocation != -1)
+		mProgram->setUniformValue(mTextureLocation, 0);
+	mFrontend->setActiveShader(this);
 }
 
 void FShaderGL::unbind()
 {
-	ext.glUseProgram(0);
+	if (mProgram)
+		mProgram->release();
+	mFrontend->setActiveShader(nullptr);
 }

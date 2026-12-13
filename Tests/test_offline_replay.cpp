@@ -13,9 +13,11 @@
 #include "../Puyolib/Game.h"
 #include "../Puyolib/GameSettings.h"
 #include "../Puyolib/Player.h"
+#include "../Puyolib/global.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -234,6 +236,13 @@ int recordAndReplay(Rules rules, int humans, int feverStart, const char* name, c
 		}
 	}
 	std::printf("replayed match: %d frames\n", replayFrames);
+	if (replayFrames >= kMaxFrames) {
+		// Where the replay is stuck: each player's phase and the message it waits on.
+		for (const Player* p : replay->m_players) {
+			std::printf("stuck: phase %d, turn %d, fever %d, %zu message(s) left, next %s\n", int(p->m_currentPhase), p->m_turns,
+				int(p->m_feverMode), p->m_messages.size(), p->m_messages.empty() ? "-" : p->m_messages.front().c_str());
+		}
+	}
 	print("replayed", played);
 	CHECK(replayFrames < kMaxFrames);
 	CHECK(played == recorded);
@@ -397,6 +406,33 @@ void checkPhaseRouting(const std::string& assets, DebugLog* debug)
 
 }
 
+// The client closes a game window by deleting the game (which deletes its log) and then the
+// asset manager. The asset manager used to log its own end through the deleted log; the ASan
+// build catches that use after free.
+void checkAssetManagerOutlivesGame(const std::string& assets)
+{
+	int logged = 0;
+	auto* debug = new DebugLog;
+	debug->setLogHandler([&logged](std::string, DebugMessageType) { ++logged; });
+	auto* gs = new GameSettings(RuleSetInfo(Rules::TSU));
+	gs->numPlayers = 2;
+	gs->ruleSetInfo.numPlayers = 2;
+	gs->numHumans = 0;
+	gs->useCpuPlayers = true;
+	gs->startWithCharacterSelect = false;
+	gs->playMusic = false;
+	gs->playSound = false;
+	AssetManager* am = makeAssets(assets);
+	auto* game = new Game(gs, debug);
+	game->initGame(new NullFrontend, am);
+	for (int frame = 0; frame < 10; ++frame)
+		game->playGame();
+	delete game;
+	const int before = logged;
+	delete am;
+	CHECK(logged == before);
+}
+
 int main(int argc, char** argv)
 {
 	if (argc != 3) {
@@ -409,6 +445,16 @@ int main(int argc, char** argv)
 	fs::create_directories(scratch);
 	auto* debug = new DebugLog;
 
+	// The matches depend on the global random generator. Each run uses a new seed, printed so a
+	// failure can be replayed with PVS_TEST_SEED.
+	initGlobal();
+	unsigned seed = unsigned(std::time(nullptr));
+	if (const char* fixed = std::getenv("PVS_TEST_SEED"))
+		seed = unsigned(std::strtoul(fixed, nullptr, 10));
+	gRng.init_genrand(seed);
+	std::printf("seed %u\n", seed);
+
+	checkAssetManagerOutlivesGame(assets);
 	checkPhaseRouting(assets, debug);
 	checkAiSeesEdgeColumns(assets, debug);
 	computerOnly(1, 1, 3, "computer-only", assets, scratch, debug);

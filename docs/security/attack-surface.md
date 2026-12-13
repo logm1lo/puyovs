@@ -213,6 +213,14 @@ pointer in memory-findings L2. The client runs on native Wayland, so the XWaylan
 not answer, the login hash falls back to `Settings.json` (`2df2040`), which is now written
 atomically, readable by the user only (`98d9f2f`).
 
+Portable renderer, 2026-12-13: the client draws every quad through one shader on OpenGL 2.0 or
+OpenGL ES 2.0, so the same code can run on phones. The fixed-function calls, the compatibility
+profile and the hand-made extension loader (`glextensions.cpp`, `glext.h`) are gone. No new input
+reaches the renderer: the two game shaders are compiled into the game, and pack images still go
+through the one loader (F4). A shader that does not build logs a warning instead of opening a
+dialog, the matrix stack is capped at 64 entries, and `test_render` checks drawn frames against
+the old renderer's.
+
 Seventh `/security-review` (fresh session, whole branch up to `348f74f`) found nothing above the
 bar. Its two low notes are fixed: a resampler that `Stream::setFormat` could free twice
 (memory-findings L9, `7d2ebdd`), and the garbage divisor from a peer's `p` message, which was

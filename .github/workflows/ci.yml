@@ -56,18 +56,21 @@ jobs:
               DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
                 ca-certificates git g++ cmake ninja-build pkg-config binutils python3 \
                 libpulse-dev libasound2-dev libx11-dev libxext-dev libgl-dev qt6-base-dev libqt6opengl6-dev \
-                libvorbis-dev libogg-dev libssl-dev
+                libvorbis-dev libogg-dev libssl-dev \
+                xvfb xauth libgl1-mesa-dri fonts-dejavu-core
               ;;
             fedora)
               dnf install -y --setopt=install_weak_deps=False \
                 git gcc-c++ cmake ninja-build pkgconf-pkg-config binutils python3 \
                 pulseaudio-libs-devel alsa-lib-devel libX11-devel libXext-devel mesa-libGL-devel qt6-qtbase-devel \
-                libvorbis-devel libogg-devel openssl-devel
+                libvorbis-devel libogg-devel openssl-devel \
+                xorg-x11-server-Xvfb xorg-x11-xauth util-linux mesa-dri-drivers dejavu-sans-fonts
               ;;
             arch)
               pacman -Syu --noconfirm --needed \
                 git gcc cmake ninja pkgconf binutils python \
-                libpulse alsa-lib libx11 libxext mesa qt6-base libvorbis libogg openssl
+                libpulse alsa-lib libx11 libxext mesa qt6-base libvorbis libogg openssl \
+                xorg-server-xvfb xorg-xauth ttf-dejavu
               ;;
           esac
 
@@ -85,8 +88,11 @@ jobs:
       - name: Build
         run: cmake --build --preset linux-release
 
+      # Xvfb and Mesa's software renderer give the render test an OpenGL context.
       - name: Test
-        run: ctest --preset linux-release
+        env:
+          PVS_REQUIRE_GL: 1
+        run: xvfb-run -a ctest --preset linux-release
 
       - name: Check hardening
         run: tools/check-hardening.sh .build-linux-release/Client/PuyoVS .build-linux-release/Server/puyovs-server
@@ -101,7 +107,9 @@ jobs:
 
       - name: Test (ASan + UBSan)
         if: matrix.asan
-        run: ctest --preset linux-asan
+        env:
+          PVS_REQUIRE_GL: 1
+        run: xvfb-run -a ctest --preset linux-asan
 
       - name: Keep test logs
         if: failure()

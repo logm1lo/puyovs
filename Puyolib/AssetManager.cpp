@@ -47,6 +47,21 @@ void AssetManager::activate(ppvs::Frontend* fe, ppvs::DebugLog* debug)
 	}
 }
 
+void AssetManager::deactivate()
+{
+	m_front = nullptr;
+	m_debug = nullptr;
+	activated = false;
+	for (auto* bundle : m_bundleList)
+		bundle->detach();
+}
+
+void AssetManager::log(const std::string& text, DebugMessageType type)
+{
+	if (m_debug != nullptr)
+		m_debug->log(text, type);
+}
+
 bool AssetManager::loadBundle(AssetBundle* bundle, [[maybe_unused]] int priority)
 {
 	bundle->init(m_front);
@@ -91,7 +106,7 @@ FeImage* AssetManager::loadImage(const ImageToken token, const std::string& cust
 		}
 	}
 	if (target == nullptr || target->error()) {
-		m_debug->log("Error loading image token " + toString(static_cast<int>(token)) + " custom " + custom, DebugMessageType::Error);
+		log("Error loading image token " + toString(static_cast<int>(token)) + " custom " + custom, DebugMessageType::Error);
 	}
 	return target;
 }
@@ -106,7 +121,7 @@ FeImage* AssetManager::loadImage(const ImageToken token, PuyoCharacter character
 		}
 	}
 	if (target == nullptr || target->error()) {
-		m_debug->log("Error loading image token " + toString(static_cast<int>(token)) + " character " + std::to_string(static_cast<int>(character)), DebugMessageType::Error);
+		log("Error loading image token " + toString(static_cast<int>(token)) + " character " + std::to_string(static_cast<int>(character)), DebugMessageType::Error);
 	}
 	return target;
 }
@@ -124,7 +139,7 @@ FeSound* AssetManager::loadSound(const SoundEffectToken token, const std::string
 		}
 	}
 	if (target == nullptr || target->error()) {
-		m_debug->log("Error loading sound token " + toString(static_cast<int>(token)) + " custom " + custom, DebugMessageType::Error);
+		log("Error loading sound token " + toString(static_cast<int>(token)) + " custom " + custom, DebugMessageType::Error);
 	}
 	return target;
 }
@@ -141,7 +156,7 @@ FeSound* AssetManager::loadSound(const SoundEffectToken token, PuyoCharacter cha
 		}
 	}
 	if (target == nullptr || target->error()) {
-		m_debug->log("Error loading sound token " + toString(static_cast<int>(token)) + " character " + std::to_string(static_cast<int>(character)), DebugMessageType::Error);
+		log("Error loading sound token " + toString(static_cast<int>(token)) + " character " + std::to_string(static_cast<int>(character)), DebugMessageType::Error);
 	}
 	return target;
 }
@@ -157,7 +172,7 @@ std::string AssetManager::getAnimationFolder(ppvs::PuyoCharacter character)
 	}
 	if (target.empty()) {
 		// Many character packs have no animations; the game then shows still images.
-		m_debug->log("No animation script for character " + std::to_string(static_cast<int>(character)) + ", using still images", DebugMessageType::Info);
+		log("No animation script for character " + std::to_string(static_cast<int>(character)) + ", using still images", DebugMessageType::Info);
 	}
 	return target;
 }
@@ -172,7 +187,7 @@ std::string AssetManager::getAnimationFolder(AnimationToken token, const std::st
 		}
 	}
 	if (target.empty()) {
-		m_debug->log("Error loading animation script token " + toString(static_cast<int>(token)), DebugMessageType::Error);
+		log("Error loading animation script token " + toString(static_cast<int>(token)), DebugMessageType::Error);
 	}
 	return target;
 }

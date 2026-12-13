@@ -35,11 +35,6 @@ int FImageGL::height()
 	return h;
 }
 
-void FImageGL::bind() const
-{
-	glBindTexture(GL_TEXTURE_2D, id);
-}
-
 ppvs::FePixel FImageGL::pixel(int x, int y)
 {
 	if (tx.isNull())
@@ -50,7 +45,7 @@ ppvs::FePixel FImageGL::pixel(int x, int y)
 
 bool FImageGL::error()
 {
-	return id == 0 || w == 0 || h == 0;
+	return !valid();
 }
 
 void FImageGL::setFilter(ppvs::FilterType)

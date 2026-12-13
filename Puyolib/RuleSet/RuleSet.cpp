@@ -517,7 +517,9 @@ Phase FeverRuleSet::endPhase(Phase currentPhase, Player* thisplayer)
 		return Phase::DROPGARBAGE;
 	}
 	case Phase::CHECKENDFEVER: {
-		if (thisplayer->m_feverGauge.m_seconds == 0)
+		// m_feverEnd, not the timer: checkEndFever sets it when a local player's time is up, and
+		// the fe message sets it for a replayed one, whose own timer can be a few frames off.
+		if (thisplayer->m_feverEnd)
 			return Phase::ENDFEVER;
 		if (!thisplayer->m_poppedChain) // No chain popped: normal progression
 		{
@@ -707,7 +709,7 @@ Phase EndlessFeverRuleSet::endPhase(Phase currentPhase, Player* thisplayer)
 		return Phase::DROPGARBAGE;
 	}
 	case Phase::CHECKENDFEVER: {
-		if (thisplayer->m_feverGauge.m_seconds == 0) {
+		if (thisplayer->m_feverEnd) {
 			// Lose
 			thisplayer->m_loseWin = LoseWinState::LOSE;
 			return Phase::LOSEDROP;
@@ -903,7 +905,7 @@ Phase EndlessFeverVsRuleSet::endPhase(Phase currentPhase, Player* thisplayer)
 		return Phase::DROPGARBAGE;
 	}
 	case Phase::CHECKENDFEVER: {
-		if (thisplayer->m_feverGauge.m_seconds == 0)
+		if (thisplayer->m_feverEnd)
 			return Phase::ENDFEVER;
 		if (!thisplayer->m_poppedChain) // No chain popped: normal progression
 			return Phase::DROPGARBAGE;

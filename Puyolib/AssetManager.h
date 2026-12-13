@@ -28,7 +28,9 @@ public:
 
 	// Activation means that it's being used in a particular game
 	void activate(Frontend* fe, DebugLog* dbg);
-	void deactivate() {activated=false;};
+	// Forgets the frontend and the log. A game calls this before it deletes them, since the asset
+	// manager outlives the game (the client deletes it afterwards).
+	void deactivate();
 	bool is_activated() const {return activated;};
 
 	// Bundle management
@@ -69,6 +71,8 @@ public:
 
 protected:
 	std::list<AssetBundle*> m_bundleList;
+	// Logs if there is a log (none after deactivate()).
+	void log(const std::string& text, DebugMessageType type);
 	Frontend* m_front{};
 	DebugLog* m_debug{};
 	bool activated = false;

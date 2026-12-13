@@ -32,9 +32,9 @@ public:
 private:
 	void setSprite(Sprite&, Sprite&, Sprite&, Sprite&, const int&, const int&, const MovePuyoType&) const;
 	void resetPuyoPos();
-	bool m_orientation;
-	bool m_initialize;
-	float m_offsetX, m_offsetY, m_scale;
+	bool m_orientation = true;
+	bool m_initialize = false;
+	float m_offsetX = 0, m_offsetY = 0, m_scale = 1;
 	float m_pair1X{}, m_pair1Y{}, m_pair2X{}, m_pair2Y{}, m_pair3X{}, m_pair3Y{};
 	Sprite m_background;
 	Sprite m_cutSprite;
@@ -44,7 +44,7 @@ private:
 
 	int m_color11, m_color12, m_color21, m_color22, m_color31, m_color32;
 	int m_goNext;
-	int m_sign;
+	int m_sign = 1;
 	MovePuyoType m_type1 = MovePuyoType::DOUBLET, m_type2 = MovePuyoType::DOUBLET, m_type3 = MovePuyoType::DOUBLET;
 };
 

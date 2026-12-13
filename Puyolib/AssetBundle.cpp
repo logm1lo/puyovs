@@ -142,22 +142,30 @@ std::string FolderAssetBundle::locate(const std::string& fn) const
 // Loads the texture, returns whether the load was successful (for files, whether the file exists and loads)
 FeImage* FolderAssetBundle::loadImage(ImageToken token, std::string custom = "")
 {
+	if (!m_frontend) // detached: the game that owned the frontend is gone
+		return nullptr;
 	return m_frontend->loadImage(locate(m_translator->token2fn(token, custom)));
 }
 
 // Loads the sound, returns whether the load was successful (for files, whether the file exists and loads)
 FeSound* FolderAssetBundle::loadSound(SoundEffectToken token, std::string custom)
 {
+	if (!m_frontend) // detached: the game that owned the frontend is gone
+		return nullptr;
 	return m_frontend->loadSound(locate(m_translator->token2fn(token, custom)));
 }
 
 FeImage* FolderAssetBundle::loadCharImage(ImageToken token, PuyoCharacter character)
 {
+	if (!m_frontend) // detached: the game that owned the frontend is gone
+		return nullptr;
 	return m_frontend->loadImage(locate(m_translator->token2fn(token, character)));
 }
 
 FeSound* FolderAssetBundle::loadCharSound(SoundEffectToken token, PuyoCharacter character)
 {
+	if (!m_frontend) // detached: the game that owned the frontend is gone
+		return nullptr;
 	return m_frontend->loadSound(locate(m_translator->token2fn(token, character)));
 }
 

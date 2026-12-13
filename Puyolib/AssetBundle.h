@@ -311,6 +311,13 @@ public:
 	// Reloads this bundle and gives it a Frontend, usually binding it to a particular game
 	virtual void reload(Frontend* fe) = 0;
 
+	// Forgets the frontend and the log when the game that owned them is deleted.
+	void detach()
+	{
+		m_frontend = nullptr;
+		m_debug = nullptr;
+	}
+
 	bool active = false;
 	DebugLog* m_debug {};
 

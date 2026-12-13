@@ -128,7 +128,7 @@ Other IDEs and text editors that support CMake should work just fine. For most t
 
 #### Install Dependencies
 
-You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS also depends on `libpulse`, `libasound2`, `libx11`, OpenGL, Qt 6 (6.4 or newer) and OpenSSL (3.0 or newer, for private rooms), so you need to install the development packages for these. libvorbis and libogg are used from the system when found, and built from the submodules otherwise. QtKeychain is optional: with it, the saved login goes to the system keychain instead of `Settings.json`. The packages vary per distro, but on Ubuntu 24.04 or Debian 12 you can install them with:
+You need to install GCC, CMake and GNU Make (or, if you prefer, Ninja.) Puyo VS also depends on `libpulse`, `libasound2`, `libx11`, OpenGL (2.0 or newer), Qt 6 (6.4 or newer) and OpenSSL (3.0 or newer, for private rooms), so you need to install the development packages for these. libvorbis and libogg are used from the system when found, and built from the submodules otherwise. QtKeychain is optional: with it, the saved login goes to the system keychain instead of `Settings.json`. The packages vary per distro, but on Ubuntu 24.04 or Debian 12 you can install them with:
 
 ```sh
 sudo apt update
