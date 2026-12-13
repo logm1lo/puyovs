@@ -27,6 +27,11 @@
     <binary>puyovs-server</binary>
   </provides>
   <releases>
+    <release version="32.4.0" date="2026-12-14">
+      <description>
+        <p>The game draws with a new renderer that needs OpenGL 2.0 and also works on OpenGL ES, the first step towards an Android version. A replay of a Fever match against the computer no longer gets stuck, and a crash risk when closing a game window is fixed.</p>
+      </description>
+    </release>
     <release version="32.3.0" date="2026-12-13">
       <description>
         <p>Games against the computer are saved as replays too, in User/Replays/Offline. In Offline mode the computer players can be set to easy, normal or hard, and player 1 can be a computer as well, so the computers play each other: they pick their own characters and start the next match on their own, and Space and the arrow keys pause and change the speed.</p>
