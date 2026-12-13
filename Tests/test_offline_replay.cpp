@@ -13,9 +13,11 @@
 #include "../Puyolib/Game.h"
 #include "../Puyolib/GameSettings.h"
 #include "../Puyolib/Player.h"
+#include "../Puyolib/global.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -234,6 +236,13 @@ int recordAndReplay(Rules rules, int humans, int feverStart, const char* name, c
 		}
 	}
 	std::printf("replayed match: %d frames\n", replayFrames);
+	if (replayFrames >= kMaxFrames) {
+		// Where the replay is stuck: each player's phase and the message it waits on.
+		for (const Player* p : replay->m_players) {
+			std::printf("stuck: phase %d, turn %d, fever %d, %zu message(s) left, next %s\n", int(p->m_currentPhase), p->m_turns,
+				int(p->m_feverMode), p->m_messages.size(), p->m_messages.empty() ? "-" : p->m_messages.front().c_str());
+		}
+	}
 	print("replayed", played);
 	CHECK(replayFrames < kMaxFrames);
 	CHECK(played == recorded);
@@ -435,6 +444,15 @@ int main(int argc, char** argv)
 	fs::remove_all(scratch);
 	fs::create_directories(scratch);
 	auto* debug = new DebugLog;
+
+	// The matches depend on the global random generator. Each run uses a new seed, printed so a
+	// failure can be replayed with PVS_TEST_SEED.
+	initGlobal();
+	unsigned seed = unsigned(std::time(nullptr));
+	if (const char* fixed = std::getenv("PVS_TEST_SEED"))
+		seed = unsigned(std::strtoul(fixed, nullptr, 10));
+	gRng.init_genrand(seed);
+	std::printf("seed %u\n", seed);
 
 	checkAssetManagerOutlivesGame(assets);
 	checkPhaseRouting(assets, debug);

@@ -116,6 +116,7 @@ These need the user's own settings files, environment or UI actions.
 - CWE-457. Severity: low. Confidence: 85%.
 - How it is reached: with no audio device, the mixer is configured from stack garbage (channels 1 to 255) and every `Stream::setFormat` builds a resampler for that channel count. The fever player's end-of-track behavior is undefined.
 - Fix: zero-initialize `obtained` and return early when `SDL_OpenAudio` fails. Give `loopMode` a member initializer (`LoopMode::LoopSingle`).
+- Also found 2026-12-13 by UBSan in CI (`test_render`): `NextPuyo::NextPuyo` (`Puyolib/NextPuyo.cpp:15`) called `resetPuyoPos()`, which reads `m_orientation` and `m_sign`, before setting them. Only the next-piece positions came out wrong. Fixed with member initializers and the call moved after them; `test_nextpuyo` builds a `NextPuyo` over non-zero memory and fails under UBSan without the fix.
 
 ### L8. `BinaryStream::readAll(int*)` writes through a stale pointer after `realloc`
 

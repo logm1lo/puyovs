@@ -12,11 +12,12 @@ NextPuyo::NextPuyo()
 	m_color11 = 0; m_color12 = 0;
 	m_color21 = 0; m_color22 = 0;
 	m_color31 = 0; m_color32 = 0;
-	resetPuyoPos();
 	m_offsetX = 0; m_offsetY = 0;
 	m_orientation = true; // orientation sets nextPuyo window left or right
 	m_sign = 1;
 	m_initialize = false;
+	// Reads m_orientation and m_sign, so it comes after them.
+	resetPuyoPos();
 }
 
 NextPuyo::~NextPuyo() = default;

@@ -204,11 +204,20 @@ add_test(NAME replay COMMAND test_replay)
 # Leak detection is off for this test only: Game and Field have never freed everything on
 # teardown (field puyo arrays, asset caches), and this test is about replays matching. ASan
 # still reports memory errors here.
+add_executable(test_nextpuyo test_nextpuyo.cpp)
+target_link_libraries(test_nextpuyo Puyolib::Puyolib PVS_ENet)
+target_compile_features(test_nextpuyo PRIVATE cxx_std_17)
+add_test(NAME nextpuyo COMMAND test_nextpuyo)
+
 add_executable(test_offline_replay test_offline_replay.cpp)
 target_link_libraries(test_offline_replay Puyolib::Puyolib PVS_ENet)
 target_compile_features(test_offline_replay PRIVATE cxx_std_17)
 add_test(NAME offline_replay COMMAND test_offline_replay ${CMAKE_SOURCE_DIR}/Assets ${CMAKE_CURRENT_BINARY_DIR}/offline_replay)
 set_tests_properties(offline_replay PROPERTIES TIMEOUT 300 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+# Seed 1067 hung in a Fever replay: the replayed player ended fever on its own timer, a few frames
+# before its recorded fe message, and then waited for garbage forever.
+add_test(NAME offline_replay_seed1067 COMMAND test_offline_replay ${CMAKE_SOURCE_DIR}/Assets ${CMAKE_CURRENT_BINARY_DIR}/offline_replay_seed1067)
+set_tests_properties(offline_replay_seed1067 PROPERTIES TIMEOUT 300 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;PVS_TEST_SEED=1067")
 
 # tools/gen-sbom.py reads the component lists the release jobs write; its refusal paths are
 # tested here.
