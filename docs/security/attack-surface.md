@@ -408,3 +408,61 @@ Still open for releases:
 
 Design, release steps and what is not covered: `updater-design.md`. Tests: `Tests/test_updater.cpp`,
 with each check removed in turn to confirm a test fails.
+
+## 11. Replays of games against the computer (2026-12-12)
+
+Offline games are now recorded when "Save replays" is on, into `<data>/User/Replays/Offline/`.
+The file format, loader and limits are the same as for online replays (F1): nothing new is
+parsed, and a shared offline replay is as untrusted as any other `.rvs`.
+
+What changed:
+- A CPU player's moves are written as the same messages an online opponent sends (`p`, `m`, `q`,
+  `g`, `n`, `fo`, `fe`, `fc`, `l`, `s`, `c`), through `Player::recordOfflineMessage`. It only
+  records; nothing goes to the network. Each message is length-checked against
+  `MessageEvent::message` and dropped if too long.
+- On playback those players are ONLINE players, so their messages pass through
+  `net::isAcceptablePlayerMessage` and the existing bounded parsers, as for online replays.
+- `Player::endPhase` routes an ONLINE player through `WAITGARBAGE`, `CHECKENDFEVERONLINE` and
+  `WAITLOSE` under the offline rule sets too. For the online rule sets the result is the same as
+  before; the test compares every phase. One side effect: an online room whose rules string is
+  unknown falls back to the offline Tsu rules, and there the opponent now waits for the `n`/`g`
+  messages instead of dropping garbage on its own, as under the online rules.
+- Offline games use the match seed like online games: `m_randomSeedNextList` plus the player
+  number (`Player::seedId`), which the replay stores as the online id. The replay rebuilds the
+  same queues, and players still get different fever and nuisance patterns.
+- File and folder names: an offline player with no online name is written as `CPU <n>` or
+  `Player`; names still go through `replayFolderFor` and `sanitizeFileComponent`.
+
+Single-player modes (Endless, Excavation) are still not saved: replays are written when a player
+wins. Tests: `Tests/test_offline_replay.cpp` records CPU vs CPU (Tsu, and Fever started near a
+full gauge so fever happens), and an idle human vs CPU, plays each file back and compares winner,
+score, turns and the final fields. It also checks the phase routing directly, including a player
+that tops out when fever ends (found in review: it used to go to IDLE and the replay never ended).
+Removing the garbage, fever or lose routing, or the per-player seed, makes it fail.
+
+## 12. Computer-only games and AI levels (2026-12-13)
+
+The offline dialog can make player 1 a computer player, so the computer players play each other,
+and sets the level of the computer players (easy, normal, hard). Nothing new comes from the
+network or from files apart from two `Settings.json` integers, `offline.playerone` (0 to 3) and
+`offline.opponents` (0 to 2), which fall back to the defaults when out of range. The level reaches
+the AI through `GameSettings::cpuLevels`, read with a bounds check and clamped by
+`aiLevelFromInt`.
+
+With no human player the game starts without character select (each computer player gets a
+random character), skips color picking, and starts the next match on its own a few seconds after
+each one. Space pauses and Up and Down change the speed, as in replays; rewind stays replay-only.
+Each match is saved as an offline replay. Tests: `Tests/test_offline_replay.cpp` plays three
+computer-only matches and checks three replays; with `PVS_AI_LEVELS=1` it also plays 20 matches
+for each pair of levels and prints the results (hard won 18 to 20 of 20 against normal and easy,
+normal 12 to 17 of 20 against easy).
+
+Fixed in review:
+- `AI::land` (used by every AI level) left a puyo that started above an edge column at a made-up
+  position (0,0), because above the field the outer columns count as walls. Moves into columns 0
+  and 5 were judged wrongly, and a group in column 5 could not be popped on purpose. It now starts
+  the drop inside the field and refuses a move with no free cell. Test: `checkAiSeesEdgeColumns`.
+- A big puyo's color only cycles through the player's colors; the AI now picks only those.
+- `getRandom(n)` could return `n` itself (about once in 2^32 calls, since `genrand_real1()` can
+  give 1.0); it is now kept below `n`. No test: forcing that exact output would need a 2^32
+  seed search. `Player::setCharacter` now uses the sanitized character for its lookups too.

@@ -419,8 +419,14 @@ bool Game::isFever() const
 
 void Game::playGame()
 {
-	if (m_settings->recording == RecordState::REPLAYING && m_replayState == ReplayState::PAUSED) {
+	if (watchOnly() && m_replayState == ReplayState::PAUSED) {
 		return;
+	}
+
+	// Computer-only games start without character select.
+	if (computerOnly() && !m_computerMatchStarted) {
+		m_computerMatchStarted = true;
+		startComputerMatch();
 	}
 
 	// Set controller states
@@ -677,9 +683,9 @@ void Game::playGame()
 		}
 	}
 	// Replay fastforward
-	if (m_settings->recording == RecordState::REPLAYING && m_replayState == ReplayState::FAST_FORWARD && m_data->matchTimer % 2 == 0) {
+	if (watchOnly() && m_replayState == ReplayState::FAST_FORWARD && m_data->matchTimer % 2 == 0) {
 		playGame();
-	} else if (m_settings->recording == RecordState::REPLAYING && m_replayState == ReplayState::FAST_FORWARD_X4 && m_data->matchTimer % 4 == 0) {
+	} else if (watchOnly() && m_replayState == ReplayState::FAST_FORWARD_X4 && m_data->matchTimer % 4 == 0) {
 		playGame();
 		playGame();
 		playGame();
@@ -832,6 +838,27 @@ void Game::addPlayer(const PlayerType type, const int playerNum, const int numPl
 	m_players.push_back(new Player(type, playerNum, numPlayers, this));
 }
 
+bool Game::computerOnly() const
+{
+	return !m_network && m_settings->useCpuPlayers && m_settings->numHumans == 0
+		&& m_settings->recording != RecordState::REPLAYING;
+}
+
+bool Game::watchOnly() const
+{
+	return m_settings->recording == RecordState::REPLAYING || computerOnly();
+}
+
+void Game::startComputerMatch()
+{
+	for (const auto& player : m_players)
+		player->setCharacter(static_cast<PuyoCharacter>(getRandom(kNumCharacters)));
+	m_menuSelect = 0;
+	resetPlayers();
+	m_currentGameStatus = GameStatus::PLAYING;
+	loadMusic();
+}
+
 void Game::resetPlayers()
 {
 	// Set new next list seed
@@ -892,6 +919,12 @@ void Game::checkEnd()
 		m_targetVolumeFever = 25;
 		if (m_currentGameStatus == GameStatus::PLAYING || m_settings->useCpuPlayers) {
 			m_timerEndMatch++;
+			// Computer-only: no menu, the next match starts on its own.
+			if (computerOnly()) {
+				if (m_timerEndMatch == 240)
+					startComputerMatch();
+				return;
+			}
 			if (m_timerEndMatch == 120) {
 				// Go to menu
 				m_menuSelect = 2;
@@ -1076,11 +1109,18 @@ void Game::saveReplay() const
 	localtime_r(&rawTime, &timeInfo);
 #endif
 
+	// Offline players have no online name.
+	const auto replayName = [](const Player* player) {
+		if (!player->m_previousName.empty())
+			return player->m_previousName;
+		return player->getPlayerType() == CPU ? std::string("CPU ") + toString(player->getPlayerNum()) : std::string("Player");
+	};
+
 	// Folder: <replayFolder>/<opponent, Np or Spectator>/<date>/. Opponent names come from the
 	// network, so replayFolderFor() sanitizes them.
 	char dt[20];
 	strftime(dt, 20, "%Y-%m-%d", &timeInfo);
-	const std::string opponent = m_players.size() > 1 ? toString(m_players[1]->m_previousName) : std::string();
+	const std::string opponent = m_players.size() > 1 ? replayName(m_players[1]) : std::string();
 	const std::string replayfolder = replayFolderFor(m_settings->replayFolder, m_settings->spectating, m_players.size(), opponent, dt);
 	std::error_code ec;
 	std::filesystem::create_directories(pathFromUtf8(replayfolder), ec);
@@ -1090,18 +1130,27 @@ void Game::saveReplay() const
 
 	// Rulesname
 	std::string rulesname = "TSU_";
-	if (m_settings->ruleSetInfo.ruleSetType == Rules::FEVER_ONLINE)
+	switch (m_settings->ruleSetInfo.ruleSetType) {
+	case Rules::FEVER_ONLINE:
+	case Rules::FEVER:
 		rulesname = "FEVER_";
-	else if (m_settings->ruleSetInfo.ruleSetType == Rules::FEVER15_ONLINE)
+		break;
+	case Rules::FEVER15_ONLINE:
 		rulesname = "FEVER15_";
-	else if (m_settings->ruleSetInfo.ruleSetType == Rules::ENDLESSFEVERVS_ONLINE)
+		break;
+	case Rules::ENDLESSFEVERVS_ONLINE:
+	case Rules::ENDLESSFEVERVS:
 		rulesname = "ENDLESSFEVER_";
+		break;
+	default:
+		break;
+	}
 	std::string playersname = "_";
 	if (m_players.size() > 2)
 		playersname = std::string("(") + toString(m_activeAtStart) + "p)_";
 	else if (m_players.size() == 2) {
-		playersname = net::sanitizeFileComponent(toString(m_players[0]->m_previousName)) + "_vs_"
-			+ net::sanitizeFileComponent(toString(m_players[1]->m_previousName)) + "_";
+		playersname = net::sanitizeFileComponent(replayName(m_players[0])) + "_vs_"
+			+ net::sanitizeFileComponent(replayName(m_players[1])) + "_";
 	}
 	char ft[20];
 	strftime(ft, 20, "(%H%M%S)_", &timeInfo);
@@ -1153,9 +1202,10 @@ void Game::saveReplay() const
 		ReplayPlayerHeader rph = {
 			"", // Name
 			static_cast<short>(player->m_wins),
-			static_cast<int>(player->m_onlineId),
+			static_cast<int>(player->seedId()),
 			static_cast<char>(n),
-			player->getPlayerType(),
+			// A CPU is played back from its messages, like an online opponent.
+			player->getPlayerType() == CPU ? ONLINE : player->getPlayerType(),
 			player->getCharacter(),
 			static_cast<char>(player->m_activeAtStart),
 			static_cast<char>(player->m_colors),
@@ -1166,7 +1216,7 @@ void Game::saveReplay() const
 		};
 
 		// Copy name
-		const std::string name = player->m_previousName.substr(0, sizeof(rph.name) - 1);
+		const std::string name = replayName(player).substr(0, sizeof(rph.name) - 1);
 		memcpy(rph.name, name.c_str(), name.size() + 1);
 
 		// Compress move vector

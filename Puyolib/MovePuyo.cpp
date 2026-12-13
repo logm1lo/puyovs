@@ -437,14 +437,17 @@ void MovePuyo::setSpriteY()
 		m_posReal[0].y = prop.offsetY + m_spawnY * prop.gridHeight - m_pos[0].y * prop.gridHeight - (100 - m_fallCounter) / 100.f * prop.gridHeight + kPuyoY / 2 - (kPuyoY - prop.gridHeight);
 
 		if (m_player->m_controls.m_up == 1 && m_player->m_currentGame->m_currentRuleSet->m_quickDrop) {
-			if (m_player->m_currentGame->m_connected && m_player->getPlayerType() == HUMAN) {
+			if ((m_player->m_currentGame->m_connected && m_player->getPlayerType() == HUMAN) || m_player->recordsOffline()) {
 				// Send
 				// q|posx1|posy1|posx2|posy2
 				char str[100];
 				std::snprintf(str, sizeof str, "q|%i|%i|%i|%i",
 					m_pos[0].x, m_pos[0].y,
 					m_pos[1].x, m_pos[1].y);
-				m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
+				if (m_player->m_currentGame->m_connected)
+					m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
+				else
+					m_player->recordOfflineMessage(str);
 			}
 			setRotation();
 			int gridSizeX = prop.gridWidth;
@@ -1128,8 +1131,9 @@ void MovePuyo::move()
 	// 0["m"]1[timestamp]2[posx1]3[posy1]4[posx2]5[posy2]6[posx3]7[posy3]8[posx4]9[posy4]10[bigcolor]
 	// 11[rotation]12[rotecounter]13[fallcounter]14[flipcounter]15[scoreVal]16[turns]17[button down]
 	// Send on keypress
-	if (m_player->m_currentPhase == Phase::MOVE && m_player->m_currentGame->m_connected
-		&& m_player->getPlayerType() == HUMAN && m_player->m_currentGame->m_players.size() <= 10) {
+	if (m_player->m_currentPhase == Phase::MOVE
+		&& ((m_player->m_currentGame->m_connected && m_player->getPlayerType() == HUMAN) || m_player->recordsOffline())
+		&& m_player->m_currentGame->m_players.size() <= 10) {
 		// 17 ints: up to 11 characters each plus separators, more than 100 in the worst case.
 		char str[256];
 		std::snprintf(str, sizeof str, "m|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i",
@@ -1153,7 +1157,10 @@ void MovePuyo::move()
 			|| (m_player->m_controls.m_down == 0 && m_player->m_controls.m_delayDown == true)
 			// Send on start of move phase
 			|| m_initCalled) {
-			m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
+			if (m_player->m_currentGame->m_connected)
+				m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
+			else
+				m_player->recordOfflineMessage(str);
 			if (m_initCalled) {
 				m_initCalled = false;
 			}

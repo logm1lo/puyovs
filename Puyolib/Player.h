@@ -244,6 +244,14 @@ public:
 	void bindPlayer(const std::string& name, unsigned int id, bool setActive);
 	void unbindPlayer();
 	void addMessage(std::string mes);
+	// Offline replays: a CPU is written to the replay like an online opponent, so every message
+	// it would send is kept; the local human keeps its placements, as in an online game.
+	[[nodiscard]] bool recordsOffline() const;
+	// Added to the match seed for this player's fever and nuisance patterns: the online id, or
+	// offline (no ids) the player number, so players don't share patterns. Replays store it as
+	// the online id.
+	[[nodiscard]] unsigned int seedId() const;
+	void recordOfflineMessage(const std::string& mes);
 	std::string m_onlineName; // Use this to check if peer is bound to player
 	std::string m_previousName; // Set at start of match, useful for replays
 	unsigned int m_onlineId = 0;

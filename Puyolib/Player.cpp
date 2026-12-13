@@ -71,7 +71,10 @@ Player::Player(const PlayerType type, const int playerNum, const int totalPlayer
 
 	// Give CPU an AI
 	if (m_type == CPU) {
-		m_cpuAi = new AI(this);
+		const std::vector<int>& levels = m_currentGame->m_settings->cpuLevels;
+		const int index = m_playerNum - 1;
+		const int level = index >= 0 && size_t(index) < levels.size() ? levels[size_t(index)] : int(AiLevel::NORMAL);
+		m_cpuAi = new AI(this, aiLevelFromInt(level));
 	}
 
 	// TEMP: in online version, other players must inform each-other from their randomSeedFever
@@ -233,13 +236,9 @@ void Player::reset()
 	}
 	m_activeAtStart = 0;
 
-	// Reset others
-	// TEMP random value
-	if (m_currentGame->m_settings->useCpuPlayers) {
-		initValues(ppvs::getRandom(1000));
-	} else {
-		initValues(int(m_currentGame->m_randomSeedNextList + m_onlineId));
-	}
+	// Reset others. Offline games use the match seed too (resetPlayers picks a new one each
+	// match), so a replay, which stores that seed, rebuilds the same queues.
+	initValues(int(m_currentGame->m_randomSeedNextList + seedId()));
 
 	if (!m_active) {
 		return;
@@ -539,6 +538,7 @@ int Player::getRandom(const int in, PuyoRng* rng)
 void Player::setCharacter(PuyoCharacter character, bool show)
 {
 	m_character = sanitizeCharacter(character);
+	character = m_character; // the lookups below index by character
 	initVoices();
 	const PosVectorFloat offset(
 		m_activeField->getProperties().centerX * 1,
@@ -814,7 +814,25 @@ void Player::play()
 
 void Player::endPhase()
 {
-	m_currentPhase = m_currentGame->m_currentRuleSet->endPhase(m_currentPhase, this);
+	// Offline rule sets know nothing of ONLINE players, but an offline replay plays its players
+	// back as ONLINE. Such a player follows its recorded messages the way the online rule sets
+	// have it: garbage comes from n and g (WAITGARBAGE), and the end of fever from fe or fc
+	// (CHECKENDFEVERONLINE, then CHECKENDFEVER), and a loss from l (WAITLOSE until it comes; the
+	// offline rule sets have no WAITLOSE and would send the player to IDLE, so the replay would
+	// never end). For online rule sets this changes nothing.
+	if (m_currentPhase == Phase::WAITLOSE)
+		return;
+	if (m_currentPhase == Phase::CHECKENDFEVERONLINE) {
+		m_currentPhase = Phase::CHECKENDFEVER;
+		return;
+	}
+	const Phase current = m_currentPhase == Phase::WAITGARBAGE ? Phase::DROPGARBAGE : m_currentPhase;
+	Phase next = m_currentGame->m_currentRuleSet->endPhase(current, this);
+	if (m_type == ONLINE && next == Phase::DROPGARBAGE)
+		next = Phase::WAITGARBAGE;
+	else if (m_type == ONLINE && next == Phase::CHECKENDFEVER)
+		next = Phase::CHECKENDFEVERONLINE;
+	m_currentPhase = next;
 }
 
 // Update nuisance tray
@@ -1009,6 +1027,7 @@ void Player::chooseColor()
 			// Send message
 			if (m_currentGame->m_connected)
 				m_currentGame->m_network->sendToChannel(CHANNEL_GAME, std::string("s|") + toString(m_spiceSelect), m_currentGame->m_channelName);
+			recordOfflineMessage(std::string("s|") + toString(m_spiceSelect));
 		}
 		if (m_controls.m_up == 1 && m_spiceSelect > 0) {
 			m_spiceSelect--;
@@ -1017,6 +1036,7 @@ void Player::chooseColor()
 			// Send message
 			if (m_currentGame->m_connected && m_type == HUMAN)
 				m_currentGame->m_network->sendToChannel(CHANNEL_GAME, std::string("s|") + toString(m_spiceSelect), m_currentGame->m_channelName);
+			recordOfflineMessage(std::string("s|") + toString(m_spiceSelect));
 		}
 
 		// Get online message
@@ -1093,6 +1113,7 @@ void Player::chooseColor()
 			if (m_currentGame->m_connected && m_type == HUMAN) {
 				m_currentGame->m_network->sendToChannel(CHANNEL_GAME, std::string("c|") + toString(m_spiceSelect), m_currentGame->m_channelName);
 			}
+			recordOfflineMessage(std::string("c|") + toString(m_spiceSelect));
 		}
 		// Get choice from online
 		if (m_type == ONLINE && !m_messages.empty() && m_messages.front()[0] == 'c') {
@@ -1213,7 +1234,7 @@ void Player::cpuMove()
 		}
 	}
 
-	if (m_cpuAi->m_timer > 30) {
+	if (m_cpuAi->m_timer > m_cpuAi->dropDelay()) {
 		m_controls.m_down++;
 	}
 
@@ -1226,11 +1247,11 @@ void Player::cpuMove()
 		return;
 	}
 
-	if (m_movePuyo.getPosX1() < m_cpuAi->m_bestPos && m_cpuAi->m_timer > 10) {
+	if (m_movePuyo.getPosX1() < m_cpuAi->m_bestPos && m_cpuAi->m_timer > m_cpuAi->moveDelay()) {
 		m_controls.m_right++;
 	}
 
-	if (m_movePuyo.getPosX1() > m_cpuAi->m_bestPos && m_cpuAi->m_timer > 10) {
+	if (m_movePuyo.getPosX1() > m_cpuAi->m_bestPos && m_cpuAi->m_timer > m_cpuAi->moveDelay()) {
 		m_controls.m_left++;
 	}
 
@@ -1664,6 +1685,7 @@ void Player::endGarbage()
 		if (m_currentGame->m_connected && m_type == HUMAN) {
 			m_currentGame->m_network->sendToChannel(CHANNEL_GAME, "fo", m_currentGame->m_channelName);
 		}
+		recordOfflineMessage("fo");
 
 		// THERE IS NO SUCH THING AS DEFENSE AND COUNTERDEFENSE
 		// Always check if defense can be countered at end!!
@@ -1814,6 +1836,7 @@ void Player::checkLoser(bool endphase)
 			if (m_currentGame->m_connected) {
 				m_currentGame->m_network->sendToChannel(CHANNEL_GAME, "l", m_currentGame->m_channelName.c_str());
 			}
+			recordOfflineMessage("l");
 		} else {
 			// Wait for message to arrive
 			m_currentPhase = Phase::WAITLOSE;
@@ -2080,6 +2103,7 @@ void Player::checkEndFever()
 		if (m_type == HUMAN && m_currentGame->m_connected) {
 			m_currentGame->m_network->sendToChannel(CHANNEL_GAME, "fe", m_currentGame->m_channelName);
 		}
+		recordOfflineMessage("fe");
 
 		// Check loser at the last moment?
 		if (m_currentGame->m_currentRuleSet->m_feverDeath) {
@@ -2091,6 +2115,8 @@ void Player::checkEndFever()
 	if (!m_feverEnd && m_type == HUMAN && m_currentGame->m_connected) {
 		m_currentGame->m_network->sendToChannel(CHANNEL_GAME, "fc", m_currentGame->m_channelName);
 	}
+	if (!m_feverEnd)
+		recordOfflineMessage("fc");
 
 	// Check if player popped a chain
 	if (m_poppedChain) {
@@ -2389,6 +2415,29 @@ void Player::processMessage()
 	if (m_currentGame->m_settings->recording == RecordState::REPLAYING && m_type == ONLINE && !m_messages.empty() && m_messages.front() == "exit") {
 		setLose();
 	}
+}
+
+unsigned int Player::seedId() const
+{
+	return m_currentGame->m_settings->useCpuPlayers ? static_cast<unsigned int>(m_playerNum) : m_onlineId;
+}
+
+bool Player::recordsOffline() const
+{
+	return !m_currentGame->m_connected && m_currentGame->m_settings->recording == RecordState::RECORDING && m_type == CPU;
+}
+
+void Player::recordOfflineMessage(const std::string& mes)
+{
+	if (m_currentGame->m_connected || m_currentGame->m_settings->recording != RecordState::RECORDING)
+		return;
+	if (m_type != CPU && !(m_type == HUMAN && !mes.empty() && mes[0] == 'p'))
+		return;
+	MessageEvent me = { m_data->matchTimer, "" };
+	if (mes.length() >= sizeof(me.message))
+		return;
+	memcpy(me.message, mes.c_str(), mes.length() + 1);
+	m_recordMessages.push_back(me);
 }
 
 void Player::addMessage(std::string mes)

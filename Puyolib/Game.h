@@ -69,6 +69,12 @@ public:
 	void checkEnd();
 	void addPlayer(PlayerType type, int playerNum, int numPlayers);
 	void resetPlayers();
+	// Offline with no human: the computer players play on their own and the user watches.
+	[[nodiscard]] bool computerOnly() const;
+	// A replay or a computer-only game: pause and fast forward work.
+	[[nodiscard]] bool watchOnly() const;
+	// Computer-only: random characters, then a new match.
+	void startComputerMatch();
 	[[nodiscard]] int getActivePlayers() const;
 
 	// Debugging
@@ -117,6 +123,7 @@ public:
 	ReplayState m_replayState = ReplayState::NORMAL;
 	int m_replayBackwardsTimer = 0;
 	bool m_backwardsOnce = false;
+	bool m_computerMatchStarted = false;
 	bool m_legacyRng = false; // See loadReplay
 	bool m_legacyNuisanceDrop = false;
 

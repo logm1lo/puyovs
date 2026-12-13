@@ -709,7 +709,10 @@ void Field::createPuyo()
 		// 0["p"]1[color1]2[color2]3[colorBig]
 		// 4[pos x1]5[pos y1]6[pos x2]7[pos y2]8[pos x3]9[pos y3]10[pos x4]11[pos y4]
 		// 12[score val]13[drop bonus]14[margin time]15[divider]16[bonus EQ]
-		if (m_player->m_currentGame->m_connected && m_player->getPlayerType() == HUMAN) {
+		const bool sendPlacement = m_player->m_currentGame->m_connected && m_player->getPlayerType() == HUMAN;
+		const bool recordPlacement = !m_player->m_currentGame->m_connected && m_player->m_currentGame->m_settings->recording == RecordState::RECORDING
+			&& m_player->getPlayerType() != ONLINE;
+		if (sendPlacement || recordPlacement) {
 			char str[200];
 			std::snprintf(str, sizeof str, "p|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i|%i",
 				color1, color2, colorBig,
@@ -719,10 +722,14 @@ void Field::createPuyo()
 				posX4, posY4,
 				m_player->m_scoreVal, m_player->m_dropBonus,
 				m_player->m_marginTimer, m_player->m_divider, static_cast<int>(m_player->m_bonusEq));
-			m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
+			if (!sendPlacement) {
+				m_player->recordOfflineMessage(str);
+			} else {
+				m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
+			}
 
 			// Record for replay
-			if (m_player->m_currentGame->m_settings->recording == RecordState::RECORDING) {
+			if (sendPlacement && m_player->m_currentGame->m_settings->recording == RecordState::RECORDING) {
 				const MessageEvent me = { m_data->matchTimer, "" };
 				const std::string mes = str;
 				m_player->m_recordMessages.push_back(me);
@@ -1524,6 +1531,9 @@ void Field::dropGarbage(const bool automatic, const int dropAmount)
 			std::snprintf(str, sizeof str, "g|%i", m_player->m_garbageDropped);
 			m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, str, m_player->m_currentGame->m_channelName.c_str());
 		}
+		if (m_player->recordsOffline()) {
+			m_player->recordOfflineMessage("g|" + std::to_string(m_player->m_garbageDropped));
+		}
 	}
 
 	if (m_player->m_forgiveGarbage) {
@@ -1534,6 +1544,9 @@ void Field::dropGarbage(const bool automatic, const int dropAmount)
 	// 0["n"]
 	if (dropped == false && m_player->m_currentGame->m_connected && m_player->getPlayerType() == HUMAN) {
 		m_player->m_currentGame->m_network->sendToChannel(CHANNEL_GAME, "n", m_player->m_currentGame->m_channelName.c_str());
+	}
+	if (dropped == false) {
+		m_player->recordOfflineMessage("n");
 	}
 
 	// Your garbage drop must be confirmed

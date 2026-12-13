@@ -1,10 +1,8 @@
 # Puyo VS [![CI](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml/badge.svg)](https://github.com/logm1lo/puyovs/actions/workflows/ci.yml)
 
-Welcome to the Puyo VS 2 source code.
+Puyo VS is a free, open-source falling-block puzzle game for Windows and Linux: drop pairs of colored blobs, connect four of a color to pop them, and build chains to send garbage to your opponent. Play online on the existing Puyo VS servers, host a private room for friends, or play offline against the computer (easy, normal or hard), or watch computer players play each other. Downloads are on the [releases page](https://github.com/logm1lo/puyovs/releases/latest); the project page is [logm1lo.github.io/puyovs](https://logm1lo.github.io/puyovs/).
 
-Puyo VS 2 was originally written by [Hernan](https://twitter.com/HernanZh/) with some contributions from other developers.
-
-We hope that the community can benefit from this release and build a robust future for Puyo VS.
+This is a maintained fork of the Puyo VS 2 source code. Puyo VS 2 was originally written by [Hernan](https://twitter.com/HernanZh/) with some contributions from other developers. It is a fan-made game, not made or endorsed by SEGA; Puyo Puyo is a trademark of SEGA.
 
 **Note**: There is no longer support for the QMake build system. Sorry! You may continue to use Qt Creator with CMake instead. If you have any issues using CMake, please file issues; we would like full parity with QMake as soon as possible.
 
@@ -218,7 +216,7 @@ Puyo VS reads its shipped game data (`Data/`, `Language/` and the default backgr
 - Windows: `%LOCALAPPDATA%\PuyoVS`
 - Flatpak: `~/.var/app/io.github.logm1lo.PuyoVS/data/PuyoVS`
 
-The data folder holds `Settings.json` and `User/` with your characters, backgrounds, puyo skins, sounds, music and playlists, replays and chat logs. On Linux it is readable by you only. Put new character packs in `User/Characters` there; the game looks in your folder first, then in the shipped data. File names in packs may differ in case (`Field.PNG` works for `field.png`).
+The data folder holds `Settings.json` and `User/` with your characters, backgrounds, puyo skins, sounds, music and playlists, replays (games against the computer go in `User/Replays/Offline`) and chat logs. On Linux it is readable by you only. Put new character packs in `User/Characters` there; the game looks in your folder first, then in the shipped data. File names in packs may differ in case (`Field.PNG` works for `field.png`).
 
 **Portable mode**: if a `puyovs.conf` file sits next to the executable, the data folder is the executable's folder instead, as in older versions. `paths/assets` in that file points at the game data (relative to the executable). Add `portable = false` under `[paths]` to keep that game data but use the normal data folder.
 
