@@ -46,6 +46,13 @@ SettingsDialog::SettingsDialog(LanguageManager* lm, ppvs::AssetManager* am, QWid
 	updateEnabled(Rule(ui->BaseRulesComboBox->currentIndex()));
 
 	ui->PlaylistView->viewport()->setAcceptDrops(true);
+#ifdef Q_OS_ANDROID
+	// The Android file picker hands out content:// links, which the importers and the music
+	// player can't open. Hidden until there is a picker-based import.
+	ui->ImportButton->hide();
+	ui->PlaylistAddButton->hide();
+	ui->PlaylistView->viewport()->setAcceptDrops(false);
+#endif
 }
 
 SettingsDialog::~SettingsDialog()

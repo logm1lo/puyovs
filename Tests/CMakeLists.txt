@@ -40,6 +40,12 @@ target_link_libraries(test_paths Qt6::Core)
 target_compile_features(test_paths PRIVATE cxx_std_17)
 add_test(NAME paths COMMAND test_paths)
 
+add_executable(test_assetcopy test_assetcopy.cpp ../Client/assetcopy.cpp)
+target_link_libraries(test_assetcopy Qt6::Core)
+target_compile_features(test_assetcopy PRIVATE cxx_std_17)
+add_test(NAME assetcopy COMMAND test_assetcopy ${CMAKE_SOURCE_DIR}/Assets)
+add_test(NAME assetcopy_relative COMMAND test_assetcopy ../Assets WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/Tests)
+
 add_executable(test_importdata test_importdata.cpp ../Client/importdata.cpp ../Puyolib/AssetPath.cpp)
 target_link_libraries(test_importdata Qt6::Core)
 target_compile_features(test_importdata PRIVATE cxx_std_17)

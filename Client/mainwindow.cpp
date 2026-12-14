@@ -580,6 +580,9 @@ QString oldInstallSuggestion()
 
 void MainWindow::offerOldDataImport()
 {
+#ifdef Q_OS_ANDROID
+	return; // no older Puyo VS folder on a phone, and no folder picker that gives a real path
+#endif
 	Settings& settings = pvsApp->settings();
 	if (appPaths().portable || settings.boolean("launcher", "importasked", false) || !hasNoUserContent(appPaths().data))
 		return;

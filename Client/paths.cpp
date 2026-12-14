@@ -71,6 +71,15 @@ PathInputs currentPathInputs()
 {
 	PathInputs in;
 	in.appDir = QCoreApplication::applicationDirPath();
+	in.standardDataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+#ifdef Q_OS_ANDROID
+	// Everything lives in the app's private folder (/data/data/<app>/files), which other apps,
+	// the gallery and music players can't see. No portable mode. The game data is copied there
+	// from the APK at startup (assetcopy.h).
+	if (!in.standardDataDir.isEmpty())
+		in.defaultAssets = QDir::cleanPath(in.standardDataDir) + QStringLiteral("/Assets");
+	return in;
+#else
 	const QString conf = in.appDir + QStringLiteral("/puyovs.conf");
 	in.confExists = QFileInfo(conf).isFile();
 	if (in.confExists) {
@@ -78,7 +87,6 @@ PathInputs currentPathInputs()
 		in.confAssets = settings.value(QStringLiteral("paths/assets")).toString();
 		in.confPortable = settings.value(QStringLiteral("paths/portable"), true).toBool();
 	}
-	in.standardDataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 #ifdef Q_OS_WIN
 	// Next to the executable, wherever it was installed; no path fixed at build time.
 	in.defaultAssets = in.appDir;
@@ -86,6 +94,7 @@ PathInputs currentPathInputs()
 	in.defaultAssets = installedAssetsDir(in.appDir, QStringLiteral(PREFIX "/share/puyovs"));
 #endif
 	return in;
+#endif
 }
 
 bool ensureDataRoot(const QString& path, bool tighten)

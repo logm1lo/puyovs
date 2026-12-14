@@ -1,6 +1,10 @@
 #include "pvsapplication.h"
 #include "common.h"
 #include "paths.h"
+#ifdef Q_OS_ANDROID
+#include "assetcopy.h"
+#include "version.h"
+#endif
 #include "musicplayer.h"
 #include "playlist.h"
 #include "../Puyolib/AssetManager.h"
@@ -41,6 +45,18 @@ PVSApplication::PVSApplication(int& argc, char** argv)
 	setAppPaths(paths);
 	if (!ensureDataRoot(paths.data, !paths.portable))
 		qWarning() << "Could not create the data folder" << paths.data;
+#ifdef Q_OS_ANDROID
+	// Keep the game's pictures and sounds out of the gallery and music apps, and copy the game
+	// data out of the APK (once per version).
+	if (!writeNoMediaMarker(paths.data))
+		qWarning() << "Could not write .nomedia in" << paths.data;
+	{
+		QString error;
+		if (syncBundledAssets(QStringLiteral("assets:/Assets"), paths.assets, QStringLiteral(PUYOVS_VERSION_STR), &error)
+			== AssetCopyResult::Failed)
+			qWarning() << "Could not copy the game data:" << error;
+	}
+#endif
 	if (!QDir::setCurrent(paths.assets))
 		qWarning() << "Game data folder not found:" << paths.assets;
 

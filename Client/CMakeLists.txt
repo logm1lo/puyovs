@@ -22,6 +22,7 @@ add_executable(PuyoVS WIN32
     offlinedialog.cpp
     common.cpp
     paths.cpp
+    assetcopy.cpp
     importdata.cpp
     gamewidget.cpp
     gamemanager.cpp
@@ -60,6 +61,7 @@ add_executable(PuyoVS WIN32
     hostroomdialog.cpp
 
     mainwindow.h
+    assetcopy.h
     chatroomform.h
     settingsdialog.h
     chattextentry.h
