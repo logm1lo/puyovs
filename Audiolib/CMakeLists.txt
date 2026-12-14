@@ -1,4 +1,4 @@
-include_directories(. include/alib ../SDL/include)
+include_directories(. include/alib)
 
 add_compile_definitions(
     ALIB_OGG_SUPPORT
@@ -19,6 +19,7 @@ add_library(Audiolib STATIC
     readers/vgmreader.cpp
     readers/pcmreader.cpp
     tinythread.cpp
+    output.h
 
     fast_mutex.h
     minimp3.h
@@ -45,8 +46,16 @@ add_library(Audiolib STATIC
     include/alib/common.h
 )
 
+# Sound output: AAudio on Android (part of the system), SDL everywhere else.
+if(ANDROID)
+    target_sources(Audiolib PRIVATE output_aaudio.cpp)
+    target_link_libraries(Audiolib aaudio)
+else()
+    target_sources(Audiolib PRIVATE output_sdl.cpp)
+    target_link_libraries(Audiolib $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>)
+endif()
+
 target_link_libraries(Audiolib
-    $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     VgmStream
     PVS::vorbisfile
 )

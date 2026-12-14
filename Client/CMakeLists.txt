@@ -1,5 +1,7 @@
 find_package(Qt6 6.4 COMPONENTS Widgets OpenGL OpenGLWidgets Network REQUIRED)
-find_package(OpenGL REQUIRED)
+if(NOT ANDROID)
+    find_package(OpenGL REQUIRED)
+endif()
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -152,13 +154,17 @@ target_link_libraries(PuyoVS
     Puyolib::Puyolib
 	Audiolib::Audiolib
 	Inputlib::Inputlib
-    $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>
     ZLIB::ZLIB
     Qt6::Widgets
     Qt6::OpenGLWidgets
     Qt6::Network
-    OpenGL::GL
 )
+if(ANDROID)
+    # The few direct gl* calls (glmanager.cpp, gamewidgetgl.cpp) are in OpenGL ES 2.
+    target_link_libraries(PuyoVS GLESv2)
+else()
+    target_link_libraries(PuyoVS OpenGL::GL $<IF:$<TARGET_EXISTS:SDL2::SDL2>,SDL2::SDL2,SDL2::SDL2-static>)
+endif()
 
 # Ed25519 signatures on updates (updatecheck.cpp). PvsServer already needs OpenSSL 3.
 find_package(OpenSSL 3.0 REQUIRED)

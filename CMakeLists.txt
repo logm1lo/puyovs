@@ -96,26 +96,37 @@ include(ThirdParty/zlib-ng/config.cmake)
 include(ThirdParty/glm/config.cmake)
 include(ThirdParty/jsoncpp/config.cmake)
 include(ThirdParty/libspng/config.cmake)
-include(ThirdParty/sdl/config.cmake)
-include(ThirdParty/sdl-ttf/config.cmake)
+if(NOT ANDROID)
+  # Android has its own sound (AAudio) and no SDL.
+  include(ThirdParty/sdl/config.cmake)
+  include(ThirdParty/sdl-ttf/config.cmake)
+endif()
 include(ThirdParty/vgmstream/config.cmake)
 include(ThirdParty/enet/config.cmake)
 include(ThirdParty/vorbis/config.cmake)
 
 # Add sub-projects.
 add_subdirectory(Audiolib)
-add_subdirectory(Audiotest)
 add_subdirectory(Client)
-add_subdirectory(ClientNG)
 add_subdirectory(Inputlib)
-add_subdirectory(Inputtest)
 add_subdirectory(Puyolib)
 add_subdirectory(PVS_ENet)
 add_subdirectory(PvsServer)
-add_subdirectory(Server)
+if(NOT ANDROID)
+  # Desktop-only tools: the SDL test programs, the experimental SDL client and the server.
+  add_subdirectory(Audiotest)
+  add_subdirectory(ClientNG)
+  add_subdirectory(Inputtest)
+  add_subdirectory(Server)
+endif()
 
-# Tests
-option(PVS_BUILD_TESTS "Build the regression tests" ON)
+# Tests (they run on the build machine, so not in a cross build for Android)
+if(ANDROID)
+  set(PVS_BUILD_TESTS_DEFAULT OFF)
+else()
+  set(PVS_BUILD_TESTS_DEFAULT ON)
+endif()
+option(PVS_BUILD_TESTS "Build the regression tests" ${PVS_BUILD_TESTS_DEFAULT})
 if(PVS_BUILD_TESTS)
   enable_testing()
   add_subdirectory(Tests)
@@ -127,7 +138,7 @@ if(PVS_FUZZ)
 endif()
 
 # Hardening for our own targets only (ThirdParty keeps its flags).
-foreach(t PuyoVS puyovs-server PvsServerCli Puyolib Inputlib Audiolib PVS_ENet PvsServer
+foreach(t PuyoVS puyovs-server PvsServerCli Puyolib Inputlib Audiolib PVS_ENet PvsServer test_audio_device
           test_netmessage test_packet test_releasecheck test_updater test_formatmessage test_credentialstore test_playlisturl test_vorbis_comments test_richtext test_enet_limits test_audio_stream test_json_files test_animation test_replay test_gameaudio test_rulesdialog test_chatlogpath
           test_paths test_importdata test_imageload test_pvs_client test_room_server test_frame test_tls_backend test_host_identity test_net_policy test_tls_host test_invite test_tls_client test_tls_room test_room_thread test_server_options)
   if(TARGET ${t})

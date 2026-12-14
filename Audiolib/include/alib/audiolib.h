@@ -17,8 +17,16 @@ class Device : NonCopyable {
 	ALIB_DECLARE_PRIV;
 
 public:
-	Device();
+	// withOutput false: no sound output; render() is the only way samples leave the mixer.
+	explicit Device(bool withOutput = true);
 	~Device();
+
+	// Mixes `frames` interleaved frames into `samples` (sampleRate(), channels()). The output
+	// calls this on its audio thread; tests call it directly.
+	void render(float* samples, int frames);
+	bool hasOutput() const;
+	int sampleRate() const;
+	int channels() const;
 
 	bool play(const Stream& stm);
 	// Removes the stream from the mixer and frees its reader, under the mixer lock.

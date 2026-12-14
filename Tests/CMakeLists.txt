@@ -166,6 +166,12 @@ target_compile_features(test_audio_stream PRIVATE cxx_std_17)
 add_test(NAME audio_stream COMMAND test_audio_stream ${CMAKE_CURRENT_SOURCE_DIR}/data)
 set_tests_properties(audio_stream PROPERTIES TIMEOUT 60)
 
+add_executable(test_audio_device test_audio_device.cpp)
+target_link_libraries(test_audio_device Audiolib::Audiolib)
+target_compile_features(test_audio_device PRIVATE cxx_std_17)
+add_test(NAME audio_device COMMAND test_audio_device ${CMAKE_CURRENT_SOURCE_DIR}/data)
+set_tests_properties(audio_device PROPERTIES TIMEOUT 60)
+
 add_executable(test_gameaudio test_gameaudio.cpp ../Client/gameaudio.cpp)
 set_target_properties(test_gameaudio PROPERTIES AUTOMOC ON)
 target_link_libraries(test_gameaudio Audiolib::Audiolib Qt6::Widgets JsonCpp::JsonCpp)

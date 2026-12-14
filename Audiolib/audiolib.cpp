@@ -1,7 +1,9 @@
 #include "audiolib.h"
 #include "fast_mutex.h"
 #include "mixer.h"
-#include <SDL.h>
+#include "output.h"
+
+#include <mutex>
 
 using namespace tthread;
 
@@ -29,56 +31,60 @@ void close()
 }
 
 struct Device::Priv {
-	int device;
 	SoftwareMixer mixer;
 	fast_mutex mixmutex;
-	bool quitsignal;
+	std::unique_ptr<Output> output;
 
-	Priv()
-		: device(0)
+	static void render(void* self, float* samples, int frames)
 	{
-		quitsignal = false;
+		static_cast<Priv*>(self)->renderFrames(samples, frames);
 	}
 
-	static void callback(Priv* p, Uint8* samples, int len)
+	void renderFrames(float* samples, int frames)
 	{
-		p->mixmutex.lock();
-		if (p->quitsignal)
-			return; // Inside mutex for a reason
-		len /= (sizeof(float) * p->mixer.numChannels());
-		p->mixer.read((float*)samples, len);
-		p->mixmutex.unlock();
+		if (!samples || frames <= 0)
+			return;
+		std::lock_guard<fast_mutex> lock(mixmutex);
+		mixer.read(samples, frames);
 	}
 };
 
-Device::Device()
+Device::Device(bool withOutput)
 	: p(new Priv)
 {
-	if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
-		ALIB_ERROR("Failed to initialize SDL: %s\n", SDL_GetError());
+	if (withOutput)
+		p->output = openOutput(&Priv::render, p);
+	if (p->output) {
+		p->mixer.setFormat(p->output->sampleRate(), p->output->channels());
+		p->output->start();
 	}
-
-	SDL_AudioSpec desire = {
-		44100, AUDIO_F32, 2, 0, 4096, 0, 0,
-		reinterpret_cast<SDL_AudioCallback>(&Priv::callback), p
-	},
-				  obtained;
-
-	SDL_OpenAudio(&desire, &obtained);
-	p->mixer.setFormat(obtained.freq, obtained.channels);
-	SDL_PauseAudio(0);
 }
 
 Device::~Device()
 {
-	p->mixmutex.lock();
-	p->quitsignal = true;
-
-	SDL_CloseAudio();
-	SDL_QuitSubSystem(SDL_INIT_AUDIO);
-	p->mixmutex.unlock();
-
+	// Stop the output first: after this no audio thread is inside render().
+	p->output.reset();
 	delete p;
+}
+
+void Device::render(float* samples, int frames)
+{
+	p->renderFrames(samples, frames);
+}
+
+bool Device::hasOutput() const
+{
+	return p->output != nullptr;
+}
+
+int Device::sampleRate() const
+{
+	return p->mixer.sampleRate();
+}
+
+int Device::channels() const
+{
+	return p->mixer.numChannels();
 }
 
 void Device::stop(Stream& stm)
